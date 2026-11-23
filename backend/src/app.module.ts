@@ -2,8 +2,17 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { HealthModule } from './health/health.module';
+import { AuthModule } from './auth/auth.module';
+import { UsersModule } from './users/users.module';
+import { RidesModule } from './rides/rides.module';
+import { DriversModule } from './drivers/drivers.module';
+import { PaymentsModule } from './payments/payments.module';
+import { SafetyModule } from './safety/safety.module';
+
 import { User } from './users/entities/user.entity';
 import { Ride } from './rides/entities/ride.entity';
+import { Payment } from './payments/entities/payment.entity';
+import { SafetyAlert } from './safety/entities/safety-alert.entity';
 
 @Module({
   imports: [
@@ -21,7 +30,7 @@ import { Ride } from './rides/entities/ride.entity';
         username: config.get<string>('DB_USERNAME', 'hikers_user'),
         password: config.get<string>('DB_PASSWORD', 'hikers_secret_pass'),
         database: config.get<string>('DB_DATABASE', 'hikers_db'),
-        entities: [User, Ride],
+        entities: [User, Ride, Payment, SafetyAlert],
         synchronize: config.get<boolean>('DB_SYNCHRONIZE', true),
         logging: config.get<boolean>('DB_LOGGING', false),
         retryAttempts: 3,
@@ -29,6 +38,12 @@ import { Ride } from './rides/entities/ride.entity';
       }),
     }),
     HealthModule,
+    AuthModule,
+    UsersModule,
+    RidesModule,
+    DriversModule,
+    PaymentsModule,
+    SafetyModule,
   ],
 })
 export class AppModule {}

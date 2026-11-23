@@ -33,6 +33,13 @@ export enum PaymentMethod {
   PEACH = 'peach',
 }
 
+export enum PaymentStatus {
+  PENDING = 'pending',
+  PAID = 'paid',
+  FAILED = 'failed',
+  REFUNDED = 'refunded',
+}
+
 @Entity('rides')
 export class Ride {
   @PrimaryGeneratedColumn('uuid')
@@ -88,12 +95,34 @@ export class Ride {
   @Column({ type: 'decimal', precision: 10, scale: 2 })
   fare: number; // In South African Rand (ZAR)
 
+  @Column({ type: 'decimal', precision: 8, scale: 2, default: 0 })
+  distanceKm: number;
+
+  @Column({ type: 'int', default: 0 })
+  durationMin: number;
+
   @Column({
     type: 'enum',
     enum: PaymentMethod,
     default: PaymentMethod.CASH,
   })
   paymentMethod: PaymentMethod;
+
+  @Column({
+    type: 'enum',
+    enum: PaymentStatus,
+    default: PaymentStatus.PENDING,
+  })
+  paymentStatus: PaymentStatus;
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  cancellationReason: string;
+
+  @Column({ type: 'timestamp', nullable: true })
+  startedAt: Date;
+
+  @Column({ type: 'timestamp', nullable: true })
+  completedAt: Date;
 
   @CreateDateColumn()
   createdAt: Date;

@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HIKERS Mobile Interactive Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            hikersGold: '#F59E0B',
+            hikersDark: '#0F172A',
+            hikersCard: '#1E293B',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .phone-frame {
+      width: 360px;
+      height: 720px;
+      border-radius: 44px;
+      border: 12px solid #1e293b;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-6 flex flex-col items-center">
+  <!-- Header -->
+  <header class="text-center mb-8 max-w-2xl">
+    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 text-xs font-semibold mb-3">
+      <span>🇿🇦 South African Ride-Hailing Platform</span>
+    </div>
+    <h1 class="text-3xl font-black text-amber-400 tracking-wide">HIKERS Live Mobile Simulator</h1>
+    <p class="text-sm text-slate-400 mt-2">
+      Interactive twin simulator demonstrating real-time rider booking and driver dispatch lifecycle with ZAR pricing and Emergency SOS.
+    </p>
+  </header>
+
+  <!-- Simulator Container (Two side-by-side phones) -->
+  <div class="flex flex-wrap justify-center gap-12 items-start">
+
+    <!-- 1. Rider Mobile Device -->
+    <div class="flex flex-col items-center">
+      <div class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+        <i class="fa-solid fa-user text-amber-400"></i> Rider Client
+      </div>
+      <div class="phone-frame bg-slate-900 relative overflow-hidden flex flex-col">
+        <!-- Top Status Bar -->
+        <div class="h-8 bg-slate-900 px-6 pt-2 flex items-center justify-between text-[11px] text-slate-400">
+          <span>09:41</span>
+          <div class="flex items-center gap-1.5">
+            <i class="fa-solid fa-signal"></i>
+            <i class="fa-solid fa-wifi"></i>
+            <i class="fa-solid fa-battery-full"></i>
+          </div>
+        </div>
+
+        <!-- Rider Screen Content -->
+        <div id="riderScreen" class="flex-1 flex flex-col p-4 overflow-y-auto">
+          <!-- SOS Floating Button -->
+          <div class="flex justify-end mb-2">
+            <button onclick="triggerSos()" class="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-full text-xs font-bold flex items-center gap-1.5 shadow-lg animate-pulse">
+              <i class="fa-solid fa-shield"></i> SOS BEACON
+            </button>
+          </div>
+
+          <!-- Simulated Map Viewport -->
+          <div class="h-44 bg-slate-950 rounded-2xl border border-slate-800 p-3 relative flex flex-col justify-between mb-4 overflow-hidden">
+            <div class="absolute inset-0 bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:16px_16px] opacity-40"></div>
+            <div class="relative z-10 flex justify-between items-center text-[11px] text-slate-400 bg-slate-900/80 px-2 py-1 rounded">
+              <span>📍 Sandton Gautrain</span>
+              <span>→</span>
+              <span>📍 Rosebank Mall</span>
+            </div>
+            <div class="relative z-10 text-center">
+              <span id="riderMapStatus" class="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                Ready to Book (4.2 km)
+              </span>
+            </div>
+          </div>
+
+          <!-- Vehicle Category Picker -->
+          <div class="space-y-2 mb-4">
+            <p class="text-xs font-bold text-slate-300">Choose Ride Category</p>
+            <div onclick="selectVehicle('standard', 48)" id="cat-standard" class="p-2.5 rounded-xl border border-amber-500 bg-amber-500/10 cursor-pointer flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-xl">🚗</span>
+                <div>
+                  <p class="text-xs font-bold text-slate-200">Standard</p>
+                  <p class="text-[10px] text-slate-400">Polo, Corolla Quest</p>
+                </div>
+              </div>
+              <span class="text-sm font-black text-amber-400 font-mono">R48.00</span>
+            </div>
+
+            <div onclick="selectVehicle('comfort', 65)" id="cat-comfort" class="p-2.5 rounded-xl border border-slate-800 bg-slate-800/40 cursor-pointer flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-xl">✨</span>
+                <div>
+                  <p class="text-xs font-bold text-slate-200">Comfort</p>
+                  <p class="text-[10px] text-slate-400">Extra legroom & AC</p>
+                </div>
+              </div>
+              <span class="text-sm font-black text-amber-400 font-mono">R65.00</span>
+            </div>
+
+            <div onclick="selectVehicle('bakkie', 95)" id="cat-bakkie" class="p-2.5 rounded-xl border border-slate-800 bg-slate-800/40 cursor-pointer flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-xl">🛻</span>
+                <div>
+                  <p class="text-xs font-bold text-slate-200">HIKERS Bakkie</p>
+                  <p class="text-[10px] text-slate-400">Hilux / D-Max Cargo</p>
+                </div>
+              </div>
+              <span class="text-sm font-black text-amber-400 font-mono">R95.00</span>
+            </div>
+          </div>
+
+          <!-- Payment Mode -->
+          <div class="flex items-center justify-between text-xs text-slate-400 mb-4 bg-slate-800/50 p-2 rounded-lg">
+            <span>Payment:</span>
+            <span class="text-amber-400 font-bold flex items-center gap-1">
+              <i class="fa-solid fa-money-bill-wave"></i> Cash to Driver
+            </span>
+          </div>
+
+          <!-- Book Button -->
+          <button id="bookRideBtn" onclick="requestRide()" class="w-full py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-sm shadow-lg transition">
+            REQUEST HIKERS RIDE
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Driver Partner Mobile Device -->
+    <div class="flex flex-col items-center">
+      <div class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+        <i class="fa-solid fa-taxi text-emerald-400"></i> Driver Partner Client
+      </div>
+      <div class="phone-frame bg-slate-900 relative overflow-hidden flex flex-col">
+        <!-- Top Status Bar -->
+        <div class="h-8 bg-slate-900 px-6 pt-2 flex items-center justify-between text-[11px] text-slate-400">
+          <span>09:41</span>
+          <div class="flex items-center gap-1.5">
+            <i class="fa-solid fa-signal"></i>
+            <i class="fa-solid fa-wifi"></i>
+            <i class="fa-solid fa-battery-full"></i>
+          </div>
+        </div>
+
+        <!-- Driver Screen Content -->
+        <div class="flex-1 flex flex-col p-4 overflow-y-auto">
+          <!-- Duty Toggle Switch -->
+          <div class="p-3 bg-slate-800 rounded-xl border border-slate-700 flex items-center justify-between mb-4">
+            <div>
+              <p id="dutyText" class="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> ONLINE & ACTIVE
+              </p>
+              <p class="text-[10px] text-slate-400">Receiving dispatch in Sandton</p>
+            </div>
+            <button onclick="toggleDuty()" id="dutyBtn" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold text-xs">
+              DUTY ON
+            </button>
+          </div>
+
+          <!-- Earnings Card -->
+          <div class="p-4 bg-slate-800/60 rounded-xl border border-slate-700/60 text-center mb-4">
+            <p class="text-[11px] text-slate-400">Today's Earnings</p>
+            <p id="driverEarnings" class="text-2xl font-black text-amber-400 font-mono mt-0.5">R 620.00</p>
+            <div class="flex justify-around text-[10px] text-slate-400 mt-2 pt-2 border-t border-slate-700">
+              <span>Trips: <strong class="text-slate-200">5</strong></span>
+              <span>Online: <strong class="text-slate-200">4.1 hrs</strong></span>
+              <span>Rating: <strong class="text-slate-200">⭐ 4.9</strong></span>
+            </div>
+          </div>
+
+          <!-- Incoming Dispatch Request Card -->
+          <div id="incomingDispatchBox" class="hidden p-4 rounded-xl border-2 border-amber-500 bg-amber-500/10 mb-4 animate-bounce">
+            <div class="flex justify-between items-center text-xs">
+              <span class="font-bold text-amber-400 uppercase">Incoming Dispatch</span>
+              <span class="text-rose-400 font-bold font-mono">15s</span>
+            </div>
+            <p id="dispatchFare" class="text-2xl font-black text-slate-100 font-mono my-1">R48.00</p>
+            <p class="text-xs text-slate-300">Sandton Gautrain → Rosebank</p>
+            <div class="flex gap-2 mt-3">
+              <button onclick="acceptRide()" class="flex-1 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs">
+                ACCEPT RIDE
+              </button>
+              <button onclick="declineRide()" class="px-3 py-2 bg-slate-800 text-slate-400 font-bold rounded-lg text-xs">
+                DECLINE
+              </button>
+            </div>
+          </div>
+
+          <!-- Active Trip Controls (Hidden until accepted) -->
+          <div id="activeTripBox" class="hidden p-4 rounded-xl border border-blue-500/40 bg-blue-500/10 mb-4 space-y-3">
+            <div class="flex justify-between items-center text-xs">
+              <span class="font-bold text-blue-400">TRIP IN PROGRESS</span>
+              <span class="text-emerald-400 font-bold">On Route</span>
+            </div>
+            <p class="text-xs text-slate-300">Passenger: Naledi Sithole (+27 82 555 1234)</p>
+            <button onclick="completeTrip()" class="w-full py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-lg text-xs">
+              COMPLETE TRIP & COLLECT CASH
+            </button>
+          </div>
+
+          <div class="mt-auto p-3 bg-slate-950 rounded-lg text-[10px] text-slate-500 border border-slate-800">
+            Vehicle: Toyota Corolla Quest (GP 849-210) • PrDP Verified
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Live Event Log & Diagnostic Stream -->
+    <div class="w-80 bg-slate-900 rounded-2xl border border-slate-800 p-4 shadow-xl">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-800 mb-3">
+        <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+          <i class="fa-solid fa-terminal text-amber-400"></i> Event Telemetry
+        </h3>
+        <button onclick="clearLogs()" class="text-[10px] text-slate-500 hover:text-slate-300">Clear</button>
+      </div>
+      <div id="telemetryLog" class="h-[600px] overflow-y-auto space-y-2 text-[11px] font-mono">
+        <div class="text-slate-500">[09:41:00] Initialized HIKERS simulation cluster</div>
+        <div class="text-emerald-400">[09:41:01] Driver GP 849-210 connected via WebSocket</div>
+        <div class="text-blue-400">[09:41:02] Geofence: Sandton Zone 1 active</div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let selectedVehicleClass = 'standard';
+    let currentFare = 48.0;
+    let isOnline = true;
+    let earnings = 620.0;
+
+    function logEvent(msg, color = 'text-slate-300') {
+      const log = document.getElementById('telemetryLog');
+      const time = new Date().toLocaleTimeString();
+      const div = document.createElement('div');
+      div.className = color;
+      div.innerText = `[${time}] ${msg}`;
+      log.prepend(div);
+    }
+
+    function selectVehicle(vClass, price) {
+      selectedVehicleClass = vClass;
+      currentFare = price;
+      ['standard', 'comfort', 'bakkie'].forEach(c => {
+        const el = document.getElementById(`cat-${c}`);
+        if (c === vClass) {
+          el.className = 'p-2.5 rounded-xl border border-amber-500 bg-amber-500/10 cursor-pointer flex items-center justify-between';
+        } else {
+          el.className = 'p-2.5 rounded-xl border border-slate-800 bg-slate-800/40 cursor-pointer flex items-center justify-between';
+        }
+      });
+      logEvent(`Rider selected ${vClass.toUpperCase()} (R${price.toFixed(2)})`, 'text-amber-400');
+    }
+
+    function requestRide() {
+      const btn = document.getElementById('bookRideBtn');
+      btn.innerText = 'MATCHING NEAREST DRIVER...';
+      btn.disabled = true;
+      document.getElementById('riderMapStatus').innerText = 'Searching dispatch network...';
+      logEvent(`Dispatching ride request (Fare: R${currentFare.toFixed(2)})...`, 'text-yellow-400');
+
+      setTimeout(() => {
+        document.getElementById('incomingDispatchBox').classList.remove('hidden');
+        document.getElementById('dispatchFare').innerText = `R${currentFare.toFixed(2)}`;
+        logEvent(`Incoming ride alert pushed to Driver GP 849-210`, 'text-amber-300');
+      }, 1000);
+    }
+
+    function acceptRide() {
+      document.getElementById('incomingDispatchBox').classList.add('hidden');
+      document.getElementById('activeTripBox').classList.remove('hidden');
+      document.getElementById('riderMapStatus').innerText = 'Driver En Route (ETA 3 mins)';
+      document.getElementById('bookRideBtn').innerText = 'DRIVER ARRIVING';
+      logEvent(`Driver ACCEPTED ride. Navigation route generated.`, 'text-emerald-400');
+    }
+
+    function declineRide() {
+      document.getElementById('incomingDispatchBox').classList.add('hidden');
+      document.getElementById('bookRideBtn').innerText = 'REQUEST HIKERS RIDE';
+      document.getElementById('bookRideBtn').disabled = false;
+      document.getElementById('riderMapStatus').innerText = 'Ready to Book (4.2 km)';
+      logEvent(`Driver declined. Re-routing dispatch to backup.`, 'text-rose-400');
+    }
+
+    function completeTrip() {
+      document.getElementById('activeTripBox').classList.add('hidden');
+      earnings += currentFare;
+      document.getElementById('driverEarnings').innerText = `R ${earnings.toFixed(2)}`;
+      document.getElementById('bookRideBtn').innerText = 'REQUEST HIKERS RIDE';
+      document.getElementById('bookRideBtn').disabled = false;
+      document.getElementById('riderMapStatus').innerText = 'Trip Completed. R' + currentFare.toFixed(2) + ' Paid.';
+      logEvent(`Trip completed! Cash collected: R${currentFare.toFixed(2)}`, 'text-emerald-400');
+    }
+
+    function triggerSos() {
+      logEvent(`🚨 CRITICAL: SOS BEACON TRIGGERED at [-26.1952, 28.0345]!`, 'text-rose-400 font-bold');
+      alert('🚨 EMERGENCY SOS ACTIVATED: HIKERS 24/7 South Africa Armed Response dispatch notified with live telemetry.');
+    }
+
+    function toggleDuty() {
+      isOnline = !isOnline;
+      const text = document.getElementById('dutyText');
+      const btn = document.getElementById('dutyBtn');
+      if (isOnline) {
+        text.className = 'text-xs font-bold text-emerald-400 flex items-center gap-1.5';
+        text.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> ONLINE & ACTIVE';
+        btn.className = 'px-2.5 py-1 rounded bg-emerald-600 text-white font-bold text-xs';
+        btn.innerText = 'DUTY ON';
+        logEvent('Driver toggled duty: ONLINE', 'text-emerald-400');
+      } else {
+        text.className = 'text-xs font-bold text-slate-500 flex items-center gap-1.5';
+        text.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-500"></span> OFFLINE';
+        btn.className = 'px-2.5 py-1 rounded bg-slate-700 text-slate-300 font-bold text-xs';
+        btn.innerText = 'DUTY OFF';
+        logEvent('Driver toggled duty: OFFLINE', 'text-slate-400');
+      }
+    }
+
+    function clearLogs() {
+      document.getElementById('telemetryLog').innerHTML = '';
+    }
+  </script>
+</body>
+</html>

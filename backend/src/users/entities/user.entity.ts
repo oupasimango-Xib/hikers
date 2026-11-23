@@ -20,6 +20,13 @@ export enum UserStatus {
   SUSPENDED = 'suspended',
 }
 
+export enum DriverVerificationStatus {
+  UNVERIFIED = 'unverified',
+  SUBMITTED = 'submitted',
+  VERIFIED = 'verified',
+  REJECTED = 'rejected',
+}
+
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('uuid')
@@ -51,6 +58,52 @@ export class User {
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   profilePhotoUrl: string;
+
+  // Driver-specific fields
+  @Column({
+    type: 'enum',
+    enum: DriverVerificationStatus,
+    default: DriverVerificationStatus.UNVERIFIED,
+  })
+  verificationStatus: DriverVerificationStatus;
+
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  licenseNumber: string;
+
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  prdpNumber: string; // South African Professional Driving Permit
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  vehicleMake: string; // e.g. Toyota
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  vehicleModel: string; // e.g. Corolla Quest or Hilux Bakkie
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  vehiclePlate: string; // e.g. CA 123-456 or GP 789
+
+  @Column({ type: 'varchar', length: 50, nullable: true })
+  vehicleColor: string;
+
+  @Column({ type: 'varchar', length: 20, default: 'standard' })
+  vehicleClass: string; // standard, comfort, xl, bakkie
+
+  @Column({ type: 'boolean', default: false })
+  isOnline: boolean;
+
+  // Passenger & Driver Safety Fields
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  emergencyContactName: string;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  emergencyContactPhone: string;
+
+  // Rating metrics
+  @Column({ type: 'decimal', precision: 3, scale: 2, default: 5.0 })
+  rating: number;
+
+  @Column({ type: 'int', default: 0 })
+  totalRatingsCount: number;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   currentHashedRefreshToken: string;
