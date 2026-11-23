@@ -26,6 +26,6 @@ import { User } from '../users/entities/user.entity';
     RolesGuard,
     MockSmsProvider,
   ],
-  exports: [AuthService, JwtAuthGuard, RolesGuard, JwtModule],
+  exports: [AuthService, JwtAuthGuard, RolesGuard, JwtModule, MockSmsProvider],
 })
 export class AuthModule {}
