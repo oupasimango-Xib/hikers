@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>HIKERS Mobile Interactive Simulator</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <script>
     tailwind.config = {
@@ -32,8 +33,13 @@
 <body class="bg-slate-950 text-slate-100 min-h-screen p-6 flex flex-col items-center">
   <!-- Header -->
   <header class="text-center mb-8 max-w-2xl">
-    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 text-xs font-semibold mb-3">
-      <span>🇿🇦 South African Ride-Hailing Platform</span>
+    <div class="flex items-center justify-center gap-2 mb-3">
+      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 text-xs font-semibold">
+        <span>🇿🇦 South African Ride-Hailing Platform</span>
+      </span>
+      <span id="backendStatusPill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700 text-xs font-mono">
+        <span class="w-2 h-2 rounded-full bg-slate-500"></span> Checking Backend API...
+      </span>
     </div>
     <h1 class="text-3xl font-black text-amber-400 tracking-wide">HIKERS Live Mobile Simulator</h1>
     <p class="text-sm text-slate-400 mt-2">
@@ -238,6 +244,79 @@
     let currentFare = 48.0;
     let isOnline = true;
     let earnings = 620.0;
+    let socket = null;
+    let backendOnline = false;
+
+    // Coordinate state: Sandton to Rosebank
+    const pickupCoords = { lat: -26.1450, lng: 28.0560 };
+    const destCoords = { lat: -26.1076, lng: 28.0567 };
+
+    // Check backend health & connect WebSocket
+    async function checkBackend() {
+      const pill = document.getElementById('backendStatusPill');
+      try {
+        const res = await fetch('http://localhost:4000/health', { method: 'GET' });
+        if (res.ok) {
+          backendOnline = true;
+          pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-mono';
+          pill.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Connected to Backend (Port 4000)';
+          logEvent('Connected to NestJS API (http://localhost:4000)', 'text-emerald-400');
+
+          // Initialize Socket.io
+          if (typeof io !== 'undefined') {
+            socket = io('http://localhost:4000');
+            socket.on('connect', () => {
+              logEvent('Socket.io connected (ID: ' + socket.id + ')', 'text-blue-400');
+              socket.emit('join_room', { room: 'rider:simulator' });
+            });
+            socket.on('ride:new_request', (data) => {
+              logEvent('Incoming WebSocket broadcast: ' + data.vehicleClass.toUpperCase() + ' (R' + data.fare + ')', 'text-amber-300');
+            });
+            socket.on('safety:emergency_sos', (data) => {
+              logEvent('🚨 Realtime SOS Alert received from ' + data.userName, 'text-rose-400 font-bold');
+            });
+          }
+
+          // Fetch dynamic rates
+          fetchEstimates();
+          return;
+        }
+      } catch (err) {
+        // Fallback to standalone mode
+      }
+      backendOnline = false;
+      pill.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700 text-xs font-mono';
+      pill.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Standalone Twin Simulator';
+    }
+
+    async function fetchEstimates() {
+      try {
+        const res = await fetch('http://localhost:4000/rides/estimate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            originLat: pickupCoords.lat,
+            originLng: pickupCoords.lng,
+            destLat: destCoords.lat,
+            destLng: destCoords.lng
+          })
+        });
+        if (res.ok) {
+          const estimates = await res.json();
+          estimates.forEach(e => {
+            if (e.vehicleClass === 'standard') {
+              document.querySelector('#cat-standard .font-mono').innerText = 'R' + e.fareZar.toFixed(2);
+              if (selectedVehicleClass === 'standard') currentFare = e.fareZar;
+            } else if (e.vehicleClass === 'comfort') {
+              document.querySelector('#cat-comfort .font-mono').innerText = 'R' + e.fareZar.toFixed(2);
+            } else if (e.vehicleClass === 'bakkie') {
+              document.querySelector('#cat-bakkie .font-mono').innerText = 'R' + e.fareZar.toFixed(2);
+            }
+          });
+          logEvent('Updated live ZAR pricing directly from Backend API engine', 'text-emerald-400');
+        }
+      } catch (e) {}
+    }
 
     function logEvent(msg, color = 'text-slate-300') {
       const log = document.getElementById('telemetryLog');
@@ -268,6 +347,15 @@
       btn.disabled = true;
       document.getElementById('riderMapStatus').innerText = 'Searching dispatch network...';
       logEvent(`Dispatching ride request (Fare: R${currentFare.toFixed(2)})...`, 'text-yellow-400');
+
+      if (socket && socket.connected) {
+        socket.emit('driver:update_location', {
+          driverId: 'drv-sim-1',
+          lat: pickupCoords.lat + 0.005,
+          lng: pickupCoords.lng + 0.005,
+          speed: 35
+        });
+      }
 
       setTimeout(() => {
         document.getElementById('incomingDispatchBox').classList.remove('hidden');
@@ -304,6 +392,14 @@
 
     function triggerSos() {
       logEvent(`🚨 CRITICAL: SOS BEACON TRIGGERED at [-26.1952, 28.0345]!`, 'text-rose-400 font-bold');
+      if (socket && socket.connected) {
+        socket.emit('driver:update_location', {
+          driverId: 'drv-sos-alert',
+          lat: -26.1952,
+          lng: 28.0345,
+          speed: 0
+        });
+      }
       alert('🚨 EMERGENCY SOS ACTIVATED: HIKERS 24/7 South Africa Armed Response dispatch notified with live telemetry.');
     }
 
@@ -329,6 +425,9 @@
     function clearLogs() {
       document.getElementById('telemetryLog').innerHTML = '';
     }
+
+    // Auto-check backend on load
+    checkBackend();
   </script>
 </body>
 </html>
