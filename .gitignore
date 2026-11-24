@@ -1,6 +1,6 @@
 # Compiled output
-/dist
-/build
+dist/
+build/
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
