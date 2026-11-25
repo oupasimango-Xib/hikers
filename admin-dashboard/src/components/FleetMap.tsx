@@ -43,13 +43,22 @@ export const FleetMap: React.FC<FleetMapProps> = ({ drivers, onRefresh }) => {
 
   const currentCity = cityConfigs[activeCity];
 
+  // Filter drivers belonging to the active metro region
+  const cityDrivers = drivers.filter((d) => {
+    if (activeCity === 'johannesburg') {
+      return d.vehiclePlate.startsWith('GP') || d.lat > -30;
+    } else {
+      return d.vehiclePlate.startsWith('CA') || d.lat < -30;
+    }
+  });
+
   // Convert GPS lat/lng to percentage coordinates on map canvas
   const toMapCoords = (lat: number, lng: number) => {
-    const x = ((lng - (currentCity.centerLng - currentCity.lngSpan / 2)) / currentCity.lngSpan) * 100;
-    const y = (((currentCity.centerLat + currentCity.latSpan / 2) - lat) / currentCity.latSpan) * 100;
+    const rawX = ((lng - (currentCity.centerLng - currentCity.lngSpan / 2)) / currentCity.lngSpan) * 100;
+    const rawY = (((currentCity.centerLat + currentCity.latSpan / 2) - lat) / currentCity.latSpan) * 100;
     return {
-      x: Math.min(95, Math.max(5, x)),
-      y: Math.min(95, Math.max(5, y)),
+      x: Math.min(88, Math.max(12, rawX)),
+      y: Math.min(82, Math.max(12, rawY)),
     };
   };
 
@@ -81,7 +90,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({ drivers, onRefresh }) => {
             </button>
           </div>
           <span className="text-xs text-slate-400 hidden sm:inline">
-            Showing {drivers.length} tracking nodes
+            Showing {cityDrivers.length} tracking nodes in {activeCity === 'johannesburg' ? 'Gauteng' : 'Western Cape'}
           </span>
         </div>
 
@@ -124,7 +133,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({ drivers, onRefresh }) => {
         </div>
 
         {/* Driver Markers */}
-        {drivers.map((driver) => {
+        {cityDrivers.map((driver) => {
           const { x, y } = toMapCoords(driver.lat, driver.lng);
           const isSelected = selectedDriver?.id === driver.id;
 
