@@ -21,7 +21,6 @@ class HikersTheme {
         surface: cardDark,
         error: dangerRed,
       ),
-      fontFamily: 'Roboto',
       appBarTheme: const AppBarTheme(
         backgroundColor: darkBackground,
         elevation: 0,

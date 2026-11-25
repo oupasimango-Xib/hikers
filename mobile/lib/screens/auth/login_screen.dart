@@ -121,7 +121,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 20),
 
-              // Phone Number Field with SA Flag prefix
+              // Phone Number Field
               TextField(
                 controller: _phoneController,
                 keyboardType: TextInputType.phone,
@@ -129,9 +129,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 decoration: InputDecoration(
                   labelText: 'Phone Number (South Africa)',
                   labelStyle: const TextStyle(color: Colors.white54),
-                  prefixIcon: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                    child: Text('🇿🇦 +27', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  prefixIcon: const Icon(Icons.phone_android, color: Color(0xFFF59E0B)),
+                  prefixText: '+27 ',
+                  prefixStyle: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
                   ),
                   filled: true,
                   fillColor: const Color(0xFF1E293B),
