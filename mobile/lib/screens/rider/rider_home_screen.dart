@@ -152,7 +152,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                               'R${(cat['price'] as double).toStringAsFixed(2)}',
                               style: const TextStyle(
                                 fontSize: 16,
-                                fontWeight: FontWeight.black,
+                                fontWeight: FontWeight.w900,
                                 color: Color(0xFFF59E0B),
                               ),
                             ),

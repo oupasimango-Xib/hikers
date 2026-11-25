@@ -94,7 +94,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                       'R 840.50',
                       style: TextStyle(
                         fontSize: 32,
-                        fontWeight: FontWeight.black,
+                        fontWeight: FontWeight.w900,
                         color: Color(0xFFF59E0B),
                         fontFamily: 'monospace',
                       ),
@@ -147,7 +147,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                       const Divider(color: Colors.white12, height: 20),
                       const Text(
                         'R 75.00',
-                        style: TextStyle(fontSize: 28, fontWeight: FontWeight.black, color: Colors.amber),
+                        style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Colors.amber),
                       ),
                       const Text('Gautrain Sandton → Melrose Arch (3.8 km)', style: TextStyle(color: Colors.white70, fontSize: 12)),
                       const SizedBox(height: 16),

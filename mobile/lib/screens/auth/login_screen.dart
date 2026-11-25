@@ -44,7 +44,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   'HIKERS',
                   style: TextStyle(
                     fontSize: 32,
-                    fontWeight: FontWeight.black,
+                    fontWeight: FontWeight.w900,
                     color: Color(0xFFF59E0B),
                     letterSpacing: 2,
                   ),
@@ -84,7 +84,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             'Rider',
                             style: TextStyle(
                               color: _selectedRole == 'passenger'
-                                  ? Colors.black800
+                                  ? Colors.black
                                   : Colors.white70,
                               fontWeight: FontWeight.bold,
                             ),
@@ -108,7 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             'Driver Partner',
                             style: TextStyle(
                               color: _selectedRole == 'driver'
-                                  ? Colors.black800
+                                  ? Colors.black
                                   : Colors.white70,
                               fontWeight: FontWeight.bold,
                             ),
