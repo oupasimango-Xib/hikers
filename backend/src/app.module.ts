@@ -26,7 +26,7 @@ import { SafetyAlert } from './safety/entities/safety-alert.entity';
       useFactory: (config: ConfigService) => ({
         type: 'postgres',
         host: config.get<string>('DB_HOST', 'localhost'),
-        port: config.get<number>('DB_PORT', 5432),
+        port: config.get<number>('DB_PORT', 5433),
         username: config.get<string>('DB_USERNAME', 'hikers_user'),
         password: config.get<string>('DB_PASSWORD', 'hikers_secret_pass'),
         database: config.get<string>('DB_DATABASE', 'hikers_db'),
