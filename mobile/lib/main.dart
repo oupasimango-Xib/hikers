@@ -5,6 +5,9 @@ import 'screens/rider/rider_home_screen.dart';
 import 'screens/driver/driver_home_screen.dart';
 import 'models/ride.dart';
 
+final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
+
 void main() {
   runApp(const HikersApp());
 }
@@ -28,7 +31,7 @@ class _HikersAppState extends State<HikersApp> {
   }
 
   void _triggerSos() {
-    ScaffoldMessenger.of(context).showSnackBar(
+    rootScaffoldMessengerKey.currentState?.showSnackBar(
       const SnackBar(
         backgroundColor: Colors.redAccent,
         content: Text('🚨 EMERGENCY SOS BEACON BROADCAST TO HIKERS OPS!'),
@@ -38,7 +41,7 @@ class _HikersAppState extends State<HikersApp> {
   }
 
   void _requestRide(VehicleClass vClass, String paymentMethod) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    rootScaffoldMessengerKey.currentState?.showSnackBar(
       SnackBar(
         backgroundColor: const Color(0xFF10B981),
         content: Text('🚕 Searching for nearest ${vClass.name.toUpperCase()} driver...'),
@@ -49,6 +52,7 @@ class _HikersAppState extends State<HikersApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      scaffoldMessengerKey: rootScaffoldMessengerKey,
       title: 'HIKERS Ride-Hailing',
       debugShowCheckedModeBanner: false,
       theme: HikersTheme.darkTheme,
