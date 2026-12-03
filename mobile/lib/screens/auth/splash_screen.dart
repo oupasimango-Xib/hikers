@@ -68,18 +68,17 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: 124,
-                      height: 124,
+                      width: 128,
+                      height: 128,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B),
-                        borderRadius: BorderRadius.circular(32),
+                        borderRadius: BorderRadius.circular(28),
                         border: Border.all(
                           color: const Color(0xFFF59E0B).withOpacity(0.55),
                           width: 2,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFFF59E0B).withOpacity(0.18),
+                            color: const Color(0xFFF59E0B).withOpacity(0.22),
                             blurRadius: 32,
                             spreadRadius: 4,
                           ),
@@ -90,8 +89,10 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                           ),
                         ],
                       ),
-                      padding: const EdgeInsets.all(16),
-                      child: Image.asset('assets/logo.png', fit: BoxFit.contain),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(26),
+                        child: Image.asset('assets/logo.png', fit: BoxFit.cover),
+                      ),
                     ),
                     const SizedBox(height: 24),
                     const Text(
