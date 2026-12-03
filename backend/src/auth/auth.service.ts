@@ -1,6 +1,8 @@
 import {
   Injectable,
   BadRequestException,
+  ConflictException,
+  NotFoundException,
   UnauthorizedException,
   Logger,
 } from '@nestjs/common';
@@ -40,7 +42,18 @@ export class AuthService {
   async requestOtp(
     phone: string,
     role: UserRole = UserRole.PASSENGER,
-  ): Promise<{ success: boolean; message: string; debugCode?: string }> {
+    mode?: 'login' | 'register',
+  ): Promise<{ success: boolean; message: string; isRegistered: boolean; debugCode?: string }> {
+    const existingUser = await this.userRepository.findOne({ where: { phone } });
+
+    if (mode === 'login' && !existingUser) {
+      throw new NotFoundException('Account not found. Please register first.');
+    }
+
+    if (mode === 'register' && existingUser) {
+      throw new ConflictException('Phone number already registered. Please log in instead.');
+    }
+
     // Generate 6-digit OTP (e.g. 100000 - 999999)
     // For test / sandbox environment, allow predictable or logged OTP
     const isDev = this.configService.get<string>('NODE_ENV') !== 'production';
@@ -49,18 +62,19 @@ export class AuthService {
     const ttlMs = 5 * 60 * 1000; // 5 minutes
     this.otpStore.set(phone, {
       code: otp,
-      role,
+      role: existingUser ? existingUser.role : role,
       expiresAt: Date.now() + ttlMs,
     });
 
     const smsMessage = `Your HIKERS verification code is ${otp}. Valid for 5 minutes. Do not share this code.`;
     await this.smsProvider.sendSms(phone, smsMessage);
 
-    this.logger.log(`🔑 OTP issued for ${phone} (Role: ${role}) -> ${otp}`);
+    this.logger.log(`🔑 OTP issued for ${phone} (Mode: ${mode || 'auto'}, Role: ${role}) -> ${otp}`);
 
     return {
       success: true,
       message: 'Verification code sent via SMS',
+      isRegistered: Boolean(existingUser),
       debugCode: isDev ? otp : undefined,
     };
   }
@@ -69,6 +83,14 @@ export class AuthService {
     phone: string,
     code: string,
     name?: string,
+    profileData?: {
+      mode?: 'login' | 'register';
+      email?: string;
+      vehicleMake?: string;
+      vehicleModel?: string;
+      vehiclePlate?: string;
+      prdpNumber?: string;
+    },
   ): Promise<{
     user: User;
     accessToken: string;
@@ -89,11 +111,18 @@ export class AuthService {
       throw new BadRequestException('Invalid verification code');
     }
 
+    let user = await this.userRepository.findOne({ where: { phone } });
+
+    if (profileData?.mode === 'login' && !user) {
+      throw new NotFoundException('Account not found. Please register first.');
+    }
+    if (profileData?.mode === 'register' && user) {
+      throw new ConflictException('Phone number already registered. Please log in instead.');
+    }
+
     // Code verified! Remove from store
     this.otpStore.delete(phone);
 
-    // Find or create user
-    let user = await this.userRepository.findOne({ where: { phone } });
     let isNewUser = false;
 
     if (!user) {
@@ -101,12 +130,17 @@ export class AuthService {
       user = this.userRepository.create({
         phone,
         name: name || (entry.role === UserRole.DRIVER ? 'Driver Partner' : 'Hikers Rider'),
+        email: profileData?.email,
         role: entry.role,
         status: UserStatus.ACTIVE,
         verificationStatus:
           entry.role === UserRole.DRIVER
             ? DriverVerificationStatus.SUBMITTED
             : DriverVerificationStatus.VERIFIED,
+        vehicleMake: profileData?.vehicleMake,
+        vehicleModel: profileData?.vehicleModel,
+        vehiclePlate: profileData?.vehiclePlate,
+        prdpNumber: profileData?.prdpNumber,
       });
       await this.userRepository.save(user);
     } else if (name && !user.name) {

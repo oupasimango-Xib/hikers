@@ -1,4 +1,4 @@
-import { IsEnum, IsNotEmpty, IsPhoneNumber, IsString } from 'class-validator';
+import { IsEnum, IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { UserRole } from '../../users/entities/user.entity';
 
 export class RequestOtpDto {
@@ -8,4 +8,8 @@ export class RequestOtpDto {
 
   @IsEnum(UserRole)
   role: UserRole;
+
+  @IsOptional()
+  @IsIn(['login', 'register'])
+  mode?: 'login' | 'register';
 }

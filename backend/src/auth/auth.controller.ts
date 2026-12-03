@@ -22,13 +22,20 @@ export class AuthController {
   @Post('request-otp')
   @HttpCode(HttpStatus.OK)
   async requestOtp(@Body() dto: RequestOtpDto) {
-    return this.authService.requestOtp(dto.phone, dto.role);
+    return this.authService.requestOtp(dto.phone, dto.role, dto.mode);
   }
 
   @Post('verify-otp')
   @HttpCode(HttpStatus.OK)
   async verifyOtp(@Body() dto: VerifyOtpDto) {
-    return this.authService.verifyOtp(dto.phone, dto.code, dto.name);
+    return this.authService.verifyOtp(dto.phone, dto.code, dto.name, {
+      mode: dto.mode,
+      email: dto.email,
+      vehicleMake: dto.vehicleMake,
+      vehicleModel: dto.vehicleModel,
+      vehiclePlate: dto.vehiclePlate,
+      prdpNumber: dto.prdpNumber,
+    });
   }
 
   @Post('refresh')

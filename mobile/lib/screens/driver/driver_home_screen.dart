@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import '../../services/auth_service.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
 class DriverHomeScreen extends StatefulWidget {
+  final HikersAuthUser? currentUser;
   final VoidCallback onTriggerSos;
   final VoidCallback? onSwitchRole;
   final VoidCallback? onLogout;
 
   const DriverHomeScreen({
     super.key,
+    this.currentUser,
     required this.onTriggerSos,
     this.onSwitchRole,
     this.onLogout,
@@ -139,6 +142,23 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                                 border: Border.all(color: const Color(0xFF334155)),
                               ),
                               child: const Icon(Icons.swap_horiz, size: 14, color: Color(0xFF94A3B8)),
+                            ),
+                          ),
+                        ),
+                      if (widget.onLogout != null)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6.0),
+                          child: InkWell(
+                            onTap: widget.onLogout,
+                            borderRadius: BorderRadius.circular(16),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF1E293B),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: const Color(0xFF334155)),
+                              ),
+                              child: const Icon(Icons.logout, size: 13, color: Color(0xFF94A3B8)),
                             ),
                           ),
                         ),

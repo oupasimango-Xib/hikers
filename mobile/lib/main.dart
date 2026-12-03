@@ -4,6 +4,7 @@ import 'screens/auth/login_screen.dart';
 import 'screens/rider/rider_home_screen.dart';
 import 'screens/driver/driver_home_screen.dart';
 import 'models/ride.dart';
+import 'services/auth_service.dart';
 
 final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
@@ -13,7 +14,9 @@ void main() {
 }
 
 class HikersApp extends StatefulWidget {
-  const HikersApp({super.key});
+  final AuthService? authService;
+
+  const HikersApp({super.key, this.authService});
 
   @override
   State<HikersApp> createState() => _HikersAppState();
@@ -22,10 +25,12 @@ class HikersApp extends StatefulWidget {
 class _HikersAppState extends State<HikersApp> {
   bool _isAuthenticated = false;
   String _userRole = 'passenger'; // 'passenger' or 'driver'
+  HikersAuthUser? _currentUser;
 
-  void _handleOtpSuccess(String phone, String role) {
+  void _handleAuthSuccess(HikersAuthUser user) {
     setState(() {
-      _userRole = role;
+      _currentUser = user;
+      _userRole = user.role;
       _isAuthenticated = true;
     });
   }
@@ -38,6 +43,7 @@ class _HikersAppState extends State<HikersApp> {
 
   void _logout() {
     setState(() {
+      _currentUser = null;
       _isAuthenticated = false;
     });
   }
@@ -70,18 +76,18 @@ class _HikersAppState extends State<HikersApp> {
       theme: HikersTheme.darkTheme,
       home: !_isAuthenticated
           ? LoginScreen(
-              onOtpRequested: (phone, role) {
-                // In demo, immediately log in
-                _handleOtpSuccess(phone, role);
-              },
+              authService: widget.authService,
+              onAuthSuccess: _handleAuthSuccess,
             )
           : _userRole == 'driver'
               ? DriverHomeScreen(
+                  currentUser: _currentUser,
                   onTriggerSos: _triggerSos,
                   onSwitchRole: _switchRole,
                   onLogout: _logout,
                 )
               : RiderHomeScreen(
+                  currentUser: _currentUser,
                   onTriggerSos: _triggerSos,
                   onRequestRide: _requestRide,
                   onSwitchRole: _switchRole,

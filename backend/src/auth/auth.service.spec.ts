@@ -1,26 +1,35 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { AuthService } from './auth.service';
-import { User, UserRole, UserStatus } from '../users/entities/user.entity';
+import { User, UserRole } from '../users/entities/user.entity';
 import { MockSmsProvider } from './sms/mock-sms.provider';
 
 describe('AuthService', () => {
   let service: AuthService;
+  let userRepoMock: {
+    findOne: jest.Mock;
+    create: jest.Mock;
+    save: jest.Mock;
+    update: jest.Mock;
+  };
 
   beforeEach(async () => {
+    userRepoMock = {
+      findOne: jest.fn(),
+      create: jest.fn().mockImplementation((dto) => dto),
+      save: jest.fn().mockImplementation((user) => Promise.resolve({ id: 'user-uuid', ...user })),
+      update: jest.fn().mockResolvedValue(true),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         {
           provide: getRepositoryToken(User),
-          useValue: {
-            findOne: jest.fn(),
-            create: jest.fn().mockImplementation((dto) => dto),
-            save: jest.fn().mockImplementation((user) => Promise.resolve({ id: 'user-uuid', ...user })),
-            update: jest.fn().mockResolvedValue(true),
-          },
+          useValue: userRepoMock,
         },
         {
           provide: JwtService,
@@ -57,13 +66,44 @@ describe('AuthService', () => {
     expect(res.message).toBe('Verification code sent via SMS');
   });
 
-  it('should verify OTP and return user with access & refresh tokens', async () => {
-    // Request first to put in store
-    await service.requestOtp('+27829998877', UserRole.PASSENGER);
+  it('should reject login OTP request when account is not registered', async () => {
+    userRepoMock.findOne.mockResolvedValue(null);
+    await expect(
+      service.requestOtp('+27829990099', UserRole.PASSENGER, 'login'),
+    ).rejects.toThrow(NotFoundException);
+  });
 
-    // Verify with development code
-    const result = await service.verifyOtp('+27829998877', '123456', 'Test Passenger');
+  it('should allow login OTP request when account is already registered', async () => {
+    userRepoMock.findOne.mockResolvedValue({
+      id: 'existing-id',
+      phone: '+27831234567',
+      role: UserRole.PASSENGER,
+    });
+    const res = await service.requestOtp('+27831234567', UserRole.PASSENGER, 'login');
+    expect(res.success).toBe(true);
+    expect(res.isRegistered).toBe(true);
+  });
+
+  it('should reject register OTP request when phone number is already registered', async () => {
+    userRepoMock.findOne.mockResolvedValue({
+      id: 'existing-id',
+      phone: '+27831234567',
+      role: UserRole.PASSENGER,
+    });
+    await expect(
+      service.requestOtp('+27831234567', UserRole.PASSENGER, 'register'),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('should verify OTP and return user with access & refresh tokens', async () => {
+    await service.requestOtp('+27829998877', UserRole.PASSENGER, 'register');
+
+    const result = await service.verifyOtp('+27829998877', '123456', 'Test Passenger', {
+      mode: 'register',
+      email: 'test@hikers.co.za',
+    });
     expect(result.user).toBeDefined();
+    expect(result.isNewUser).toBe(true);
     expect(result.accessToken).toBe('mock-jwt-token');
     expect(result.refreshToken).toBe('mock-jwt-token');
   });

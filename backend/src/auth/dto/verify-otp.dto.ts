@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsOptional, IsString, Length } from 'class-validator';
+import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, Length } from 'class-validator';
 
 export class VerifyOtpDto {
   @IsNotEmpty()
@@ -13,4 +13,28 @@ export class VerifyOtpDto {
   @IsOptional()
   @IsString()
   name?: string;
+
+  @IsOptional()
+  @IsEmail()
+  email?: string;
+
+  @IsOptional()
+  @IsIn(['login', 'register'])
+  mode?: 'login' | 'register';
+
+  @IsOptional()
+  @IsString()
+  vehicleMake?: string;
+
+  @IsOptional()
+  @IsString()
+  vehicleModel?: string;
+
+  @IsOptional()
+  @IsString()
+  vehiclePlate?: string;
+
+  @IsOptional()
+  @IsString()
+  prdpNumber?: string;
 }
