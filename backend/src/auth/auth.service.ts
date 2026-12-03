@@ -2,6 +2,7 @@ import {
   Injectable,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   UnauthorizedException,
   Logger,
@@ -44,10 +45,29 @@ export class AuthService {
     role: UserRole = UserRole.PASSENGER,
     mode?: 'login' | 'register',
   ): Promise<{ success: boolean; message: string; isRegistered: boolean; debugCode?: string }> {
+    const isAdminRequest = role === UserRole.ADMIN || role === UserRole.SAFETY_OPS;
+    if (mode === 'register' && isAdminRequest) {
+      throw new ForbiddenException('Admin accounts cannot be self-registered.');
+    }
+
     const existingUser = await this.userRepository.findOne({ where: { phone } });
 
-    if (mode === 'login' && !existingUser) {
-      throw new NotFoundException('Account not found. Please register first.');
+    if (mode === 'login') {
+      if (!existingUser) {
+        throw new NotFoundException('Account not found. Please register first.');
+      }
+      if (existingUser.status === UserStatus.SUSPENDED) {
+        throw new ForbiddenException('Account suspended. Contact HIKERS Safety Command.');
+      }
+      if (isAdminRequest) {
+        if (existingUser.role !== UserRole.ADMIN && existingUser.role !== UserRole.SAFETY_OPS) {
+          throw new ForbiddenException('Access denied: Admin privileges required.');
+        }
+      } else if (existingUser.role !== role) {
+        throw new ForbiddenException(
+          `This phone number is registered as a ${existingUser.role} account, not ${role}.`,
+        );
+      }
     }
 
     if (mode === 'register' && existingUser) {
@@ -100,6 +120,9 @@ export class AuthService {
       vehicleModel?: string;
       vehiclePlate?: string;
       prdpNumber?: string;
+      licenseNumber?: string;
+      vehicleColor?: string;
+      vehicleClass?: string;
     },
   ): Promise<{
     user: User;
@@ -119,6 +142,13 @@ export class AuthService {
 
     if (entry.code !== code) {
       throw new BadRequestException('Invalid verification code');
+    }
+
+    if (
+      profileData?.mode === 'register' &&
+      (entry.role === UserRole.ADMIN || entry.role === UserRole.SAFETY_OPS)
+    ) {
+      throw new ForbiddenException('Admin accounts cannot be self-registered.');
     }
 
     let user = await this.userRepository.findOne({ where: { phone } });
@@ -146,7 +176,8 @@ export class AuthService {
         email: profileData?.email,
         saIdNumber: profileData?.saIdNumber?.replace(/\s+/g, '').trim(),
         role: entry.role,
-        status: UserStatus.ACTIVE,
+        status:
+          entry.role === UserRole.DRIVER ? UserStatus.PENDING_VERIFICATION : UserStatus.ACTIVE,
         verificationStatus:
           entry.role === UserRole.DRIVER
             ? DriverVerificationStatus.SUBMITTED
@@ -155,6 +186,9 @@ export class AuthService {
         vehicleModel: profileData?.vehicleModel,
         vehiclePlate: profileData?.vehiclePlate,
         prdpNumber: profileData?.prdpNumber,
+        licenseNumber: profileData?.licenseNumber,
+        vehicleColor: profileData?.vehicleColor,
+        vehicleClass: profileData?.vehicleClass || 'standard',
       });
       await this.userRepository.save(user);
     } else if (name && !user.name) {
@@ -181,7 +215,11 @@ export class AuthService {
         ),
       });
 
-      const user = await this.userRepository.findOne({ where: { id: payload.sub } });
+      const user = await this.userRepository
+        .createQueryBuilder('user')
+        .addSelect('user.currentHashedRefreshToken')
+        .where('user.id = :id', { id: payload.sub })
+        .getOne();
       if (!user || !user.currentHashedRefreshToken) {
         throw new UnauthorizedException('Access denied');
       }

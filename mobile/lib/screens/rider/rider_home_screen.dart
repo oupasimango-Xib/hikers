@@ -7,7 +7,6 @@ class RiderHomeScreen extends StatefulWidget {
   final HikersAuthUser? currentUser;
   final VoidCallback onTriggerSos;
   final Function(VehicleClass vClass, String paymentMethod) onRequestRide;
-  final VoidCallback? onSwitchRole;
   final VoidCallback? onLogout;
 
   const RiderHomeScreen({
@@ -15,7 +14,6 @@ class RiderHomeScreen extends StatefulWidget {
     this.currentUser,
     required this.onTriggerSos,
     required this.onRequestRide,
-    this.onSwitchRole,
     this.onLogout,
   });
 
@@ -98,20 +96,6 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     final topActions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.onSwitchRole != null)
-          TextButton.icon(
-            onPressed: widget.onSwitchRole,
-            icon: const Icon(Icons.local_taxi, size: 13, color: Color(0xFF34D399)),
-            label: const Text(
-              'Driver View',
-              style: TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.bold),
-            ),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-          ),
         if (widget.onLogout != null)
           IconButton(
             onPressed: widget.onLogout,
@@ -124,7 +108,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     );
 
     return SimulatorPhoneShell(
-      headerLabel: 'Rider Client',
+      headerLabel: 'HIKERS Passenger Client',
       topActions: topActions,
       child: Container(
         color: const Color(0xFF0F172A), // bg-slate-900 like simulator
@@ -133,7 +117,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Top Action Row: Logo + Switch + SOS Beacon (matching simulator.html)
+              // Top Action Row: Logo + Logout + SOS Beacon
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -141,17 +125,22 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Image.asset('assets/logo.png', width: 24, height: 24, fit: BoxFit.contain),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.asset('assets/logo.png', width: 24, height: 24, fit: BoxFit.cover),
+                        ),
                         const SizedBox(width: 6),
-                        const Flexible(
+                        Flexible(
                           child: Text(
-                            'HIKERS',
+                            widget.currentUser != null
+                                ? 'Hi, ${widget.currentUser!.name.split(' ').first}'
+                                : 'HIKERS',
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontWeight: FontWeight.w900,
                               color: Color(0xFFF59E0B),
                               fontSize: 15,
-                              letterSpacing: 1,
+                              letterSpacing: 0.6,
                             ),
                           ),
                         ),
@@ -161,23 +150,6 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (widget.onSwitchRole != null)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6.0),
-                          child: InkWell(
-                            onTap: widget.onSwitchRole,
-                            borderRadius: BorderRadius.circular(16),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF1E293B),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: const Color(0xFF334155)),
-                              ),
-                              child: const Icon(Icons.swap_horiz, size: 14, color: Color(0xFF94A3B8)),
-                            ),
-                          ),
-                        ),
                       if (widget.onLogout != null)
                         Padding(
                           padding: const EdgeInsets.only(right: 6.0),

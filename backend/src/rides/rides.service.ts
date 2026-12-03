@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -12,7 +13,11 @@ import {
   VehicleClass,
   PaymentStatus,
 } from './entities/ride.entity';
-import { User, UserRole } from '../users/entities/user.entity';
+import {
+  User,
+  UserRole,
+  DriverVerificationStatus,
+} from '../users/entities/user.entity';
 import { DriversGateway } from '../drivers/drivers.gateway';
 import { CreateRideDto } from './dto/create-ride.dto';
 import { UpdateRideStatusDto } from './dto/update-ride-status.dto';
@@ -168,6 +173,9 @@ export class RidesService {
     if (!driver || driver.role !== UserRole.DRIVER) {
       throw new BadRequestException('Invalid driver');
     }
+    if (driver.verificationStatus !== DriverVerificationStatus.VERIFIED) {
+      throw new ForbiddenException('Only admin-verified drivers can accept rides.');
+    }
 
     ride.driverId = driverId;
     ride.driver = driver;
@@ -193,8 +201,22 @@ export class RidesService {
   async updateStatus(
     rideId: string,
     dto: UpdateRideStatusDto,
+    actor?: User,
   ): Promise<Ride> {
     const ride = await this.findById(rideId);
+
+    if (actor) {
+      const isAdmin = actor.role === UserRole.ADMIN || actor.role === UserRole.SAFETY_OPS;
+      const isAssignedDriver = actor.role === UserRole.DRIVER && ride.driverId === actor.id;
+      const isPassengerCancelling =
+        actor.role === UserRole.PASSENGER &&
+        ride.passengerId === actor.id &&
+        dto.status === RideStatus.CANCELLED;
+
+      if (!isAdmin && !isAssignedDriver && !isPassengerCancelling) {
+        throw new ForbiddenException('You do not have permission to update this ride status.');
+      }
+    }
 
     ride.status = dto.status;
     if (dto.cancellationReason) {
@@ -232,7 +254,27 @@ export class RidesService {
     return ride;
   }
 
-  async findAll(options?: { status?: RideStatus; passengerId?: string; driverId?: string }): Promise<Ride[]> {
+  async findByIdForUser(id: string, user: User): Promise<Ride> {
+    const ride = await this.findById(id);
+    const isAdmin = user.role === UserRole.ADMIN || user.role === UserRole.SAFETY_OPS;
+    if (!isAdmin && ride.passengerId !== user.id && ride.driverId !== user.id) {
+      throw new ForbiddenException('Access denied for this ride.');
+    }
+    return ride;
+  }
+
+  async findAll(
+    options?: { status?: RideStatus; passengerId?: string; driverId?: string },
+    actor?: User,
+  ): Promise<Ride[]> {
+    if (
+      actor?.role === UserRole.DRIVER &&
+      options?.status === RideStatus.PENDING &&
+      actor.verificationStatus !== DriverVerificationStatus.VERIFIED
+    ) {
+      throw new ForbiddenException('Driver enrolment pending admin approval.');
+    }
+
     const where: any = {};
     if (options?.status) where.status = options.status;
     if (options?.passengerId) where.passengerId = options.passengerId;

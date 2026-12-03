@@ -1,25 +1,30 @@
 import 'package:flutter/material.dart';
 import 'core/theme.dart';
+import 'models/ride.dart';
+import 'screens/admin/admin_home_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/splash_screen.dart';
-import 'screens/rider/rider_home_screen.dart';
 import 'screens/driver/driver_home_screen.dart';
-import 'models/ride.dart';
+import 'screens/rider/rider_home_screen.dart';
 import 'services/auth_service.dart';
 
 final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
 
+const String _envAppRole = String.fromEnvironment('APP_ROLE', defaultValue: 'passenger');
+
 void main() {
-  runApp(const HikersApp());
+  runApp(const HikersApp(appRole: _envAppRole));
 }
 
 class HikersApp extends StatefulWidget {
+  final String appRole; // 'passenger' | 'driver' | 'admin'
   final AuthService? authService;
   final Duration splashDuration;
 
   const HikersApp({
     super.key,
+    this.appRole = 'passenger',
     this.authService,
     this.splashDuration = const Duration(seconds: 2),
   });
@@ -31,20 +36,36 @@ class HikersApp extends StatefulWidget {
 class _HikersAppState extends State<HikersApp> {
   bool _showSplash = true;
   bool _isAuthenticated = false;
-  String _userRole = 'passenger'; // 'passenger' or 'driver'
   HikersAuthUser? _currentUser;
 
-  void _handleAuthSuccess(HikersAuthUser user) {
-    setState(() {
-      _currentUser = user;
-      _userRole = user.role;
-      _isAuthenticated = true;
-    });
+  String get _appTitle {
+    switch (widget.appRole) {
+      case 'driver':
+        return 'HIKERS Driver';
+      case 'admin':
+        return 'HIKERS Admin HQ';
+      default:
+        return 'HIKERS Passenger';
+    }
   }
 
-  void _switchRole() {
+  void _handleAuthSuccess(HikersAuthUser user) {
+    final roleMatches = widget.appRole == 'admin'
+        ? user.isAdminRole
+        : user.role == widget.appRole;
+    if (!roleMatches) {
+      rootScaffoldMessengerKey.currentState?.showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.redAccent,
+          content: Text('Access denied: this app is restricted to ${widget.appRole} accounts.'),
+        ),
+      );
+      return;
+    }
+
     setState(() {
-      _userRole = _userRole == 'driver' ? 'passenger' : 'driver';
+      _currentUser = user;
+      _isAuthenticated = true;
     });
   }
 
@@ -78,7 +99,7 @@ class _HikersAppState extends State<HikersApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       scaffoldMessengerKey: rootScaffoldMessengerKey,
-      title: 'HIKERS Ride-Hailing',
+      title: _appTitle,
       debugShowCheckedModeBanner: false,
       theme: HikersTheme.darkTheme,
       home: AnimatedSwitcher(
@@ -91,28 +112,35 @@ class _HikersAppState extends State<HikersApp> {
                   if (mounted) setState(() => _showSplash = false);
                 },
               )
-            : !_isAuthenticated
+            : !_isAuthenticated || _currentUser == null
                 ? LoginScreen(
-                    key: const ValueKey('login'),
+                    key: ValueKey('login-${widget.appRole}'),
+                    appRole: widget.appRole,
                     authService: widget.authService,
                     onAuthSuccess: _handleAuthSuccess,
                   )
-                : _userRole == 'driver'
-                    ? DriverHomeScreen(
-                        key: const ValueKey('driver'),
-                        currentUser: _currentUser,
-                        onTriggerSos: _triggerSos,
-                        onSwitchRole: _switchRole,
+                : widget.appRole == 'admin'
+                    ? AdminHomeScreen(
+                        key: const ValueKey('admin'),
+                        currentUser: _currentUser!,
+                        authService: widget.authService,
                         onLogout: _logout,
                       )
-                    : RiderHomeScreen(
-                        key: const ValueKey('rider'),
-                        currentUser: _currentUser,
-                        onTriggerSos: _triggerSos,
-                        onRequestRide: _requestRide,
-                        onSwitchRole: _switchRole,
-                        onLogout: _logout,
-                      ),
+                    : widget.appRole == 'driver'
+                        ? DriverHomeScreen(
+                            key: const ValueKey('driver'),
+                            currentUser: _currentUser,
+                            authService: widget.authService,
+                            onTriggerSos: _triggerSos,
+                            onLogout: _logout,
+                          )
+                        : RiderHomeScreen(
+                            key: const ValueKey('rider'),
+                            currentUser: _currentUser,
+                            onTriggerSos: _triggerSos,
+                            onRequestRide: _requestRide,
+                            onLogout: _logout,
+                          ),
       ),
     );
   }

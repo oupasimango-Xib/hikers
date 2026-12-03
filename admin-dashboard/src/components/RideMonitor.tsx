@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigation, Clock, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
+import { Navigation, Clock, ArrowRight } from 'lucide-react';
 
 export interface RideMonitorItem {
   id: string;

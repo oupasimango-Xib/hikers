@@ -1,0 +1,442 @@
+import React, { useState } from 'react';
+import { Phone, User, CreditCard, Mail, KeyRound, ArrowLeft, ShieldCheck } from 'lucide-react';
+
+export interface PassengerSession {
+  id: string;
+  name: string;
+  phone: string;
+  saIdNumber?: string;
+  email?: string;
+  role: string;
+  accessToken?: string;
+}
+
+interface PassengerAuthGateProps {
+  onAuthSuccess: (session: PassengerSession) => void;
+}
+
+const API_BASE = 'http://localhost:4000';
+const LOCAL_USERS_KEY = 'hikers_web_passengers_v1';
+
+const SEEDED_PASSENGERS: Record<string, PassengerSession> = {
+  '+27831234567': {
+    id: 'seed-rider-naledi',
+    name: 'Naledi Sithole',
+    phone: '+27831234567',
+    saIdNumber: '9405120184083',
+    email: 'naledi.sithole@wits.ac.za',
+    role: 'passenger',
+  },
+  '+27832345678': {
+    id: 'seed-rider-david',
+    name: 'David Meyer',
+    phone: '+27832345678',
+    saIdNumber: '8802195042081',
+    email: 'david.meyer@investec.co.za',
+    role: 'passenger',
+  },
+};
+
+function normalizeZaPhone(input: string): string {
+  const cleaned = input.replace(/[\s\-()]/g, '').trim();
+  if (!cleaned) return '';
+  if (cleaned.startsWith('+27')) return cleaned;
+  if (cleaned.startsWith('27') && cleaned.length >= 11) return `+${cleaned}`;
+  if (cleaned.startsWith('0')) return `+27${cleaned.substring(1)}`;
+  return `+27${cleaned}`;
+}
+
+function isValidSaId(input: string): boolean {
+  const cleaned = input.replace(/\s+/g, '').trim();
+  if (!/^\d{13}$/.test(cleaned)) return false;
+  const month = parseInt(cleaned.slice(2, 4), 10);
+  const day = parseInt(cleaned.slice(4, 6), 10);
+  return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+}
+
+function loadLocalPassengers(): Record<string, PassengerSession> {
+  try {
+    const raw = localStorage.getItem(LOCAL_USERS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, PassengerSession>) : {};
+    return { ...SEEDED_PASSENGERS, ...parsed };
+  } catch {
+    return { ...SEEDED_PASSENGERS };
+  }
+}
+
+function saveLocalPassenger(user: PassengerSession) {
+  try {
+    const raw = localStorage.getItem(LOCAL_USERS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Record<string, PassengerSession>) : {};
+    parsed[user.phone] = user;
+    localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(parsed));
+  } catch {}
+}
+
+export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({ onAuthSuccess }) => {
+  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [step, setStep] = useState<'form' | 'otp'>('form');
+  const [phone, setPhone] = useState('');
+  const [name, setName] = useState('');
+  const [saIdNumber, setSaIdNumber] = useState('');
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [banner, setBanner] = useState<{ text: string; type: 'error' | 'info' } | null>(null);
+  const [normalizedPhone, setNormalizedPhone] = useState('');
+
+  const handleRequestOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBanner(null);
+
+    const norm = normalizeZaPhone(phone);
+    if (norm.length < 11) {
+      setBanner({ text: 'Please enter a valid South African phone number.', type: 'error' });
+      return;
+    }
+
+    if (mode === 'register') {
+      if (!name.trim()) {
+        setBanner({ text: 'Full Name is required for registration.', type: 'error' });
+        return;
+      }
+      if (!isValidSaId(saIdNumber)) {
+        setBanner({
+          text: 'Valid 13-digit South African ID number is required for registration.',
+          type: 'error',
+        });
+        return;
+      }
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/auth/request-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: norm, role: 'passenger', mode }),
+      });
+
+      if (res.ok) {
+        setNormalizedPhone(norm);
+        setStep('otp');
+        setLoading(false);
+        return;
+      }
+
+      const err = await res.json().catch(() => ({}));
+      if (res.status === 404) {
+        setMode('register');
+        setBanner({ text: 'Not registered yet. Please complete registration first.', type: 'error' });
+      } else if (res.status === 409) {
+        setMode('login');
+        setBanner({ text: 'Already registered! Please log in instead.', type: 'info' });
+      } else {
+        setBanner({ text: err.message || 'Unable to authenticate passenger.', type: 'error' });
+      }
+      setLoading(false);
+      return;
+    } catch {
+      const localUsers = loadLocalPassengers();
+      const existing = localUsers[norm];
+      if (mode === 'login' && !existing) {
+        setMode('register');
+        setBanner({ text: 'Not registered yet. Please complete registration first.', type: 'error' });
+        setLoading(false);
+        return;
+      }
+      if (mode === 'register' && existing) {
+        setMode('login');
+        setBanner({ text: 'Already registered! Please log in instead.', type: 'info' });
+        setLoading(false);
+        return;
+      }
+      setNormalizedPhone(norm);
+      setStep('otp');
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBanner(null);
+    if (otp.trim().length < 4) {
+      setBanner({ text: 'Enter the 6-digit SMS code.', type: 'error' });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/auth/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: normalizedPhone,
+          code: otp.trim(),
+          mode,
+          ...(mode === 'register'
+            ? {
+                name: name.trim(),
+                saIdNumber: saIdNumber.replace(/\s+/g, '').trim(),
+                ...(email.trim() ? { email: email.trim() } : {}),
+              }
+            : {}),
+        }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data.user?.role !== 'passenger') {
+          setBanner({
+            text: `Access denied: this account (${data.user?.role}) cannot use the Passenger portal.`,
+            type: 'error',
+          });
+          setLoading(false);
+          return;
+        }
+        const session: PassengerSession = {
+          id: data.user.id,
+          name: data.user.name,
+          phone: data.user.phone,
+          saIdNumber: data.user.saIdNumber,
+          email: data.user.email,
+          role: 'passenger',
+          accessToken: data.accessToken,
+        };
+        saveLocalPassenger(session);
+        onAuthSuccess(session);
+        return;
+      }
+
+      const err = await res.json().catch(() => ({}));
+      setBanner({ text: err.message || 'Invalid verification code.', type: 'error' });
+      setLoading(false);
+      return;
+    } catch {
+      if (otp.trim() !== '123456') {
+        setBanner({ text: 'Invalid verification code (Dev OTP: 123456).', type: 'error' });
+        setLoading(false);
+        return;
+      }
+      const localUsers = loadLocalPassengers();
+      if (mode === 'login') {
+        const existing = localUsers[normalizedPhone];
+        if (!existing) {
+          setBanner({ text: 'Account not found. Please register first.', type: 'error' });
+          setStep('form');
+          setMode('register');
+          setLoading(false);
+          return;
+        }
+        onAuthSuccess(existing);
+        return;
+      }
+
+      const newUser: PassengerSession = {
+        id: `local-${Date.now()}`,
+        name: name.trim(),
+        phone: normalizedPhone,
+        saIdNumber: saIdNumber.replace(/\s+/g, '').trim(),
+        email: email.trim() || undefined,
+        role: 'passenger',
+      };
+      saveLocalPassenger(newUser);
+      onAuthSuccess(newUser);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">
+        <div className="flex flex-col items-center text-center mb-6">
+          <img
+            src="/logo.png"
+            alt="HIKERS Logo"
+            className="w-20 h-20 rounded-2xl border border-amber-500/40 shadow-lg mb-4 object-cover"
+          />
+          <h1 className="text-3xl font-black text-amber-400 tracking-wide">HIKERS</h1>
+          <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 px-3 py-1 rounded-full mt-2 flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Passenger Web Booking Portal
+          </p>
+        </div>
+
+        {banner && (
+          <div
+            className={`mb-4 p-3 rounded-xl border text-xs font-medium ${
+              banner.type === 'error'
+                ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+            }`}
+          >
+            {banner.text}
+          </div>
+        )}
+
+        {step === 'form' ? (
+          <form onSubmit={handleRequestOtp} className="space-y-4">
+            <div className="grid grid-cols-2 bg-slate-800 p-1 rounded-xl border border-slate-700">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setBanner(null);
+                }}
+                className={`py-2 text-xs font-bold rounded-lg transition ${
+                  mode === 'login' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
+                }`}
+              >
+                Login
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('register');
+                  setBanner(null);
+                }}
+                className={`py-2 text-xs font-bold rounded-lg transition ${
+                  mode === 'register' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
+                }`}
+              >
+                Register
+              </button>
+            </div>
+
+            {mode === 'register' && (
+              <>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
+                  <div className="relative flex items-center">
+                    <User className="w-4 h-4 text-amber-400 absolute left-3" />
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Thabo Mbeki"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-10 pr-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    South African ID Number (13 digits)
+                  </label>
+                  <div className="relative flex items-center">
+                    <CreditCard className="w-4 h-4 text-amber-400 absolute left-3" />
+                    <input
+                      type="text"
+                      maxLength={13}
+                      value={saIdNumber}
+                      onChange={(e) => setSaIdNumber(e.target.value)}
+                      placeholder="9001015009087"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-10 pr-3 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    Email Address (Optional)
+                  </label>
+                  <div className="relative flex items-center">
+                    <Mail className="w-4 h-4 text-amber-400 absolute left-3" />
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.co.za"
+                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-10 pr-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
+                Phone Number (South Africa)
+              </label>
+              <div className="relative flex items-center">
+                <Phone className="w-4 h-4 text-amber-400 absolute left-3" />
+                <span className="text-sm font-bold text-slate-200 pl-9 pr-1.5">+27</span>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="83 123 4567"
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pr-3 pl-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-sm tracking-wide transition disabled:opacity-50"
+            >
+              {loading ? 'PROCESSING...' : mode === 'login' ? 'LOGIN WITH OTP' : 'REGISTER & SEND OTP'}
+            </button>
+
+            {mode === 'login' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPhone('083 123 4567');
+                  setBanner(null);
+                }}
+                className="w-full py-2 border border-slate-700 hover:border-amber-500/40 text-amber-400 text-xs font-semibold rounded-xl transition"
+              >
+                Demo Registered Passenger: 083 123 4567
+              </button>
+            )}
+          </form>
+        ) : (
+          <form onSubmit={handleVerifyOtp} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1">
+                Enter 6-Digit SMS OTP (Sent to {normalizedPhone})
+              </label>
+              <div className="relative flex items-center">
+                <KeyRound className="w-4 h-4 text-amber-400 absolute left-3" />
+                <input
+                  type="text"
+                  maxLength={6}
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  placeholder="123456"
+                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 pl-10 pr-3 text-lg font-mono tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div className="flex justify-end mt-1">
+                <button
+                  type="button"
+                  onClick={() => setOtp('123456')}
+                  className="text-[11px] text-amber-400 hover:underline"
+                >
+                  Use dev code: 123456
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-sm tracking-wide transition disabled:opacity-50"
+            >
+              {loading ? 'VERIFYING...' : mode === 'register' ? 'VERIFY & REGISTER' : 'VERIFY & LOGIN'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStep('form')}
+              className="w-full py-2 text-slate-400 hover:text-slate-200 text-xs flex items-center justify-center gap-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Back
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};

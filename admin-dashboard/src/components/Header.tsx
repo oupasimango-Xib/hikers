@@ -1,16 +1,22 @@
 import React from 'react';
-import { Bell, ShieldAlert, Radio, UserCheck } from 'lucide-react';
+import { ShieldAlert, Radio, UserCheck, LogOut } from 'lucide-react';
 
 interface HeaderProps {
   onlineDriversCount: number;
   activeTripsCount: number;
   sosAlertsCount: number;
+  adminName?: string;
+  adminPhone?: string;
+  onLogout?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   onlineDriversCount,
   activeTripsCount,
   sosAlertsCount,
+  adminName = 'Safety Ops Lead',
+  adminPhone = 'dispatch@hikers.co.za',
+  onLogout,
 }) => {
   return (
     <header className="h-16 bg-slate-900/80 backdrop-blur border-b border-slate-800 px-6 flex items-center justify-between sticky top-0 z-40">
@@ -52,9 +58,19 @@ export const Header: React.FC<HeaderProps> = ({
             ZA
           </div>
           <div className="hidden md:block text-left text-xs">
-            <p className="font-semibold text-slate-200">Safety Ops Lead</p>
-            <p className="text-slate-400">dispatch@hikers.co.za</p>
+            <p className="font-semibold text-slate-200">{adminName}</p>
+            <p className="text-slate-400">{adminPhone}</p>
           </div>
+          {onLogout && (
+            <button
+              onClick={onLogout}
+              title="Sign Out"
+              className="ml-2 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1.5 border border-slate-700 transition"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
+          )}
         </div>
       </div>
     </header>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Header } from './components/Header';
 import { Sidebar, DashboardTab } from './components/Sidebar';
 import { FleetMap, DriverMarker } from './components/FleetMap';
@@ -6,6 +6,9 @@ import { DriverVerificationQueue, DriverApplicant } from './components/DriverVer
 import { RideMonitor, RideMonitorItem } from './components/RideMonitor';
 import { SosIncidentDesk, SosAlertItem } from './components/SosIncidentDesk';
 import { MetricsCards } from './components/MetricsCards';
+import { AdminLoginGate, AdminSession } from './components/AdminLoginGate';
+
+const API_BASE = 'http://localhost:4000';
 
 // South African seed data for operations console
 const initialDrivers: DriverMarker[] = [
@@ -158,24 +161,176 @@ const initialSosAlerts: SosAlertItem[] = [
 ];
 
 export default function App() {
+  const [adminSession, setAdminSession] = useState<AdminSession | null>(() => {
+    try {
+      const saved = sessionStorage.getItem('hikers_admin_session');
+      return saved ? (JSON.parse(saved) as AdminSession) : null;
+    } catch {
+      return null;
+    }
+  });
   const [currentTab, setCurrentTab] = useState<DashboardTab>('fleet');
   const [drivers, setDrivers] = useState<DriverMarker[]>(initialDrivers);
   const [applicants, setApplicants] = useState<DriverApplicant[]>(initialApplicants);
   const [rides, setRides] = useState<RideMonitorItem[]>(initialRides);
   const [sosAlerts, setSosAlerts] = useState<SosAlertItem[]>(initialSosAlerts);
 
+  useEffect(() => {
+    if (!adminSession?.accessToken) return;
+    const headers = { Authorization: `Bearer ${adminSession.accessToken}` };
+
+    const syncFromBackend = async () => {
+      try {
+        const [drvRes, fleetRes, ridesRes, alertsRes] = await Promise.all([
+          fetch(`${API_BASE}/users/drivers`, { headers }),
+          fetch(`${API_BASE}/drivers/fleet`, { headers }),
+          fetch(`${API_BASE}/rides`, { headers }),
+          fetch(`${API_BASE}/safety/alerts`, { headers }),
+        ]);
+
+        if (fleetRes.ok) {
+          const fleet = await fleetRes.json();
+          if (Array.isArray(fleet) && fleet.length > 0) {
+            setDrivers(
+              fleet.map((f: any) => ({
+                id: f.driverId,
+                name: f.driverName || 'Driver',
+                vehicleMake: f.vehicleMake || 'Vehicle',
+                vehicleModel: f.vehicleModel || 'Standard',
+                vehiclePlate: f.vehiclePlate || 'N/A',
+                vehicleClass: f.vehicleClass || 'standard',
+                lat: Number(f.lat || -26.1952),
+                lng: Number(f.lng || 28.0345),
+                isOnline: Boolean(f.isOnline),
+                status: 'idle' as const,
+              })),
+            );
+          }
+        }
+
+        if (drvRes.ok) {
+          const list = await drvRes.json();
+          if (Array.isArray(list) && list.length > 0) {
+            setApplicants(
+              list.map((d: any) => ({
+                id: d.id,
+                name: d.name || 'Driver Applicant',
+                phone: d.phone,
+                saIdNumber: d.saIdNumber,
+                licenseNumber: d.licenseNumber || 'PENDING',
+                prdpNumber: d.prdpNumber || 'PENDING',
+                vehicleMake: d.vehicleMake || 'Vehicle',
+                vehicleModel: d.vehicleModel || 'Pending',
+                vehiclePlate: d.vehiclePlate || 'N/A',
+                vehicleColor: d.vehicleColor || 'Standard',
+                vehicleClass: d.vehicleClass || 'standard',
+                verificationStatus: d.verificationStatus || 'submitted',
+                submittedAt: d.createdAt || new Date().toISOString(),
+              })),
+            );
+          }
+        }
+
+        if (ridesRes.ok) {
+          const rideList = await ridesRes.json();
+          if (Array.isArray(rideList) && rideList.length > 0) {
+            setRides(
+              rideList.map((r: any) => ({
+                id: r.id,
+                passengerName: r.passenger?.name || 'Passenger',
+                driverName: r.driver?.name,
+                originAddress: r.originAddress,
+                destAddress: r.destAddress,
+                fareZar: Number(r.fare || 0),
+                vehicleClass: r.vehicleClass || 'standard',
+                status: r.status,
+                paymentMethod: r.paymentMethod || 'cash',
+                createdAt: r.createdAt || new Date().toISOString(),
+              })),
+            );
+          }
+        }
+
+        if (alertsRes.ok) {
+          const alertList = await alertsRes.json();
+          if (Array.isArray(alertList) && alertList.length > 0) {
+            setSosAlerts(
+              alertList.map((a: any) => ({
+                id: a.id,
+                userName: a.user?.name || 'HIKERS User',
+                userPhone: a.user?.phone || '',
+                userRole: a.user?.role || 'passenger',
+                latitude: Number(a.latitude || -26.1989),
+                longitude: Number(a.longitude || 28.0289),
+                incidentDetails: a.notes || 'Emergency SOS triggered',
+                status: a.status || 'triggered',
+                createdAt: a.createdAt || new Date().toISOString(),
+              })),
+            );
+          }
+        }
+      } catch {
+        // Keep seeded operational preview if backend is unreachable
+      }
+    };
+
+    syncFromBackend();
+  }, [adminSession]);
+
+  const handleLoginSuccess = (session: AdminSession) => {
+    try {
+      sessionStorage.setItem('hikers_admin_session', JSON.stringify(session));
+    } catch {}
+    setAdminSession(session);
+  };
+
+  const handleLogout = () => {
+    try {
+      sessionStorage.removeItem('hikers_admin_session');
+    } catch {}
+    setAdminSession(null);
+  };
+
+  if (!adminSession) {
+    return <AdminLoginGate onLoginSuccess={handleLoginSuccess} />;
+  }
+
   // Verification action handler
-  const handleVerifyDriver = (id: string, status: 'verified' | 'rejected') => {
+  const handleVerifyDriver = async (id: string, status: 'verified' | 'rejected') => {
     setApplicants((prev) =>
       prev.map((app) => (app.id === id ? { ...app, verificationStatus: status } : app)),
     );
+    if (adminSession.accessToken) {
+      try {
+        await fetch(`${API_BASE}/users/drivers/${id}/verify`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminSession.accessToken}`,
+          },
+          body: JSON.stringify({ status }),
+        });
+      } catch {}
+    }
   };
 
   // SOS resolution handler
-  const handleResolveSos = (id: string, status: 'dispatched' | 'resolved' | 'false_alarm') => {
+  const handleResolveSos = async (id: string, status: 'dispatched' | 'resolved' | 'false_alarm') => {
     setSosAlerts((prev) =>
       prev.map((alert) => (alert.id === id ? { ...alert, status } : alert)),
     );
+    if (adminSession.accessToken) {
+      try {
+        await fetch(`${API_BASE}/safety/alerts/${id}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminSession.accessToken}`,
+          },
+          body: JSON.stringify({ status }),
+        });
+      } catch {}
+    }
   };
 
   const pendingVerificationsCount = applicants.filter(
@@ -190,6 +345,9 @@ export default function App() {
         onlineDriversCount={drivers.filter((d) => d.isOnline).length}
         activeTripsCount={rides.filter((r) => r.status === 'in_progress').length}
         sosAlertsCount={activeSosCount}
+        adminName={adminSession.name}
+        adminPhone={adminSession.phone}
+        onLogout={handleLogout}
       />
 
       <div className="flex-1 flex overflow-hidden">

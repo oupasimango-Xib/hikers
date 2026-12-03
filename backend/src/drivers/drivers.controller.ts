@@ -35,7 +35,8 @@ export class DriversController {
   }
 
   @Post('location')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.DRIVER)
   async updateLocation(
     @CurrentUser('id') driverId: string,
     @Body() dto: UpdateLocationDto,
@@ -50,7 +51,8 @@ export class DriversController {
   }
 
   @Post('toggle-duty')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.DRIVER)
   async toggleDuty(
     @CurrentUser('id') driverId: string,
     @Body() dto: ToggleDutyDto,

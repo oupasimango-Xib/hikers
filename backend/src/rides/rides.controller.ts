@@ -10,6 +10,8 @@ import {
 } from '@nestjs/common';
 import { RidesService } from './rides.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { User, UserRole } from '../users/entities/user.entity';
 import { EstimateFareDto } from './dto/estimate-fare.dto';
@@ -32,7 +34,8 @@ export class RidesController {
   }
 
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.PASSENGER)
   async createRide(
     @CurrentUser('id') passengerId: string,
     @Body() dto: CreateRideDto,
@@ -41,7 +44,8 @@ export class RidesController {
   }
 
   @Post(':id/accept')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.DRIVER)
   async acceptRide(
     @CurrentUser('id') driverId: string,
     @Param('id') rideId: string,
@@ -54,14 +58,15 @@ export class RidesController {
   async updateStatus(
     @Param('id') rideId: string,
     @Body() dto: UpdateRideStatusDto,
+    @CurrentUser() user: User,
   ) {
-    return this.ridesService.updateStatus(rideId, dto);
+    return this.ridesService.updateStatus(rideId, dto, user);
   }
 
   @Get(':id')
   @UseGuards(JwtAuthGuard)
-  async getRide(@Param('id') id: string) {
-    return this.ridesService.findById(id);
+  async getRide(@Param('id') id: string, @CurrentUser() user: User) {
+    return this.ridesService.findByIdForUser(id, user);
   }
 
   @Get()
@@ -73,8 +78,10 @@ export class RidesController {
     const filter: any = {};
     if (status) filter.status = status;
     if (user?.role === UserRole.PASSENGER) filter.passengerId = user.id;
-    if (user?.role === UserRole.DRIVER) filter.driverId = user.id;
+    if (user?.role === UserRole.DRIVER && status !== RideStatus.PENDING) {
+      filter.driverId = user.id;
+    }
 
-    return this.ridesService.findAll(filter);
+    return this.ridesService.findAll(filter, user);
   }
 }

@@ -6,54 +6,105 @@ class HikersAuthUser {
   final String id;
   final String phone;
   final String name;
-  final String role; // 'passenger' or 'driver'
+  final String role; // 'passenger' | 'driver' | 'admin' | 'safety_ops'
+  final String verificationStatus; // 'unverified' | 'submitted' | 'verified' | 'rejected'
   final String? email;
   final String? saIdNumber;
+  final String? licenseNumber;
   final String? vehicleMake;
   final String? vehicleModel;
   final String? vehiclePlate;
+  final String? vehicleColor;
+  final String? vehicleClass;
   final String? prdpNumber;
   final String? accessToken;
+  final bool isOnline;
 
   const HikersAuthUser({
     required this.id,
     required this.phone,
     required this.name,
     required this.role,
+    this.verificationStatus = 'verified',
     this.email,
     this.saIdNumber,
+    this.licenseNumber,
     this.vehicleMake,
     this.vehicleModel,
     this.vehiclePlate,
+    this.vehicleColor,
+    this.vehicleClass,
     this.prdpNumber,
     this.accessToken,
+    this.isOnline = false,
   });
+
+  bool get isAdminRole => role == 'admin' || role == 'safety_ops';
+  bool get isDriverVerified => verificationStatus == 'verified';
+
+  HikersAuthUser copyWith({
+    String? verificationStatus,
+    bool? isOnline,
+    String? accessToken,
+  }) {
+    return HikersAuthUser(
+      id: id,
+      phone: phone,
+      name: name,
+      role: role,
+      verificationStatus: verificationStatus ?? this.verificationStatus,
+      email: email,
+      saIdNumber: saIdNumber,
+      licenseNumber: licenseNumber,
+      vehicleMake: vehicleMake,
+      vehicleModel: vehicleModel,
+      vehiclePlate: vehiclePlate,
+      vehicleColor: vehicleColor,
+      vehicleClass: vehicleClass,
+      prdpNumber: prdpNumber,
+      accessToken: accessToken ?? this.accessToken,
+      isOnline: isOnline ?? this.isOnline,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'phone': phone,
         'name': name,
         'role': role,
+        'verificationStatus': verificationStatus,
+        'isOnline': isOnline,
         if (email != null) 'email': email,
         if (saIdNumber != null) 'saIdNumber': saIdNumber,
+        if (licenseNumber != null) 'licenseNumber': licenseNumber,
         if (vehicleMake != null) 'vehicleMake': vehicleMake,
         if (vehicleModel != null) 'vehicleModel': vehicleModel,
         if (vehiclePlate != null) 'vehiclePlate': vehiclePlate,
+        if (vehicleColor != null) 'vehicleColor': vehicleColor,
+        if (vehicleClass != null) 'vehicleClass': vehicleClass,
         if (prdpNumber != null) 'prdpNumber': prdpNumber,
         if (accessToken != null) 'accessToken': accessToken,
       };
 
   factory HikersAuthUser.fromJson(Map<String, dynamic> json) {
+    final role = (json['role'] ?? 'passenger').toString();
     return HikersAuthUser(
       id: (json['id'] ?? 'local-${json['phone']}').toString(),
       phone: (json['phone'] ?? '').toString(),
       name: (json['name'] ?? 'Hikers User').toString(),
-      role: (json['role'] ?? 'passenger').toString(),
+      role: role,
+      verificationStatus: (json['verificationStatus'] ??
+              (role == 'driver' ? 'submitted' : 'verified'))
+          .toString(),
+      isOnline: json['isOnline'] == true,
       email: json['email'] as String?,
       saIdNumber: json['saIdNumber'] as String?,
+      licenseNumber: json['licenseNumber'] as String?,
       vehicleMake: json['vehicleMake'] as String?,
       vehicleModel: json['vehicleModel'] as String?,
       vehiclePlate: json['vehiclePlate'] as String?,
+      vehicleColor: json['vehicleColor'] as String?,
+      vehicleClass: json['vehicleClass'] as String?,
       prdpNumber: json['prdpNumber'] as String?,
       accessToken: json['accessToken'] as String?,
     );
@@ -63,7 +114,7 @@ class HikersAuthUser {
 class OtpRequestResult {
   final bool ok;
   final String message;
-  final String? errorCode; // 'NOT_REGISTERED' | 'ALREADY_REGISTERED' | 'ERROR'
+  final String? errorCode; // 'NOT_REGISTERED' | 'ALREADY_REGISTERED' | 'FORBIDDEN' | 'ERROR'
   final String? debugCode;
 
   const OtpRequestResult({
@@ -104,40 +155,81 @@ class AuthService {
 
   // Pre-seeded accounts matching backend/src/seed.ts for offline/demo resilience
   static final Map<String, Map<String, dynamic>> _seedAccounts = {
+    '+27820000001': {
+      'id': 'seed-admin-ops',
+      'phone': '+27820000001',
+      'name': 'HIKERS Safety Command',
+      'email': 'dispatch@hikers.co.za',
+      'role': 'safety_ops',
+      'verificationStatus': 'verified',
+    },
     '+27831234567': {
       'id': 'seed-rider-naledi',
       'phone': '+27831234567',
       'name': 'Naledi Sithole',
       'email': 'naledi.sithole@wits.ac.za',
+      'saIdNumber': '9405120184083',
       'role': 'passenger',
+      'verificationStatus': 'verified',
     },
     '+27832345678': {
       'id': 'seed-rider-david',
       'phone': '+27832345678',
       'name': 'David Meyer',
       'email': 'david.meyer@investec.co.za',
+      'saIdNumber': '8802195042081',
       'role': 'passenger',
+      'verificationStatus': 'verified',
     },
     '+27821110001': {
       'id': 'seed-driver-sipho',
       'phone': '+27821110001',
       'name': 'Sipho Ndlovu',
       'email': 'sipho.ndlovu@gmail.com',
+      'saIdNumber': '8904125123084',
       'role': 'driver',
+      'verificationStatus': 'verified',
+      'licenseNumber': 'ZA-DL-890412-A',
+      'prdpNumber': 'PRDP-GP-2026-091',
       'vehicleMake': 'Toyota',
       'vehicleModel': 'Corolla Quest',
       'vehiclePlate': 'GP 849-210',
-      'prdpNumber': 'PRDP-GP-2026-091',
+      'vehicleColor': 'Silver',
+      'vehicleClass': 'standard',
+      'isOnline': true,
     },
     '+27821110002': {
       'id': 'seed-driver-thabo',
       'phone': '+27821110002',
       'name': 'Thabo Mokoena',
+      'saIdNumber': '8607155321089',
       'role': 'driver',
+      'verificationStatus': 'verified',
+      'licenseNumber': 'ZA-DL-773412-B',
+      'prdpNumber': 'PRDP-GP-2026-440',
       'vehicleMake': 'Toyota',
       'vehicleModel': 'Hilux Double Cab (Bakkie)',
       'vehiclePlate': 'GP 512-998',
-      'prdpNumber': 'PRDP-GP-2026-440',
+      'vehicleColor': 'White',
+      'vehicleClass': 'bakkie',
+      'isOnline': true,
+    },
+    '+27821110005': {
+      'id': 'seed-driver-lwazi',
+      'phone': '+27821110005',
+      'name': 'Lwazi Dlamini',
+      'email': 'lwazi.dlamini@gmail.com',
+      'saIdNumber': '9503185102087',
+      'role': 'driver',
+      'verificationStatus': 'submitted',
+      'licenseNumber': 'ZA-DL-991204-A',
+      'prdpNumber': 'PRDP-GP-2026-991',
+      'vehicleMake': 'Toyota',
+      'vehicleModel': 'Starlet',
+      'vehiclePlate': 'GP 632-119',
+      'vehicleColor': 'Red',
+      'vehicleClass': 'standard',
+      'isOnline': false,
     },
   };
 
@@ -160,8 +252,18 @@ class AuthService {
     return month >= 1 && month <= 12 && day >= 1 && day <= 31;
   }
 
+  static bool _roleMatchesPortal(String accountRole, String portalRole) {
+    if (portalRole == 'admin' || portalRole == 'safety_ops') {
+      return accountRole == 'admin' || accountRole == 'safety_ops';
+    }
+    return accountRole == portalRole;
+  }
+
   Future<Map<String, Map<String, dynamic>>> _loadLocalUsers() async {
-    final users = Map<String, Map<String, dynamic>>.from(_seedAccounts);
+    final users = <String, Map<String, dynamic>>{};
+    _seedAccounts.forEach((key, value) {
+      users[key] = Map<String, dynamic>.from(value);
+    });
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_storageKey);
@@ -194,7 +296,7 @@ class AuthService {
 
   Future<OtpRequestResult> requestOtp({
     required String phone,
-    required String role,
+    required String role, // 'passenger' | 'driver' | 'admin'
     required String mode, // 'login' | 'register'
   }) async {
     final normalized = normalizePhone(phone);
@@ -203,6 +305,14 @@ class AuthService {
         ok: false,
         errorCode: 'ERROR',
         message: 'Please enter a valid South African phone number.',
+      );
+    }
+
+    if (mode == 'register' && (role == 'admin' || role == 'safety_ops')) {
+      return const OtpRequestResult(
+        ok: false,
+        errorCode: 'FORBIDDEN',
+        message: 'Admin accounts cannot be self-registered.',
       );
     }
 
@@ -244,6 +354,13 @@ class AuthService {
             message: serverMessage ?? 'Phone number already registered. Please log in instead.',
           );
         }
+        if (status == 403) {
+          return OtpRequestResult(
+            ok: false,
+            errorCode: 'FORBIDDEN',
+            message: serverMessage ?? 'Access denied for this portal.',
+          );
+        }
         if (status != null && status >= 400 && status < 500 && serverMessage != null) {
           return OtpRequestResult(
             ok: false,
@@ -251,9 +368,8 @@ class AuthService {
             message: serverMessage,
           );
         }
-        // Network unreachable -> fall back to local registered user validation
       } catch (_) {
-        // Fall back to local registered user validation
+        // Network unreachable -> fall back to local registered user validation
       }
     }
 
@@ -261,12 +377,22 @@ class AuthService {
     final localUsers = await _loadLocalUsers();
     final existing = localUsers[normalized];
 
-    if (mode == 'login' && existing == null) {
-      return const OtpRequestResult(
-        ok: false,
-        errorCode: 'NOT_REGISTERED',
-        message: 'Account not registered yet. Please register first.',
-      );
+    if (mode == 'login') {
+      if (existing == null) {
+        return const OtpRequestResult(
+          ok: false,
+          errorCode: 'NOT_REGISTERED',
+          message: 'Account not registered yet. Please register first.',
+        );
+      }
+      final existingRole = (existing['role'] ?? 'passenger').toString();
+      if (!_roleMatchesPortal(existingRole, role)) {
+        return OtpRequestResult(
+          ok: false,
+          errorCode: 'FORBIDDEN',
+          message: 'Access denied: this number is registered as $existingRole, not $role.',
+        );
+      }
     }
 
     if (mode == 'register' && existing != null) {
@@ -292,9 +418,12 @@ class AuthService {
     String? name,
     String? email,
     String? saIdNumber,
+    String? licenseNumber,
     String? vehicleMake,
     String? vehicleModel,
     String? vehiclePlate,
+    String? vehicleColor,
+    String? vehicleClass,
     String? prdpNumber,
   }) async {
     final normalized = normalizePhone(phone);
@@ -305,6 +434,13 @@ class AuthService {
       return const OtpVerifyResult(
         ok: false,
         message: 'Please enter the 6-digit verification code.',
+      );
+    }
+
+    if (mode == 'register' && (role == 'admin' || role == 'safety_ops')) {
+      return const OtpVerifyResult(
+        ok: false,
+        message: 'Admin accounts cannot be self-registered.',
       );
     }
 
@@ -327,9 +463,12 @@ class AuthService {
             if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
             if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
             if (cleanedSaId != null && cleanedSaId.isNotEmpty) 'saIdNumber': cleanedSaId,
+            if (licenseNumber != null && licenseNumber.trim().isNotEmpty) 'licenseNumber': licenseNumber.trim(),
             if (vehicleMake != null && vehicleMake.trim().isNotEmpty) 'vehicleMake': vehicleMake.trim(),
             if (vehicleModel != null && vehicleModel.trim().isNotEmpty) 'vehicleModel': vehicleModel.trim(),
             if (vehiclePlate != null && vehiclePlate.trim().isNotEmpty) 'vehiclePlate': vehiclePlate.trim(),
+            if (vehicleColor != null && vehicleColor.trim().isNotEmpty) 'vehicleColor': vehicleColor.trim(),
+            if (vehicleClass != null && vehicleClass.trim().isNotEmpty) 'vehicleClass': vehicleClass.trim(),
             if (prdpNumber != null && prdpNumber.trim().isNotEmpty) 'prdpNumber': prdpNumber.trim(),
           },
         );
@@ -338,6 +477,14 @@ class AuthService {
         final userJson = Map<String, dynamic>.from(data['user'] as Map);
         userJson['accessToken'] = data['accessToken'];
         final user = HikersAuthUser.fromJson(userJson);
+
+        if (!_roleMatchesPortal(user.role, role)) {
+          return OtpVerifyResult(
+            ok: false,
+            message: 'Access denied: this account role (${user.role}) cannot access the $role app.',
+          );
+        }
+
         await _saveLocalUser(user);
 
         return OtpVerifyResult(
@@ -358,9 +505,8 @@ class AuthService {
             message: serverMessage,
           );
         }
-        // Network unreachable -> fall back to local verification
       } catch (_) {
-        // Fall back to local verification
+        // Network unreachable -> fall back to local verification
       }
     }
 
@@ -382,14 +528,20 @@ class AuthService {
           message: 'Account not registered yet. Please register first.',
         );
       }
+      final existingUser = HikersAuthUser.fromJson(existing);
+      if (!_roleMatchesPortal(existingUser.role, role)) {
+        return OtpVerifyResult(
+          ok: false,
+          message: 'Access denied: registered as ${existingUser.role}, not $role.',
+        );
+      }
       return OtpVerifyResult(
         ok: true,
         message: 'Welcome back!',
-        user: HikersAuthUser.fromJson(existing),
+        user: existingUser,
       );
     }
 
-    // Register new user locally
     if (existing != null) {
       return const OtpVerifyResult(
         ok: false,
@@ -404,19 +556,103 @@ class AuthService {
           ? name.trim()
           : (role == 'driver' ? 'Driver Partner' : 'Hikers Rider'),
       role: role,
+      verificationStatus: role == 'driver' ? 'submitted' : 'verified',
       email: email?.trim(),
       saIdNumber: cleanedSaId,
+      licenseNumber: licenseNumber?.trim(),
       vehicleMake: vehicleMake?.trim(),
       vehicleModel: vehicleModel?.trim(),
       vehiclePlate: vehiclePlate?.trim(),
+      vehicleColor: vehicleColor?.trim(),
+      vehicleClass: vehicleClass?.trim() ?? 'standard',
       prdpNumber: prdpNumber?.trim(),
+      isOnline: false,
     );
     await _saveLocalUser(newUser);
 
     return OtpVerifyResult(
       ok: true,
-      message: 'Account registered!',
+      message: role == 'driver'
+          ? 'Driver enrolment submitted for Admin approval.'
+          : 'Account registered!',
       user: newUser,
     );
+  }
+
+  /// Refresh current user's profile (e.g., to check Admin approval of Driver enrolment)
+  Future<HikersAuthUser> refreshProfile(HikersAuthUser current) async {
+    if (useBackend && current.accessToken != null) {
+      try {
+        final response = await _dio.get(
+          '/users/me',
+          options: Options(headers: {'Authorization': 'Bearer ${current.accessToken}'}),
+        );
+        final json = Map<String, dynamic>.from(response.data as Map);
+        json['accessToken'] = current.accessToken;
+        final updated = HikersAuthUser.fromJson(json);
+        await _saveLocalUser(updated);
+        return updated;
+      } catch (_) {}
+    }
+
+    final localUsers = await _loadLocalUsers();
+    final stored = localUsers[current.phone];
+    if (stored != null) {
+      return HikersAuthUser.fromJson(stored).copyWith(accessToken: current.accessToken);
+    }
+    return current;
+  }
+
+  /// Admin: List all drivers & enrolment applications
+  Future<List<HikersAuthUser>> listDriversForAdmin(HikersAuthUser admin) async {
+    if (useBackend && admin.accessToken != null) {
+      try {
+        final response = await _dio.get(
+          '/users/drivers',
+          options: Options(headers: {'Authorization': 'Bearer ${admin.accessToken}'}),
+        );
+        final list = response.data as List;
+        return list
+            .map((e) => HikersAuthUser.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      } catch (_) {}
+    }
+
+    final localUsers = await _loadLocalUsers();
+    return localUsers.values
+        .where((u) => u['role'] == 'driver')
+        .map(HikersAuthUser.fromJson)
+        .toList();
+  }
+
+  /// Admin: Approve or Reject a driver enrolment
+  Future<HikersAuthUser?> verifyDriver({
+    required HikersAuthUser admin,
+    required HikersAuthUser driver,
+    required String status, // 'verified' | 'rejected'
+    String? reason,
+  }) async {
+    if (useBackend && admin.accessToken != null) {
+      try {
+        final response = await _dio.patch(
+          '/users/drivers/${driver.id}/verify',
+          data: {
+            'status': status,
+            if (reason != null && reason.isNotEmpty) 'reason': reason,
+          },
+          options: Options(headers: {'Authorization': 'Bearer ${admin.accessToken}'}),
+        );
+        final updated = HikersAuthUser.fromJson(Map<String, dynamic>.from(response.data as Map));
+        await _saveLocalUser(updated);
+        return updated;
+      } catch (_) {}
+    }
+
+    final updated = driver.copyWith(
+      verificationStatus: status,
+      isOnline: status == 'rejected' ? false : driver.isOnline,
+    );
+    await _saveLocalUser(updated);
+    return updated;
   }
 }

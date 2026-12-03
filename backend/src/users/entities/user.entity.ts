@@ -108,7 +108,7 @@ export class User {
   @Column({ type: 'int', default: 0 })
   totalRatingsCount: number;
 
-  @Column({ type: 'varchar', length: 255, nullable: true })
+  @Column({ type: 'varchar', length: 255, nullable: true, select: false })
   currentHashedRefreshToken: string;
 
   @CreateDateColumn()

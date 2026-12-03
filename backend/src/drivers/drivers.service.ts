@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User, UserRole, DriverVerificationStatus } from '../users/entities/user.entity';
@@ -68,14 +68,21 @@ export class DriversService {
 
   async setDutyStatus(driverId: string, isOnline: boolean): Promise<User> {
     const driver = await this.userRepository.findOne({ where: { id: driverId } });
-    if (driver) {
-      driver.isOnline = isOnline;
-      await this.userRepository.save(driver);
+    if (!driver) {
+      throw new NotFoundException('Driver account not found');
+    }
+    if (isOnline && driver.verificationStatus !== DriverVerificationStatus.VERIFIED) {
+      throw new ForbiddenException(
+        'Your driver enrolment is pending admin approval. You cannot go online yet.',
+      );
+    }
 
-      const location = this.liveLocations.get(driverId);
-      if (location) {
-        location.isOnline = isOnline;
-      }
+    driver.isOnline = isOnline;
+    await this.userRepository.save(driver);
+
+    const location = this.liveLocations.get(driverId);
+    if (location) {
+      location.isOnline = isOnline;
     }
     return driver;
   }

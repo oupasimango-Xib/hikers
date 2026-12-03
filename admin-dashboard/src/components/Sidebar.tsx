@@ -5,7 +5,6 @@ import {
   Navigation,
   ShieldAlert,
   BarChart3,
-  Settings,
 } from 'lucide-react';
 
 export type DashboardTab = 'fleet' | 'verification' | 'rides' | 'sos' | 'analytics';

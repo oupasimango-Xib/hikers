@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Car, Navigation2, RefreshCw, ZoomIn, ZoomOut, Compass } from 'lucide-react';
+import { Car, RefreshCw, Compass } from 'lucide-react';
 
 export interface DriverMarker {
   id: string;

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { CheckCircle2, XCircle, FileText, Shield, AlertCircle } from 'lucide-react';
+import { CheckCircle2, XCircle, FileText, Shield } from 'lucide-react';
 
 export interface DriverApplicant {
   id: string;
   name: string;
   phone: string;
+  saIdNumber?: string;
   licenseNumber: string;
   prdpNumber: string;
   vehicleMake: string;
@@ -88,6 +89,11 @@ export const DriverVerificationQueue: React.FC<DriverVerificationQueueProps> = (
                   <td className="py-3.5 px-4">
                     <p className="font-semibold text-slate-200">{driver.name}</p>
                     <p className="text-slate-400 font-mono">{driver.phone}</p>
+                    {driver.saIdNumber && (
+                      <p className="text-[11px] text-amber-300/90 font-mono mt-0.5">
+                        ID: {driver.saIdNumber}
+                      </p>
+                    )}
                   </td>
 
                   <td className="py-3.5 px-4 font-mono">

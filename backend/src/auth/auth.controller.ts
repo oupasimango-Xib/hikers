@@ -36,6 +36,9 @@ export class AuthController {
       vehicleModel: dto.vehicleModel,
       vehiclePlate: dto.vehiclePlate,
       prdpNumber: dto.prdpNumber,
+      licenseNumber: dto.licenseNumber,
+      vehicleColor: dto.vehicleColor,
+      vehicleClass: dto.vehicleClass,
     });
   }
 

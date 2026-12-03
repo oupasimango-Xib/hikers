@@ -3,11 +3,13 @@ import '../../services/auth_service.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
 class LoginScreen extends StatefulWidget {
+  final String appRole; // 'passenger' | 'driver' | 'admin'
   final Function(HikersAuthUser user) onAuthSuccess;
   final AuthService? authService;
 
   const LoginScreen({
     super.key,
+    this.appRole = 'passenger',
     required this.onAuthSuccess,
     this.authService,
   });
@@ -23,18 +25,44 @@ class _LoginScreenState extends State<LoginScreen> {
   final _nameController = TextEditingController();
   final _saIdController = TextEditingController();
   final _emailController = TextEditingController();
+  final _licenseController = TextEditingController();
   final _vehicleController = TextEditingController();
   final _plateController = TextEditingController();
   final _prdpController = TextEditingController();
   final _otpController = TextEditingController();
 
   String _authMode = 'login'; // 'login' or 'register'
-  String _selectedRole = 'passenger'; // 'passenger' or 'driver'
+  String _vehicleClass = 'standard';
   bool _isOtpStep = false;
   bool _isLoading = false;
   String? _statusMessage;
   bool _isError = false;
   String _activeNormalizedPhone = '';
+
+  bool get _allowRegistration => widget.appRole != 'admin';
+
+  String get _portalBadge {
+    switch (widget.appRole) {
+      case 'driver':
+        return '🚕 Driver Partner Enrolment & Dispatch';
+      case 'admin':
+        return '🛡️ Restricted HQ Security & Enrolment';
+      default:
+        return '🇿🇦 South African Passenger Portal';
+    }
+  }
+
+  String get _headerLabel {
+    if (_isOtpStep) return 'HIKERS 2FA Verification';
+    switch (widget.appRole) {
+      case 'driver':
+        return _authMode == 'login' ? 'HIKERS Driver Login' : 'Driver Enrolment';
+      case 'admin':
+        return 'HIKERS Admin Security Gate';
+      default:
+        return _authMode == 'login' ? 'HIKERS Passenger Login' : 'Passenger Registration';
+    }
+  }
 
   @override
   void initState() {
@@ -48,6 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _nameController.dispose();
     _saIdController.dispose();
     _emailController.dispose();
+    _licenseController.dispose();
     _vehicleController.dispose();
     _plateController.dispose();
     _prdpController.dispose();
@@ -56,6 +85,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _switchAuthMode(String mode, {String? bannerMessage, bool isError = false}) {
+    if (!_allowRegistration && mode == 'register') return;
     setState(() {
       _authMode = mode;
       _isOtpStep = false;
@@ -74,20 +104,34 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    if (_authMode == 'register' && _nameController.text.trim().isEmpty) {
-      setState(() {
-        _statusMessage = 'Please enter your full name to register.';
-        _isError = true;
-      });
-      return;
-    }
-
-    if (_authMode == 'register' && !AuthService.isValidSaId(_saIdController.text)) {
-      setState(() {
-        _statusMessage = 'Please enter a valid 13-digit South African ID number.';
-        _isError = true;
-      });
-      return;
+    if (_authMode == 'register') {
+      if (_nameController.text.trim().isEmpty) {
+        setState(() {
+          _statusMessage = 'Please enter your full name to register.';
+          _isError = true;
+        });
+        return;
+      }
+      if (!AuthService.isValidSaId(_saIdController.text)) {
+        setState(() {
+          _statusMessage = 'Please enter a valid 13-digit South African ID number.';
+          _isError = true;
+        });
+        return;
+      }
+      if (widget.appRole == 'driver') {
+        if (_licenseController.text.trim().isEmpty ||
+            _prdpController.text.trim().isEmpty ||
+            _vehicleController.text.trim().isEmpty ||
+            _plateController.text.trim().isEmpty) {
+          setState(() {
+            _statusMessage =
+                'Driver enrolment requires License No., PrDP No., Vehicle, and Number Plate.';
+            _isError = true;
+          });
+          return;
+        }
+      }
     }
 
     setState(() {
@@ -98,7 +142,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     final result = await _authService.requestOtp(
       phone: rawPhone,
-      role: _selectedRole,
+      role: widget.appRole,
       mode: _authMode,
     );
 
@@ -108,8 +152,12 @@ class _LoginScreenState extends State<LoginScreen> {
       if (result.errorCode == 'NOT_REGISTERED') {
         setState(() {
           _isLoading = false;
-          _authMode = 'register';
-          _statusMessage = 'Not registered yet. Please complete registration first.';
+          if (_allowRegistration) {
+            _authMode = 'register';
+            _statusMessage = 'Not registered yet. Please complete registration first.';
+          } else {
+            _statusMessage = 'Admin account not found. Contact Security Ops.';
+          }
           _isError = true;
         });
         return;
@@ -170,14 +218,16 @@ class _LoginScreenState extends State<LoginScreen> {
     final result = await _authService.verifyOtp(
       phone: _activeNormalizedPhone,
       code: code,
-      role: _selectedRole,
+      role: widget.appRole,
       mode: _authMode,
       name: _authMode == 'register' ? _nameController.text.trim() : null,
       email: _authMode == 'register' ? _emailController.text.trim() : null,
       saIdNumber: _authMode == 'register' ? _saIdController.text.trim() : null,
+      licenseNumber: _authMode == 'register' ? _licenseController.text.trim() : null,
       vehicleMake: _authMode == 'register' ? vehicleMake : null,
       vehicleModel: _authMode == 'register' ? vehicleModel : null,
       vehiclePlate: _authMode == 'register' ? _plateController.text.trim() : null,
+      vehicleClass: _authMode == 'register' ? _vehicleClass : null,
       prdpNumber: _authMode == 'register' ? _prdpController.text.trim() : null,
     );
 
@@ -235,11 +285,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return SimulatorPhoneShell(
-      headerLabel: _isOtpStep
-          ? 'HIKERS OTP Verification'
-          : _authMode == 'login'
-              ? 'HIKERS Mobile Login'
-              : 'HIKERS Registration',
+      headerLabel: _headerLabel,
       child: Container(
         color: const Color(0xFF0F172A),
         child: Center(
@@ -256,7 +302,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     height: 84,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.45), width: 1.5),
+                      border: Border.all(
+                        color: const Color(0xFFF59E0B).withOpacity(0.45),
+                        width: 1.5,
+                      ),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withOpacity(0.35),
@@ -271,14 +320,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 // Brand Title
-                const Center(
+                Center(
                   child: Text(
-                    'HIKERS',
-                    style: TextStyle(
-                      fontSize: 28,
+                    widget.appRole == 'admin'
+                        ? 'HIKERS OPS'
+                        : widget.appRole == 'driver'
+                            ? 'HIKERS DRIVER'
+                            : 'HIKERS',
+                    style: const TextStyle(
+                      fontSize: 26,
                       fontWeight: FontWeight.w900,
                       color: Color(0xFFF59E0B),
                       letterSpacing: 2,
@@ -296,9 +349,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         color: const Color(0xFFF59E0B).withOpacity(0.3),
                       ),
                     ),
-                    child: const Text(
-                      '🇿🇦 South African Ride-Hailing',
-                      style: TextStyle(
+                    child: Text(
+                      _portalBadge,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
                         color: Color(0xFFF59E0B),
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -306,7 +360,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
                 // Status / Feedback Banner
                 if (_statusMessage != null) ...[
@@ -348,35 +402,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 ],
 
                 if (!_isOtpStep) ...[
-                  // Login / Register Switcher Tabs
-                  Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E293B),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFF334155)),
-                    ),
-                    padding: const EdgeInsets.all(4),
-                    child: Row(
-                      children: [
-                        _buildSegmentTab(
-                          label: 'Login',
-                          icon: Icons.login,
-                          isSelected: _authMode == 'login',
-                          onTap: () => _switchAuthMode('login'),
-                        ),
-                        _buildSegmentTab(
-                          label: 'Register',
-                          icon: Icons.person_add_alt_1,
-                          isSelected: _authMode == 'register',
-                          onTap: () => _switchAuthMode('register'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Role Switcher Tabs (in Register mode, or lets user see Rider vs Driver)
-                  if (_authMode == 'register') ...[
+                  // Login / Register Switcher Tabs (Hidden on strict Admin app)
+                  if (_allowRegistration) ...[
                     Container(
                       decoration: BoxDecoration(
                         color: const Color(0xFF1E293B),
@@ -387,23 +414,47 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Row(
                         children: [
                           _buildSegmentTab(
-                            label: 'Rider',
-                            icon: Icons.person_outline,
-                            isSelected: _selectedRole == 'passenger',
-                            onTap: () => setState(() => _selectedRole = 'passenger'),
+                            label: 'Login',
+                            icon: Icons.login,
+                            isSelected: _authMode == 'login',
+                            onTap: () => _switchAuthMode('login'),
                           ),
                           _buildSegmentTab(
-                            label: 'Driver Partner',
-                            icon: Icons.local_taxi_outlined,
-                            isSelected: _selectedRole == 'driver',
-                            onTap: () => setState(() => _selectedRole = 'driver'),
+                            label: widget.appRole == 'driver' ? 'Enrol' : 'Register',
+                            icon: Icons.person_add_alt_1,
+                            isSelected: _authMode == 'register',
+                            onTap: () => _switchAuthMode('register'),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 14),
+                  ] else ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E293B),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF334155)),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.lock, size: 15, color: Color(0xFFF59E0B)),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Admin accounts are pre-authorized. Self-registration is disabled.',
+                              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
 
-                    // Full Name
+                  // Registration / Enrolment fields
+                  if (_authMode == 'register' && _allowRegistration) ...[
                     TextField(
                       controller: _nameController,
                       textCapitalization: TextCapitalization.words,
@@ -416,7 +467,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    // South African ID Number (13 digits)
                     TextField(
                       controller: _saIdController,
                       keyboardType: TextInputType.number,
@@ -430,7 +480,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Email
                     TextField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
@@ -443,29 +492,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Driver-specific vehicle & PrDP fields
-                    if (_selectedRole == 'driver') ...[
-                      TextField(
-                        controller: _vehicleController,
-                        style: const TextStyle(color: Colors.white, fontSize: 15),
-                        decoration: _inputDecoration(
-                          label: 'Vehicle Make & Model',
-                          hintText: 'Toyota Corolla Quest',
-                          icon: Icons.directions_car_outlined,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
+                    if (widget.appRole == 'driver') ...[
                       Row(
                         children: [
                           Expanded(
                             child: TextField(
-                              controller: _plateController,
+                              controller: _licenseController,
                               textCapitalization: TextCapitalization.characters,
                               style: const TextStyle(color: Colors.white, fontSize: 14),
                               decoration: _inputDecoration(
-                                label: 'Plate',
-                                hintText: 'GP 849-210',
-                                icon: Icons.pin_outlined,
+                                label: 'License No.',
+                                hintText: 'ZA-DL-8902',
+                                icon: Icons.assignment_ind_outlined,
                               ),
                             ),
                           ),
@@ -483,6 +521,73 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: _vehicleController,
+                              style: const TextStyle(color: Colors.white, fontSize: 14),
+                              decoration: _inputDecoration(
+                                label: 'Vehicle',
+                                hintText: 'Toyota Corolla',
+                                icon: Icons.directions_car_outlined,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _plateController,
+                              textCapitalization: TextCapitalization.characters,
+                              style: const TextStyle(color: Colors.white, fontSize: 14),
+                              decoration: _inputDecoration(
+                                label: 'Plate',
+                                hintText: 'GP 849',
+                                icon: Icons.pin_outlined,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1E293B),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFF334155)),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Vehicle Class:',
+                              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                            ),
+                            DropdownButton<String>(
+                              value: _vehicleClass,
+                              dropdownColor: const Color(0xFF1E293B),
+                              style: const TextStyle(
+                                color: Color(0xFFF59E0B),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 12,
+                              ),
+                              underline: const SizedBox(),
+                              items: const [
+                                DropdownMenuItem(value: 'standard', child: Text('Standard')),
+                                DropdownMenuItem(value: 'comfort', child: Text('Comfort')),
+                                DropdownMenuItem(value: 'xl', child: Text('XL 7-Seater')),
+                                DropdownMenuItem(value: 'bakkie', child: Text('HIKERS Bakkie')),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) setState(() => _vehicleClass = v);
+                              },
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 12),
                     ],
@@ -528,101 +633,130 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           )
                         : Text(
-                            _authMode == 'login' ? 'LOGIN WITH OTP' : 'REGISTER & SEND OTP',
+                            _authMode == 'login'
+                                ? 'LOGIN WITH OTP'
+                                : widget.appRole == 'driver'
+                                    ? 'SUBMIT ENROLMENT & OTP'
+                                    : 'REGISTER & SEND OTP',
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w900,
-                              letterSpacing: 1,
+                              letterSpacing: 0.9,
                             ),
                           ),
                   ),
                   const SizedBox(height: 12),
 
-                  // Quick Registered Demo Accounts (in Login mode)
+                  // Portal-specific Quick Demo Account Chips
                   if (_authMode == 'login') ...[
                     const Center(
                       child: Text(
-                        'Already registered demo accounts (tap to fill):',
+                        'Demo account for this app (tap to fill):',
                         style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              setState(() {
-                                _phoneController.text = '083 123 4567';
-                                _selectedRole = 'passenger';
-                                _statusMessage = null;
-                              });
-                            },
-                            style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: Color(0xFF334155)),
-                              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: const FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                'Rider: 083 123 4567',
-                                style: TextStyle(color: Color(0xFFF59E0B), fontSize: 11),
-                              ),
-                            ),
-                          ),
+                    if (widget.appRole == 'passenger')
+                      OutlinedButton(
+                        onPressed: () => setState(() {
+                          _phoneController.text = '083 123 4567';
+                          _statusMessage = null;
+                        }),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Color(0xFF334155)),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              setState(() {
+                        child: const Text(
+                          'Demo Passenger: 083 123 4567',
+                          style: TextStyle(color: Color(0xFFF59E0B), fontSize: 11),
+                        ),
+                      )
+                    else if (widget.appRole == 'driver')
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => setState(() {
                                 _phoneController.text = '082 111 0001';
-                                _selectedRole = 'driver';
                                 _statusMessage = null;
-                              });
-                            },
-                            style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: Color(0xFF334155)),
-                              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                              }),
+                              style: OutlinedButton.styleFrom(
+                                side: const BorderSide(color: Color(0xFF334155)),
+                                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               ),
-                            ),
-                            child: const FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                'Driver: 082 111 0001',
-                                style: TextStyle(color: Color(0xFF34D399), fontSize: 11),
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Verified: 082 111 0001',
+                                  style: TextStyle(color: Color(0xFF34D399), fontSize: 11),
+                                ),
                               ),
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => setState(() {
+                                _phoneController.text = '082 111 0005';
+                                _statusMessage = null;
+                              }),
+                              style: OutlinedButton.styleFrom(
+                                side: const BorderSide(color: Color(0xFF334155)),
+                                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Pending: 082 111 0005',
+                                  style: TextStyle(color: Color(0xFFF59E0B), fontSize: 11),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      OutlinedButton(
+                        onPressed: () => setState(() {
+                          _phoneController.text = '082 000 0001';
+                          _statusMessage = null;
+                        }),
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Color(0xFF334155)),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
+                        child: const Text(
+                          'Demo Safety Admin: 082 000 0001',
+                          style: TextStyle(color: Color(0xFFF59E0B), fontSize: 11),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
                   ],
 
-                  // Switch link
-                  Center(
-                    child: TextButton(
-                      onPressed: () => _switchAuthMode(
-                        _authMode == 'login' ? 'register' : 'login',
-                      ),
-                      child: Text(
-                        _authMode == 'login'
-                            ? 'Not registered yet? Create an account'
-                            : 'Already registered? Sign in here',
-                        style: const TextStyle(
-                          color: Color(0xFFF59E0B),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                  if (_allowRegistration)
+                    Center(
+                      child: TextButton(
+                        onPressed: () => _switchAuthMode(
+                          _authMode == 'login' ? 'register' : 'login',
+                        ),
+                        child: Text(
+                          _authMode == 'login'
+                              ? (widget.appRole == 'driver'
+                                  ? 'New driver? Apply for enrolment'
+                                  : 'Not registered yet? Create an account')
+                              : 'Already registered? Sign in here',
+                          style: const TextStyle(
+                            color: Color(0xFFF59E0B),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
-                  ),
                 ] else ...[
                   // OTP Verification Step
                   Container(

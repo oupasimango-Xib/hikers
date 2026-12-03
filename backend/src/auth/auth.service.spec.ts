@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -93,6 +93,23 @@ describe('AuthService', () => {
     await expect(
       service.requestOtp('+27831234567', UserRole.PASSENGER, 'register'),
     ).rejects.toThrow(ConflictException);
+  });
+
+  it('should forbid public self-registration for admin role', async () => {
+    await expect(
+      service.requestOtp('+27820000099', UserRole.ADMIN, 'register'),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('should forbid cross-role login attempts', async () => {
+    userRepoMock.findOne.mockResolvedValue({
+      id: 'passenger-id',
+      phone: '+27831234567',
+      role: UserRole.PASSENGER,
+    });
+    await expect(
+      service.requestOtp('+27831234567', UserRole.ADMIN, 'login'),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('should reject registration OTP verification without a valid 13-digit SA ID', async () => {

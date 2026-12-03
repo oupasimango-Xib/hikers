@@ -51,4 +51,16 @@ export class VerifyOtpDto {
   @IsOptional()
   @IsString()
   prdpNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  licenseNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  vehicleColor?: string;
+
+  @IsOptional()
+  @IsString()
+  vehicleClass?: string;
 }

@@ -4,15 +4,15 @@ import '../../widgets/simulator_phone_shell.dart';
 
 class DriverHomeScreen extends StatefulWidget {
   final HikersAuthUser? currentUser;
+  final AuthService? authService;
   final VoidCallback onTriggerSos;
-  final VoidCallback? onSwitchRole;
   final VoidCallback? onLogout;
 
   const DriverHomeScreen({
     super.key,
     this.currentUser,
+    this.authService,
     required this.onTriggerSos,
-    this.onSwitchRole,
     this.onLogout,
   });
 
@@ -21,11 +21,38 @@ class DriverHomeScreen extends StatefulWidget {
 }
 
 class _DriverHomeScreenState extends State<DriverHomeScreen> {
-  bool _isOnline = true;
+  late final AuthService _authService;
+  HikersAuthUser? _driver;
+  bool _isOnline = false;
   bool _hasIncomingRequest = false;
   bool _isOnTrip = false;
+  bool _isCheckingApproval = false;
   double _todayEarnings = 620.00;
   int _completedTrips = 5;
+
+  bool get _isVerified => (_driver?.verificationStatus ?? 'verified') == 'verified';
+
+  @override
+  void initState() {
+    super.initState();
+    _authService = widget.authService ?? AuthService();
+    _driver = widget.currentUser;
+    _isOnline = _isVerified;
+  }
+
+  Future<void> _refreshApprovalStatus() async {
+    if (_driver == null) return;
+    setState(() => _isCheckingApproval = true);
+    final updated = await _authService.refreshProfile(_driver!);
+    if (!mounted) return;
+    setState(() {
+      _driver = updated;
+      _isCheckingApproval = false;
+      if (updated.isDriverVerified) {
+        _isOnline = true;
+      }
+    });
+  }
 
   void _acceptRide() {
     setState(() {
@@ -65,20 +92,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     final topActions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.onSwitchRole != null)
-          TextButton.icon(
-            onPressed: widget.onSwitchRole,
-            icon: const Icon(Icons.person, size: 13, color: Color(0xFFF59E0B)),
-            label: const Text(
-              'Rider View',
-              style: TextStyle(color: Color(0xFFF59E0B), fontSize: 11, fontWeight: FontWeight.bold),
-            ),
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-          ),
         if (widget.onLogout != null)
           IconButton(
             onPressed: widget.onLogout,
@@ -90,8 +103,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       ],
     );
 
+    final vehicleSummary = _driver != null && _driver!.vehicleModel != null
+        ? '${_driver!.vehicleMake ?? ''} ${_driver!.vehicleModel} (${_driver!.vehiclePlate ?? 'Pending Plate'})'
+        : 'Toyota Corolla Quest (GP 849-210)';
+
     return SimulatorPhoneShell(
-      headerLabel: 'Driver Partner Client',
+      headerLabel: 'HIKERS Driver Partner',
       topActions: topActions,
       child: Container(
         color: const Color(0xFF0F172A), // bg-slate-900 like simulator
@@ -108,17 +125,20 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Image.asset('assets/logo.png', width: 24, height: 24, fit: BoxFit.contain),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.asset('assets/logo.png', width: 24, height: 24, fit: BoxFit.cover),
+                        ),
                         const SizedBox(width: 6),
-                        const Flexible(
+                        Flexible(
                           child: Text(
-                            'HIKERS Driver',
+                            _driver?.name ?? 'HIKERS Driver',
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontWeight: FontWeight.w900,
                               color: Color(0xFFF59E0B),
                               fontSize: 15,
-                              letterSpacing: 0.8,
+                              letterSpacing: 0.6,
                             ),
                           ),
                         ),
@@ -128,23 +148,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (widget.onSwitchRole != null)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6.0),
-                          child: InkWell(
-                            onTap: widget.onSwitchRole,
-                            borderRadius: BorderRadius.circular(16),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF1E293B),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: const Color(0xFF334155)),
-                              ),
-                              child: const Icon(Icons.swap_horiz, size: 14, color: Color(0xFF94A3B8)),
-                            ),
-                          ),
-                        ),
                       if (widget.onLogout != null)
                         Padding(
                           padding: const EdgeInsets.only(right: 6.0),
@@ -187,6 +190,88 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               ),
               const SizedBox(height: 12),
 
+              // Strict Enrolment Gate for Unverified / Pending / Rejected Drivers
+              if (!_isVerified) ...[
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: _driver?.verificationStatus == 'rejected'
+                        ? const Color(0xFFE11D48).withOpacity(0.14)
+                        : const Color(0xFFF59E0B).withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: _driver?.verificationStatus == 'rejected'
+                          ? const Color(0xFFE11D48)
+                          : const Color(0xFFF59E0B),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            _driver?.verificationStatus == 'rejected'
+                                ? Icons.gpp_bad
+                                : Icons.verified_user_outlined,
+                            color: _driver?.verificationStatus == 'rejected'
+                                ? const Color(0xFFFB7185)
+                                : const Color(0xFFF59E0B),
+                            size: 22,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _driver?.verificationStatus == 'rejected'
+                                  ? 'ENROLMENT REJECTED'
+                                  : 'ENROLMENT PENDING ADMIN REVIEW',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 12,
+                                color: _driver?.verificationStatus == 'rejected'
+                                    ? const Color(0xFFFB7185)
+                                    : const Color(0xFFFCD34D),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _driver?.verificationStatus == 'rejected'
+                            ? 'Your driver enrolment was not approved. Please contact HIKERS Operations.'
+                            : 'For passenger safety, dispatch is locked until an Admin verifies your SA ID, Driver License, PrDP, and vehicle.',
+                        style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'SA ID: ${_driver?.saIdNumber ?? 'N/A'}\n'
+                        'License: ${_driver?.licenseNumber ?? 'N/A'} • PrDP: ${_driver?.prdpNumber ?? 'N/A'}\n'
+                        'Vehicle: $vehicleSummary',
+                        style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                      ),
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(
+                        onPressed: _isCheckingApproval ? null : _refreshApprovalStatus,
+                        icon: const Icon(Icons.refresh, size: 15),
+                        label: Text(
+                          _isCheckingApproval ? 'CHECKING...' : 'CHECK APPROVAL STATUS',
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFF59E0B),
+                          foregroundColor: const Color(0xFF0F172A),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+
               // 1. Duty Toggle Card (matching simulator.html)
                   Container(
                     padding: const EdgeInsets.all(14),
@@ -227,7 +312,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      _isOnline ? 'ONLINE & ACTIVE' : 'OFFLINE',
+                                      !_isVerified
+                                          ? 'DISPATCH LOCKED'
+                                          : _isOnline
+                                              ? 'ONLINE & ACTIVE'
+                                              : 'OFFLINE',
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontWeight: FontWeight.w900,
@@ -237,7 +326,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      _isOnline ? 'Receiving dispatch in Sandton' : 'Go online to start earning ZAR',
+                                      !_isVerified
+                                          ? 'Admin verification required'
+                                          : _isOnline
+                                              ? 'Receiving dispatch in Sandton'
+                                              : 'Go online to start earning ZAR',
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
                                     ),
@@ -255,7 +348,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
-                          onPressed: () => setState(() => _isOnline = !_isOnline),
+                          onPressed: _isVerified ? () => setState(() => _isOnline = !_isOnline) : null,
                           child: Text(
                             _isOnline ? 'DUTY ON' : 'DUTY OFF',
                             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
@@ -489,12 +582,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     ),
                     child: Row(
                       children: [
-                        Image.asset('assets/logo.png', width: 28, height: 28, fit: BoxFit.contain),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: Image.asset('assets/logo.png', width: 28, height: 28, fit: BoxFit.cover),
+                        ),
                         const SizedBox(width: 10),
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Toyota Corolla Quest (GP 849-210) • PrDP Verified',
-                            style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                            '$vehicleSummary • ${_isVerified ? "PrDP Verified" : "Pending PrDP Review"}',
+                            style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
                           ),
                         ),
                       ],

@@ -8,6 +8,7 @@ import { Repository } from 'typeorm';
 import {
   User,
   UserRole,
+  UserStatus,
   DriverVerificationStatus,
 } from './entities/user.entity';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -68,6 +69,12 @@ export class UsersService {
     }
 
     driver.verificationStatus = dto.status;
+    if (dto.status === DriverVerificationStatus.VERIFIED) {
+      driver.status = UserStatus.ACTIVE;
+    } else if (dto.status === DriverVerificationStatus.REJECTED) {
+      driver.isOnline = false;
+      driver.status = UserStatus.PENDING_VERIFICATION;
+    }
     return this.userRepository.save(driver);
   }
 }
