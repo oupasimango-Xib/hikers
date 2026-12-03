@@ -76,12 +76,18 @@ class SimulatorPhoneShell extends StatelessWidget {
                 SizedBox(
                   width: 384,
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    mainAxisAlignment: topActions == null
+                        ? MainAxisAlignment.center
+                        : MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(
-                        child: Row(
+                      if (topActions == null)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Image.asset('assets/logo.png', width: 20, height: 20, fit: BoxFit.contain),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(5),
+                              child: Image.asset('assets/logo.png', width: 20, height: 20, fit: BoxFit.cover),
+                            ),
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
@@ -96,9 +102,33 @@ class SimulatorPhoneShell extends StatelessWidget {
                               ),
                             ),
                           ],
+                        )
+                      else ...[
+                        Expanded(
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(5),
+                                child: Image.asset('assets/logo.png', width: 20, height: 20, fit: BoxFit.cover),
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  headerLabel.toUpperCase(),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF94A3B8),
+                                    letterSpacing: 1,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      if (topActions != null) topActions!,
+                        topActions!,
+                      ],
                     ],
                   ),
                 ),
