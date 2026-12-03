@@ -42,6 +42,9 @@ export class User {
   @Column({ type: 'varchar', length: 255, nullable: true })
   email: string;
 
+  @Column({ type: 'varchar', length: 13, nullable: true })
+  saIdNumber: string; // 13-digit South African ID number
+
   @Column({
     type: 'enum',
     enum: UserRole,

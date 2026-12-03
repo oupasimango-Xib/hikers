@@ -79,6 +79,15 @@ export class AuthService {
     };
   }
 
+  private isValidSaId(saId?: string): boolean {
+    if (!saId) return false;
+    const cleaned = saId.replace(/\s+/g, '').trim();
+    if (!/^\d{13}$/.test(cleaned)) return false;
+    const month = parseInt(cleaned.slice(2, 4), 10);
+    const day = parseInt(cleaned.slice(4, 6), 10);
+    return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+  }
+
   async verifyOtp(
     phone: string,
     code: string,
@@ -86,6 +95,7 @@ export class AuthService {
     profileData?: {
       mode?: 'login' | 'register';
       email?: string;
+      saIdNumber?: string;
       vehicleMake?: string;
       vehicleModel?: string;
       vehiclePlate?: string;
@@ -119,6 +129,9 @@ export class AuthService {
     if (profileData?.mode === 'register' && user) {
       throw new ConflictException('Phone number already registered. Please log in instead.');
     }
+    if (profileData?.mode === 'register' && !this.isValidSaId(profileData.saIdNumber)) {
+      throw new BadRequestException('Valid 13-digit South African ID number is required for registration');
+    }
 
     // Code verified! Remove from store
     this.otpStore.delete(phone);
@@ -131,6 +144,7 @@ export class AuthService {
         phone,
         name: name || (entry.role === UserRole.DRIVER ? 'Driver Partner' : 'Hikers Rider'),
         email: profileData?.email,
+        saIdNumber: profileData?.saIdNumber?.replace(/\s+/g, '').trim(),
         role: entry.role,
         status: UserStatus.ACTIVE,
         verificationStatus:

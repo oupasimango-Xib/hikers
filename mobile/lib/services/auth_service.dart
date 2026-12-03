@@ -8,6 +8,7 @@ class HikersAuthUser {
   final String name;
   final String role; // 'passenger' or 'driver'
   final String? email;
+  final String? saIdNumber;
   final String? vehicleMake;
   final String? vehicleModel;
   final String? vehiclePlate;
@@ -20,6 +21,7 @@ class HikersAuthUser {
     required this.name,
     required this.role,
     this.email,
+    this.saIdNumber,
     this.vehicleMake,
     this.vehicleModel,
     this.vehiclePlate,
@@ -33,6 +35,7 @@ class HikersAuthUser {
         'name': name,
         'role': role,
         if (email != null) 'email': email,
+        if (saIdNumber != null) 'saIdNumber': saIdNumber,
         if (vehicleMake != null) 'vehicleMake': vehicleMake,
         if (vehicleModel != null) 'vehicleModel': vehicleModel,
         if (vehiclePlate != null) 'vehiclePlate': vehiclePlate,
@@ -47,6 +50,7 @@ class HikersAuthUser {
       name: (json['name'] ?? 'Hikers User').toString(),
       role: (json['role'] ?? 'passenger').toString(),
       email: json['email'] as String?,
+      saIdNumber: json['saIdNumber'] as String?,
       vehicleMake: json['vehicleMake'] as String?,
       vehicleModel: json['vehicleModel'] as String?,
       vehiclePlate: json['vehiclePlate'] as String?,
@@ -145,6 +149,15 @@ class AuthService {
     if (cleaned.startsWith('27') && cleaned.length >= 11) return '+$cleaned';
     if (cleaned.startsWith('0')) return '+27${cleaned.substring(1)}';
     return '+27$cleaned';
+  }
+
+  /// Validate 13-digit South African ID number (YYMMDDSSSSCAZ)
+  static bool isValidSaId(String input) {
+    final cleaned = input.replaceAll(RegExp(r'\s+'), '').trim();
+    if (!RegExp(r'^\d{13}$').hasMatch(cleaned)) return false;
+    final month = int.tryParse(cleaned.substring(2, 4)) ?? 0;
+    final day = int.tryParse(cleaned.substring(4, 6)) ?? 0;
+    return month >= 1 && month <= 12 && day >= 1 && day <= 31;
   }
 
   Future<Map<String, Map<String, dynamic>>> _loadLocalUsers() async {
@@ -278,6 +291,7 @@ class AuthService {
     required String mode, // 'login' | 'register'
     String? name,
     String? email,
+    String? saIdNumber,
     String? vehicleMake,
     String? vehicleModel,
     String? vehiclePlate,
@@ -285,11 +299,19 @@ class AuthService {
   }) async {
     final normalized = normalizePhone(phone);
     final trimmedCode = code.trim();
+    final cleanedSaId = saIdNumber?.replaceAll(RegExp(r'\s+'), '').trim();
 
     if (trimmedCode.length < 4) {
       return const OtpVerifyResult(
         ok: false,
         message: 'Please enter the 6-digit verification code.',
+      );
+    }
+
+    if (mode == 'register' && (cleanedSaId == null || !isValidSaId(cleanedSaId))) {
+      return const OtpVerifyResult(
+        ok: false,
+        message: 'Valid 13-digit South African ID number is required.',
       );
     }
 
@@ -304,6 +326,7 @@ class AuthService {
             'mode': mode,
             if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
             if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
+            if (cleanedSaId != null && cleanedSaId.isNotEmpty) 'saIdNumber': cleanedSaId,
             if (vehicleMake != null && vehicleMake.trim().isNotEmpty) 'vehicleMake': vehicleMake.trim(),
             if (vehicleModel != null && vehicleModel.trim().isNotEmpty) 'vehicleModel': vehicleModel.trim(),
             if (vehiclePlate != null && vehiclePlate.trim().isNotEmpty) 'vehiclePlate': vehiclePlate.trim(),
@@ -382,6 +405,7 @@ class AuthService {
           : (role == 'driver' ? 'Driver Partner' : 'Hikers Rider'),
       role: role,
       email: email?.trim(),
+      saIdNumber: cleanedSaId,
       vehicleMake: vehicleMake?.trim(),
       vehicleModel: vehicleModel?.trim(),
       vehiclePlate: vehiclePlate?.trim(),

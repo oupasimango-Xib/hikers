@@ -21,6 +21,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   final _phoneController = TextEditingController();
   final _nameController = TextEditingController();
+  final _saIdController = TextEditingController();
   final _emailController = TextEditingController();
   final _vehicleController = TextEditingController();
   final _plateController = TextEditingController();
@@ -45,6 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _phoneController.dispose();
     _nameController.dispose();
+    _saIdController.dispose();
     _emailController.dispose();
     _vehicleController.dispose();
     _plateController.dispose();
@@ -75,6 +77,14 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_authMode == 'register' && _nameController.text.trim().isEmpty) {
       setState(() {
         _statusMessage = 'Please enter your full name to register.';
+        _isError = true;
+      });
+      return;
+    }
+
+    if (_authMode == 'register' && !AuthService.isValidSaId(_saIdController.text)) {
+      setState(() {
+        _statusMessage = 'Please enter a valid 13-digit South African ID number.';
         _isError = true;
       });
       return;
@@ -164,6 +174,7 @@ class _LoginScreenState extends State<LoginScreen> {
       mode: _authMode,
       name: _authMode == 'register' ? _nameController.text.trim() : null,
       email: _authMode == 'register' ? _emailController.text.trim() : null,
+      saIdNumber: _authMode == 'register' ? _saIdController.text.trim() : null,
       vehicleMake: _authMode == 'register' ? vehicleMake : null,
       vehicleModel: _authMode == 'register' ? vehicleModel : null,
       vehiclePlate: _authMode == 'register' ? _plateController.text.trim() : null,
@@ -401,6 +412,20 @@ class _LoginScreenState extends State<LoginScreen> {
                         hintText: 'e.g. Thabo Mbeki',
                         icon: Icons.badge_outlined,
                       ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // South African ID Number (13 digits)
+                    TextField(
+                      controller: _saIdController,
+                      keyboardType: TextInputType.number,
+                      maxLength: 13,
+                      style: const TextStyle(color: Colors.white, fontSize: 15),
+                      decoration: _inputDecoration(
+                        label: 'South African ID Number',
+                        hintText: '13 digits (e.g. 9001015009087)',
+                        icon: Icons.credit_card,
+                      ).copyWith(counterText: ''),
                     ),
                     const SizedBox(height: 12),
 

@@ -31,6 +31,7 @@ export class AuthController {
     return this.authService.verifyOtp(dto.phone, dto.code, dto.name, {
       mode: dto.mode,
       email: dto.email,
+      saIdNumber: dto.saIdNumber,
       vehicleMake: dto.vehicleMake,
       vehicleModel: dto.vehicleModel,
       vehiclePlate: dto.vehiclePlate,

@@ -28,10 +28,21 @@ void main() {
     expect(find.text('Not registered yet. Please complete registration first.'), findsOneWidget);
     expect(find.text('REGISTER & SEND OTP'), findsOneWidget);
 
-    // 2. Complete registration form with Full Name + send OTP
+    // 2. Try registering without South African ID -> blocks and requires 13-digit SA ID
     await tester.enterText(
       find.widgetWithText(TextField, 'Full Name'),
       'Kagiso Modise',
+    );
+    await tester.ensureVisible(find.text('REGISTER & SEND OTP'));
+    await tester.tap(find.text('REGISTER & SEND OTP'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Please enter a valid 13-digit South African ID number.'), findsOneWidget);
+
+    // 3. Enter valid 13-digit South African ID + send OTP
+    await tester.enterText(
+      find.widgetWithText(TextField, 'South African ID Number'),
+      '9001015009087',
     );
     await tester.ensureVisible(find.text('REGISTER & SEND OTP'));
     await tester.tap(find.text('REGISTER & SEND OTP'));

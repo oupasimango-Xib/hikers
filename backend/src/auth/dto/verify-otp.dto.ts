@@ -1,4 +1,12 @@
-import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, Length } from 'class-validator';
+import {
+  IsEmail,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+} from 'class-validator';
 
 export class VerifyOtpDto {
   @IsNotEmpty()
@@ -17,6 +25,12 @@ export class VerifyOtpDto {
   @IsOptional()
   @IsEmail()
   email?: string;
+
+  @IsOptional()
+  @Matches(/^\d{13}$/, {
+    message: 'South African ID number must be exactly 13 digits',
+  })
+  saIdNumber?: string;
 
   @IsOptional()
   @IsIn(['login', 'register'])

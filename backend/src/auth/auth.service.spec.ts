@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -95,14 +95,27 @@ describe('AuthService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
+  it('should reject registration OTP verification without a valid 13-digit SA ID', async () => {
+    await service.requestOtp('+27829998877', UserRole.PASSENGER, 'register');
+
+    await expect(
+      service.verifyOtp('+27829998877', '123456', 'Test Passenger', {
+        mode: 'register',
+        saIdNumber: '12345',
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('should verify OTP and return user with access & refresh tokens', async () => {
     await service.requestOtp('+27829998877', UserRole.PASSENGER, 'register');
 
     const result = await service.verifyOtp('+27829998877', '123456', 'Test Passenger', {
       mode: 'register',
       email: 'test@hikers.co.za',
+      saIdNumber: '9001015009087',
     });
     expect(result.user).toBeDefined();
+    expect(result.user.saIdNumber).toBe('9001015009087');
     expect(result.isNewUser).toBe(true);
     expect(result.accessToken).toBe('mock-jwt-token');
     expect(result.refreshToken).toBe('mock-jwt-token');
