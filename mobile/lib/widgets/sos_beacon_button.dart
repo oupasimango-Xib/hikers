@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 class SosBeaconButton extends StatelessWidget {
   final VoidCallback onTriggerSos;
 
-  const SosBeaconButton({Key? key, required this.onTriggerSos}) : super(key: key);
+  const SosBeaconButton({super.key, required this.onTriggerSos});
 
   void _showConfirmDialog(BuildContext context) {
     showDialog(

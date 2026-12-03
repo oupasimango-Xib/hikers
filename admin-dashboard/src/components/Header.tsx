@@ -15,7 +15,7 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="h-16 bg-slate-900/80 backdrop-blur border-b border-slate-800 px-6 flex items-center justify-between sticky top-0 z-40">
       <div className="flex items-center gap-3">
-        <span className="text-2xl">🚕</span>
+        <img src="/logo.png" alt="HIKERS Logo" className="w-9 h-9 object-contain rounded-lg shadow-sm" />
         <div>
           <h1 className="font-bold text-lg text-amber-400 tracking-wide flex items-center gap-2">
             HIKERS <span className="text-xs uppercase bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded border border-amber-500/30">HQ Dispatch</span>

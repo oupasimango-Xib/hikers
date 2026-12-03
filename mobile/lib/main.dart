@@ -13,7 +13,7 @@ void main() {
 }
 
 class HikersApp extends StatefulWidget {
-  const HikersApp({Key? key}) : super(key: key);
+  const HikersApp({super.key});
 
   @override
   State<HikersApp> createState() => _HikersAppState();
@@ -27,6 +27,18 @@ class _HikersAppState extends State<HikersApp> {
     setState(() {
       _userRole = role;
       _isAuthenticated = true;
+    });
+  }
+
+  void _switchRole() {
+    setState(() {
+      _userRole = _userRole == 'driver' ? 'passenger' : 'driver';
+    });
+  }
+
+  void _logout() {
+    setState(() {
+      _isAuthenticated = false;
     });
   }
 
@@ -64,10 +76,16 @@ class _HikersAppState extends State<HikersApp> {
               },
             )
           : _userRole == 'driver'
-              ? DriverHomeScreen(onTriggerSos: _triggerSos)
+              ? DriverHomeScreen(
+                  onTriggerSos: _triggerSos,
+                  onSwitchRole: _switchRole,
+                  onLogout: _logout,
+                )
               : RiderHomeScreen(
                   onTriggerSos: _triggerSos,
                   onRequestRide: _requestRide,
+                  onSwitchRole: _switchRole,
+                  onLogout: _logout,
                 ),
     );
   }

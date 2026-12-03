@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
+import '../../widgets/simulator_phone_shell.dart';
 
 class DriverHomeScreen extends StatefulWidget {
   final VoidCallback onTriggerSos;
+  final VoidCallback? onSwitchRole;
+  final VoidCallback? onLogout;
 
-  const DriverHomeScreen({Key? key, required this.onTriggerSos}) : super(key: key);
+  const DriverHomeScreen({
+    super.key,
+    required this.onTriggerSos,
+    this.onSwitchRole,
+    this.onLogout,
+  });
 
   @override
   State<DriverHomeScreen> createState() => _DriverHomeScreenState();
@@ -12,185 +20,489 @@ class DriverHomeScreen extends StatefulWidget {
 class _DriverHomeScreenState extends State<DriverHomeScreen> {
   bool _isOnline = true;
   bool _hasIncomingRequest = false;
+  bool _isOnTrip = false;
+  double _todayEarnings = 620.00;
+  int _completedTrips = 5;
+
+  void _acceptRide() {
+    setState(() {
+      _hasIncomingRequest = false;
+      _isOnTrip = true;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        backgroundColor: Color(0xFF10B981),
+        content: Text('✅ Ride Accepted! Routing navigation to passenger...'),
+      ),
+    );
+  }
+
+  void _declineRide() {
+    setState(() {
+      _hasIncomingRequest = false;
+    });
+  }
+
+  void _completeTrip() {
+    setState(() {
+      _isOnTrip = false;
+      _todayEarnings += 48.00;
+      _completedTrips += 1;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        backgroundColor: Color(0xFF10B981),
+        content: Text('🎉 Trip Completed! R48.00 cash payment received.'),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('HIKERS Driver Partner'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.shield_outlined, color: Colors.redAccent),
-            onPressed: widget.onTriggerSos,
+    final topActions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.onSwitchRole != null)
+          TextButton.icon(
+            onPressed: widget.onSwitchRole,
+            icon: const Icon(Icons.person, size: 13, color: Color(0xFFF59E0B)),
+            label: const Text(
+              'Rider View',
+              style: TextStyle(color: Color(0xFFF59E0B), fontSize: 11, fontWeight: FontWeight.bold),
+            ),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20.0),
+        if (widget.onLogout != null)
+          IconButton(
+            onPressed: widget.onLogout,
+            tooltip: 'Sign Out',
+            icon: const Icon(Icons.logout, size: 15, color: Color(0xFF94A3B8)),
+            padding: const EdgeInsets.all(4),
+            constraints: const BoxConstraints(),
+          ),
+      ],
+    );
+
+    return SimulatorPhoneShell(
+      headerLabel: 'Driver Partner Client',
+      topActions: topActions,
+      child: Container(
+        color: const Color(0xFF0F172A), // bg-slate-900 like simulator
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Online / Offline Duty Switch Card
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: _isOnline ? const Color(0xFF10B981).withOpacity(0.15) : const Color(0xFF1E293B),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: _isOnline ? const Color(0xFF10B981) : Colors.white12,
-                    width: 1.5,
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
+              // Top Driver Header Row
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          _isOnline ? Icons.radio_button_checked : Icons.radio_button_off,
-                          color: _isOnline ? const Color(0xFF10B981) : Colors.grey,
+                        Image.asset('assets/logo.png', width: 24, height: 24, fit: BoxFit.contain),
+                        const SizedBox(width: 6),
+                        const Flexible(
+                          child: Text(
+                            'HIKERS Driver',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: Color(0xFFF59E0B),
+                              fontSize: 15,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
                         ),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      ],
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.onSwitchRole != null)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6.0),
+                          child: InkWell(
+                            onTap: widget.onSwitchRole,
+                            borderRadius: BorderRadius.circular(16),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF1E293B),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: const Color(0xFF334155)),
+                              ),
+                              child: const Icon(Icons.swap_horiz, size: 14, color: Color(0xFF94A3B8)),
+                            ),
+                          ),
+                        ),
+                      ElevatedButton.icon(
+                        onPressed: widget.onTriggerSos,
+                        icon: const Icon(Icons.shield, size: 13, color: Colors.white),
+                        label: const Text(
+                          'SOS',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFE11D48),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              // 1. Duty Toggle Card (matching simulator.html)
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E293B), // bg-slate-800
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: _isOnline ? const Color(0xFF10B981) : const Color(0xFF334155),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: _isOnline ? const Color(0xFF10B981) : const Color(0xFF64748B),
+                                  boxShadow: _isOnline
+                                      ? [
+                                          BoxShadow(
+                                            color: const Color(0xFF10B981).withOpacity(0.6),
+                                            blurRadius: 8,
+                                            spreadRadius: 2,
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _isOnline ? 'ONLINE & ACTIVE' : 'OFFLINE',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 13,
+                                        color: _isOnline ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _isOnline ? 'Receiving dispatch in Sandton' : 'Go online to start earning ZAR',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _isOnline ? const Color(0xFF10B981) : const Color(0xFF334155),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: () => setState(() => _isOnline = !_isOnline),
+                          child: Text(
+                            _isOnline ? 'DUTY ON' : 'DUTY OFF',
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // 2. Earnings Card (matching simulator.html)
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E293B).withOpacity(0.6),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFF334155).withOpacity(0.6)),
+                    ),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'Today\'s Earnings',
+                          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'R ${_todayEarnings.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFFF59E0B),
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        const Divider(color: Color(0xFF334155), height: 1),
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
                           children: [
-                            Text(
-                              _isOnline ? 'You are ONLINE' : 'You are OFFLINE',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                            ),
-                            Text(
-                              _isOnline ? 'Ready to receive ride dispatch' : 'Go online to start earning ZAR',
-                              style: const TextStyle(color: Colors.white54, fontSize: 12),
-                            ),
+                            _buildStat('Trips', '$_completedTrips'),
+                            _buildStat('Online', '4.1 hrs'),
+                            _buildStat('Rating', '⭐ 4.92'),
                           ],
                         ),
                       ],
                     ),
-                    Switch(
-                      value: _isOnline,
-                      activeColor: const Color(0xFF10B981),
-                      onChanged: (val) => setState(() => _isOnline = val),
-                    ),
-                  ],
-                ),
-              ),
+                  ),
 
-              const SizedBox(height: 20),
+                  const SizedBox(height: 16),
 
-              // Earnings Summary Widget
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E293B),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white10),
-                ),
-                child: Column(
-                  children: [
-                    const Text('Today\'s Payout Balance', style: TextStyle(color: Colors.white60, fontSize: 12)),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'R 840.50',
-                      style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFFF59E0B),
-                        fontFamily: 'monospace',
+                  // 3. Incoming Dispatch Request Card (matching simulator.html)
+                  if (_hasIncomingRequest)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B).withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFF59E0B), width: 2),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'INCOMING DISPATCH',
+                                style: TextStyle(
+                                  color: Color(0xFFF59E0B),
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                              Text(
+                                '15s',
+                                style: TextStyle(
+                                  color: Color(0xFFFB7185),
+                                  fontWeight: FontWeight.w900,
+                                  fontFamily: 'monospace',
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'R 48.00',
+                            style: TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w900,
+                              color: Colors.white,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Sandton Gautrain → Rosebank Mall (4.2 km)',
+                            style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                flex: 2,
+                                child: ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF10B981),
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                  onPressed: _acceptRide,
+                                  child: const Text(
+                                    'ACCEPT RIDE',
+                                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFF94A3B8),
+                                    side: const BorderSide(color: Color(0xFF334155)),
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                  onPressed: _declineRide,
+                                  child: const Text(
+                                    'DECLINE',
+                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+
+                  // 4. Active Trip Box (when in progress)
+                  if (_isOnTrip)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF3B82F6).withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFF3B82F6).withOpacity(0.4), width: 1.5),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'TRIP IN PROGRESS',
+                                style: TextStyle(
+                                  color: Color(0xFF60A5FA),
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              Text(
+                                'On Route',
+                                style: TextStyle(
+                                  color: Color(0xFF34D399),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Passenger: Naledi Sithole (+27 82 555 1234)',
+                            style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 12),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFF59E0B),
+                              foregroundColor: const Color(0xFF0F172A),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: _completeTrip,
+                            child: const Text(
+                              'COMPLETE TRIP & COLLECT CASH',
+                              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  // 5. Simulate Incoming Request Button (when idle)
+                  if (!_hasIncomingRequest && !_isOnTrip)
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.bolt, color: Color(0xFFF59E0B), size: 18),
+                      label: const Text(
+                        'SIMULATE INCOMING DISPATCH',
+                        style: TextStyle(
+                          color: Color(0xFFF59E0B),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: const Color(0xFFF59E0B).withOpacity(0.5)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: _isOnline ? () => setState(() => _hasIncomingRequest = true) : null,
+                    ),
+
+                  const SizedBox(height: 24),
+
+                  // 6. Bottom Vehicle Footer (matching simulator.html)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF020617), // bg-slate-950
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFF1E293B)),
+                    ),
+                    child: Row(
                       children: [
-                        _buildStat('Trips Completed', '7'),
-                        _buildStat('Hours Online', '5.4 hrs'),
-                        _buildStat('Driver Rating', '⭐ 4.95'),
+                        Image.asset('assets/logo.png', width: 28, height: 28, fit: BoxFit.contain),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Toyota Corolla Quest (GP 849-210) • PrDP Verified',
+                            style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                          ),
+                        ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-
-              const Spacer(),
-
-              // Simulated Incoming Request Action for Demo
-              if (!_hasIncomingRequest)
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.send_and_archive),
-                  label: const Text('SIMULATE INCOMING RIDE REQUEST'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFF59E0B),
-                    side: const BorderSide(color: Color(0xFFF59E0B)),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  onPressed: () => setState(() => _hasIncomingRequest = true),
-                )
-              else
-                // Incoming Request Drawer
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFF59E0B), width: 2),
-                  ),
-                  child: Column(
-                    children: [
-                      const Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('INCOMING RIDE REQUEST', style: TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
-                          Text('⏱️ 15s', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                      const Divider(color: Colors.white12, height: 20),
-                      const Text(
-                        'R 75.00',
-                        style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Colors.amber),
-                      ),
-                      const Text('Gautrain Sandton → Melrose Arch (3.8 km)', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ElevatedButton(
-                              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
-                              onPressed: () {
-                                setState(() => _hasIncomingRequest = false);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Ride Accepted! Routing to passenger...')),
-                                );
-                              },
-                              child: const Text('ACCEPT'),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(foregroundColor: Colors.white60),
-                              onPressed: () => setState(() => _hasIncomingRequest = false),
-                              child: const Text('DECLINE'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-            ],
+            ),
           ),
-        ),
-      ),
     );
   }
 
   Widget _buildStat(String label, String value) {
     return Column(
       children: [
-        Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Colors.white)),
+        Text(
+          value,
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 13,
+            color: Colors.white,
+          ),
+        ),
         const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 10, color: Colors.white54)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+        ),
       ],
     );
   }
