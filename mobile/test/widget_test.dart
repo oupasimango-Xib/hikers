@@ -9,10 +9,23 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('Enforces registration before login and supports OTP verification', (
+  testWidgets('Shows logo splash screen first, then transitions to login/register and enforces SA ID registration', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(HikersApp(authService: AuthService(useBackend: false)));
+    await tester.pumpWidget(
+      HikersApp(
+        authService: AuthService(useBackend: false),
+        splashDuration: const Duration(milliseconds: 500),
+      ),
+    );
+
+    // 0. Splash screen with HIKERS logo shows first
+    expect(find.text('HIKERS'), findsOneWidget);
+    expect(find.text('Starting HIKERS...'), findsOneWidget);
+    expect(find.text('LOGIN WITH OTP'), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
 
     expect(find.text('HIKERS'), findsOneWidget);
     expect(find.text('Login'), findsOneWidget);
