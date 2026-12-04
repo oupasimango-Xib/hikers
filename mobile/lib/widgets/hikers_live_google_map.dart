@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart' as fm;
+import 'package:flutter_map_cancellable_tile_provider/flutter_map_cancellable_tile_provider.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import '../services/live_location_service.dart';
@@ -50,9 +51,16 @@ class HikersLiveGoogleMap extends StatefulWidget {
 class _HikersLiveGoogleMapState extends State<HikersLiveGoogleMap> {
   GoogleMapController? _gmapController;
   final fm.MapController _fmController = fm.MapController();
+  final fm.TileProvider _tileProvider = CancellableNetworkTileProvider(silenceExceptions: true);
   double _fmZoom = 13.2;
   bool _darkStyle = false;
   LiveDriverPin? _selectedDriver;
+
+  @override
+  void dispose() {
+    _tileProvider.dispose();
+    super.dispose();
+  }
 
   bool get _isWidgetTest =>
       const bool.fromEnvironment('FLUTTER_TEST') ||
@@ -242,12 +250,14 @@ class _HikersLiveGoogleMapState extends State<HikersLiveGoogleMap> {
                     children: [
                       fm.TileLayer(
                         urlTemplate: tileUrl,
+                        tileProvider: _tileProvider,
                         userAgentPackageName: 'za.co.hikers.mobile',
                       ),
                       if (_darkStyle)
                         fm.TileLayer(
                           urlTemplate:
                               'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+                          tileProvider: _tileProvider,
                           userAgentPackageName: 'za.co.hikers.mobile',
                         ),
                       fm.PolylineLayer(
