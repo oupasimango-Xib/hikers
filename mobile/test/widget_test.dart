@@ -163,6 +163,13 @@ void main() {
       saIdNumber: '9201015009081',
       profilePhotoUrl: buildVerifiedSnapshotDataUrl(kind: 'selfie'),
     );
+    final drivers = await seedAuth.listDriversForAdmin(
+      const HikersAuthUser(id: 'admin', phone: '+27820000001', name: 'Admin', role: 'safety_ops'),
+    );
+    await seedAuth.updateProfile(
+      current: drivers.first,
+      idDocumentPhotoUrl: buildVerifiedSnapshotDataUrl(kind: 'id'),
+    );
 
     await tester.pumpWidget(
       HikersApp(
@@ -188,8 +195,9 @@ void main() {
     expect(find.text('HIKERS ADMIN'), findsOneWidget);
     await tester.tap(find.byKey(const Key('admin-notifications-bell')));
     await tester.pumpAndSettle();
-    expect(find.text('Admin Signup Notifications'), findsOneWidget);
+    expect(find.text('Admin Signup & Upload Alerts'), findsOneWidget);
     expect(find.text('New Passenger Signed Up'), findsOneWidget);
+    expect(find.text('Driver Uploaded Required Documents'), findsOneWidget);
     expect(find.textContaining('Neo Mokoena'), findsOneWidget);
     await tester.tap(find.text('CLOSE'));
     await tester.pumpAndSettle();
@@ -337,7 +345,7 @@ void main() {
       findsOneWidget,
     );
 
-    // Capturing live picture
+    // Capturing live picture, SA ID / PrDP photo, and Vehicle photo
     await tester.ensureVisible(find.text('Take Picture'));
     await tester.tap(find.text('Take Picture'));
     await tester.pumpAndSettle();
@@ -349,6 +357,37 @@ void main() {
     await tester.tap(find.text('CONFIRM PHOTO'));
     await tester.pumpAndSettle();
     expect(find.text('Picture Captured'), findsOneWidget);
+
+    // Block driver enrolment until ID & Vehicle photos are uploaded
+    await tester.ensureVisible(find.text('SUBMIT ENROLMENT & OTP'));
+    await tester.tap(find.text('SUBMIT ENROLMENT & OTP'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Driver enrolment requires uploading your SA ID / PrDP and Vehicle photos.'),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(find.text('ID Photo'));
+    await tester.tap(find.text('ID Photo'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Take Instant Verification Snapshot'));
+    await tester.tap(find.text('Take Instant Verification Snapshot'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('CONFIRM PHOTO'));
+    await tester.tap(find.text('CONFIRM PHOTO'));
+    await tester.pumpAndSettle();
+    expect(find.text('ID OK'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Vehicle Photo'));
+    await tester.tap(find.text('Vehicle Photo'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Take Instant Verification Snapshot'));
+    await tester.tap(find.text('Take Instant Verification Snapshot'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('CONFIRM PHOTO'));
+    await tester.tap(find.text('CONFIRM PHOTO'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vehicle OK'), findsOneWidget);
 
     await tester.ensureVisible(find.text('SUBMIT ENROLMENT & OTP'));
     await tester.tap(find.text('SUBMIT ENROLMENT & OTP'));

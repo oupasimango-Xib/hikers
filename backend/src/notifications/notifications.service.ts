@@ -20,16 +20,51 @@ export class NotificationsService {
     this.broadcasters.push(fn);
   }
 
+  private async saveAndBroadcast(
+    data: Partial<AdminNotification> & {
+      type: string;
+      title: string;
+      message: string;
+      targetRole: string;
+      userId: string;
+      userName: string;
+      userPhone: string;
+    },
+  ) {
+    const created = this.notificationRepo.create({
+      ...data,
+      isRead: false,
+    });
+    const saved = await this.notificationRepo.save(created);
+    this.logger.log(`Admin notification [${saved.type}] for ${saved.targetRole}: ${saved.userName}`);
+
+    for (const emit of this.broadcasters) {
+      try {
+        emit('admin:dashboard', 'admin:new_signup', saved);
+        emit('admin:dashboard', 'admin:notification', saved);
+      } catch {}
+    }
+
+    return saved;
+  }
+
   async notifyNewSignup(user: Partial<User> & { id: string; phone: string; role: UserRole | string }) {
     const isDriver = user.role === UserRole.DRIVER || String(user.role) === 'driver';
     const displayName = user.name || (isDriver ? 'New Driver Partner' : 'New Passenger');
-    const title = isDriver ? 'New Driver Signed Up' : 'New Passenger Signed Up';
+    const title = isDriver ? 'New Driver Enrolled' : 'New Passenger Signed Up';
+    const docsList = [
+      user.profilePhotoUrl ? 'Picture' : null,
+      user.idDocumentPhotoUrl ? 'SA ID / PrDP' : null,
+      user.vehiclePhotoUrl ? 'Vehicle Photo' : null,
+    ]
+      .filter(Boolean)
+      .join(', ');
     const message = isDriver
-      ? `${displayName} (${user.phone}) registered as a driver (${user.subscriptionPlan || 'monthly_pro'}). Awaiting Admin review.`
+      ? `${displayName} (${user.phone}) enrolled as a driver (${user.subscriptionPlan || 'monthly_pro'})${docsList ? ` with ${docsList}` : ''}. Awaiting Admin review.`
       : `${displayName} (${user.phone}) registered as a verified passenger.`;
 
-    const created = this.notificationRepo.create({
-      type: 'new_signup',
+    return this.saveAndBroadcast({
+      type: isDriver ? 'driver_enrolment' : 'new_signup',
       title,
       message,
       targetRole: isDriver ? 'driver' : 'passenger',
@@ -38,19 +73,45 @@ export class NotificationsService {
       userPhone: user.phone,
       subscriptionPlan: isDriver ? user.subscriptionPlan : undefined,
       profilePhotoUrl: user.profilePhotoUrl,
-      isRead: false,
     });
+  }
 
-    const saved = await this.notificationRepo.save(created);
-    this.logger.log(`Admin notification recorded for ${saved.targetRole}: ${saved.userName}`);
+  async notifyDriverEnrolled(user: Partial<User> & { id: string; phone: string }) {
+    const displayName = user.name || 'Driver Partner';
+    return this.saveAndBroadcast({
+      type: 'driver_enrolment',
+      title: 'Driver Enrolment Submitted',
+      message: `${displayName} (${user.phone}) submitted vehicle & PrDP enrolment (${user.vehiclePlate || 'Pending Plate'}) for Admin review.`,
+      targetRole: 'driver',
+      userId: user.id,
+      userName: displayName,
+      userPhone: user.phone,
+      subscriptionPlan: user.subscriptionPlan,
+      profilePhotoUrl: user.profilePhotoUrl,
+    });
+  }
 
-    for (const emit of this.broadcasters) {
-      try {
-        emit('admin:dashboard', 'admin:new_signup', saved);
-      } catch {}
-    }
-
-    return saved;
+  async notifyDocumentUploaded(
+    user: Partial<User> & { id: string; phone: string; role: UserRole | string },
+    uploadedDocs: string[],
+  ) {
+    if (uploadedDocs.length === 0) return null;
+    const isDriver = user.role === UserRole.DRIVER || String(user.role) === 'driver';
+    const displayName = user.name || (isDriver ? 'Driver Partner' : 'Passenger');
+    const title = isDriver
+      ? 'Driver Uploaded Required Documents'
+      : 'Passenger Uploaded Verification Document';
+    return this.saveAndBroadcast({
+      type: 'document_upload',
+      title,
+      message: `${displayName} (${user.phone}) uploaded: ${uploadedDocs.join(', ')}. Ready for Admin inspection.`,
+      targetRole: isDriver ? 'driver' : 'passenger',
+      userId: user.id,
+      userName: displayName,
+      userPhone: user.phone,
+      subscriptionPlan: isDriver ? user.subscriptionPlan : undefined,
+      profilePhotoUrl: user.profilePhotoUrl,
+    });
   }
 
   async findAllForAdmin(): Promise<AdminNotification[]> {

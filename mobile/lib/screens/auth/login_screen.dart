@@ -167,6 +167,17 @@ class _LoginScreenState extends State<LoginScreen> {
           });
           return;
         }
+        if (_idPhotoUrl == null ||
+            _idPhotoUrl!.isEmpty ||
+            _vehiclePhotoUrl == null ||
+            _vehiclePhotoUrl!.isEmpty) {
+          setState(() {
+            _statusMessage =
+                'Driver enrolment requires uploading your SA ID / PrDP and Vehicle photos.';
+            _isError = true;
+          });
+          return;
+        }
       }
     }
 
@@ -935,44 +946,130 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               if (widget.appRole == 'driver') ...[
                                 const SizedBox(width: 6),
-                                OutlinedButton(
-                                  onPressed: () async {
-                                    final res = await showPhotoVerificationModal(
-                                      context,
-                                      title: 'SA ID / PrDP Document Photo',
-                                      subtitle: 'Capture clear photo of your SA ID or PrDP card.',
-                                      kind: 'id',
-                                      existingPhoto: _idPhotoUrl,
-                                    );
-                                    if (res != null && mounted) {
-                                      setState(() => _idPhotoUrl = res);
-                                    }
-                                  },
-                                  style: OutlinedButton.styleFrom(
-                                    side: BorderSide(
-                                      color: _idPhotoUrl != null
-                                          ? const Color(0xFF10B981)
-                                          : const Color(0xFF334155),
-                                    ),
-                                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    _idPhotoUrl != null ? 'ID OK' : 'ID Photo',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: _idPhotoUrl != null
-                                          ? const Color(0xFF34D399)
-                                          : const Color(0xFFF59E0B),
-                                    ),
-                                  ),
+                                Icon(
+                                  (_idPhotoUrl != null && _vehiclePhotoUrl != null)
+                                      ? Icons.verified
+                                      : Icons.upload_file,
+                                  size: 16,
+                                  color: (_idPhotoUrl != null && _vehiclePhotoUrl != null)
+                                      ? const Color(0xFF34D399)
+                                      : const Color(0xFFF59E0B),
                                 ),
                               ],
                             ],
                           ),
+                          if (widget.appRole == 'driver') ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () async {
+                                      final res = await showPhotoVerificationModal(
+                                        context,
+                                        title: 'SA ID / PrDP Document Photo',
+                                        subtitle:
+                                            'Capture clear photo of your SA ID or PrDP card.',
+                                        kind: 'id',
+                                        existingPhoto: _idPhotoUrl,
+                                      );
+                                      if (res != null && mounted) {
+                                        setState(() => _idPhotoUrl = res);
+                                      }
+                                    },
+                                    icon: Icon(
+                                      _idPhotoUrl != null
+                                          ? Icons.check_circle
+                                          : Icons.credit_card,
+                                      size: 14,
+                                      color: _idPhotoUrl != null
+                                          ? const Color(0xFF34D399)
+                                          : const Color(0xFFF59E0B),
+                                    ),
+                                    label: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        _idPhotoUrl != null ? 'ID OK' : 'ID Photo',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: _idPhotoUrl != null
+                                              ? const Color(0xFF34D399)
+                                              : const Color(0xFFF59E0B),
+                                        ),
+                                      ),
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      side: BorderSide(
+                                        color: _idPhotoUrl != null
+                                            ? const Color(0xFF10B981)
+                                            : const Color(0xFF334155),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 8, horizontal: 8),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () async {
+                                      final res = await showPhotoVerificationModal(
+                                        context,
+                                        title: 'Vehicle Exterior & Plate Photo',
+                                        subtitle:
+                                            'Capture clear photo of your vehicle & license plate.',
+                                        kind: 'vehicle',
+                                        existingPhoto: _vehiclePhotoUrl,
+                                      );
+                                      if (res != null && mounted) {
+                                        setState(() => _vehiclePhotoUrl = res);
+                                      }
+                                    },
+                                    icon: Icon(
+                                      _vehiclePhotoUrl != null
+                                          ? Icons.check_circle
+                                          : Icons.directions_car,
+                                      size: 14,
+                                      color: _vehiclePhotoUrl != null
+                                          ? const Color(0xFF34D399)
+                                          : const Color(0xFFF59E0B),
+                                    ),
+                                    label: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        _vehiclePhotoUrl != null
+                                            ? 'Vehicle OK'
+                                            : 'Vehicle Photo',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: _vehiclePhotoUrl != null
+                                              ? const Color(0xFF34D399)
+                                              : const Color(0xFFF59E0B),
+                                        ),
+                                      ),
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      side: BorderSide(
+                                        color: _vehiclePhotoUrl != null
+                                            ? const Color(0xFF10B981)
+                                            : const Color(0xFF334155),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 8, horizontal: 8),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),

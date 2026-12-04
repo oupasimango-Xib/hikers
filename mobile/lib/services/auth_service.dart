@@ -964,6 +964,14 @@ class AuthService {
       monthlyKmPackage: monthlyKmPackage,
     );
     await _saveLocalUser(updated);
+    final uploadedDocs = <String>[
+      if (profilePhotoUrl != null && profilePhotoUrl.isNotEmpty) 'Live Selfie / Photo',
+      if (idDocumentPhotoUrl != null && idDocumentPhotoUrl.isNotEmpty) 'SA ID / PrDP Document',
+      if (vehiclePhotoUrl != null && vehiclePhotoUrl.isNotEmpty) 'Vehicle Photo',
+    ];
+    if (uploadedDocs.isNotEmpty) {
+      await _recordLocalDocumentNotification(updated, uploadedDocs);
+    }
     return updated;
   }
 
@@ -1067,11 +1075,16 @@ class AuthService {
 
   Future<void> _recordLocalSignupNotification(HikersAuthUser user) async {
     final isDriver = user.role == 'driver';
+    final docs = [
+      if (user.profilePhotoUrl != null && user.profilePhotoUrl!.isNotEmpty) 'Picture',
+      if (user.idDocumentPhotoUrl != null && user.idDocumentPhotoUrl!.isNotEmpty) 'SA ID / PrDP',
+      if (user.vehiclePhotoUrl != null && user.vehiclePhotoUrl!.isNotEmpty) 'Vehicle Photo',
+    ].join(', ');
     final notif = AdminSignupNotification(
       id: 'notif-${DateTime.now().millisecondsSinceEpoch}',
-      title: isDriver ? 'New Driver Signed Up' : 'New Passenger Signed Up',
+      title: isDriver ? 'New Driver Enrolled' : 'New Passenger Signed Up',
       message: isDriver
-          ? '${user.name} (${user.phone}) submitted enrolment (${user.subscriptionPlanLabel}).'
+          ? '${user.name} (${user.phone}) enrolled (${user.subscriptionPlanLabel})${docs.isNotEmpty ? ' with $docs' : ''}.'
           : '${user.name} (${user.phone}) registered with live verification selfie.',
       targetRole: isDriver ? 'driver' : 'passenger',
       userName: user.name,
@@ -1081,6 +1094,32 @@ class AuthService {
       isRead: false,
       createdAt: DateTime.now().toIso8601String(),
     );
+    await _prependLocalNotification(notif);
+  }
+
+  Future<void> _recordLocalDocumentNotification(
+    HikersAuthUser user,
+    List<String> uploadedDocs,
+  ) async {
+    final isDriver = user.role == 'driver';
+    final notif = AdminSignupNotification(
+      id: 'notif-doc-${DateTime.now().millisecondsSinceEpoch}',
+      title: isDriver
+          ? 'Driver Uploaded Required Documents'
+          : 'Passenger Uploaded Verification Document',
+      message: '${user.name} (${user.phone}) uploaded: ${uploadedDocs.join(', ')}.',
+      targetRole: isDriver ? 'driver' : 'passenger',
+      userName: user.name,
+      userPhone: user.phone,
+      subscriptionPlan: isDriver ? user.subscriptionPlan : null,
+      profilePhotoUrl: user.profilePhotoUrl,
+      isRead: false,
+      createdAt: DateTime.now().toIso8601String(),
+    );
+    await _prependLocalNotification(notif);
+  }
+
+  Future<void> _prependLocalNotification(AdminSignupNotification notif) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final existingRaw = prefs.getString(_notificationsKey);

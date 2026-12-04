@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/hikers_text_input.dart';
@@ -31,6 +32,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   List<HikersAuthUser> _passengers = [];
   List<TripRecord> _trips = [];
   List<AdminSignupNotification> _notifications = [];
+  Timer? _pollTimer;
 
   final List<Map<String, dynamic>> _sosAlerts = [
     {
@@ -56,12 +58,22 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     super.initState();
     _authService = widget.authService ?? AuthService();
     _loadData();
+    _pollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      _refreshNotificationsOnly();
+    });
   }
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshNotificationsOnly() async {
+    final latest = await _authService.listAdminNotifications(widget.currentUser);
+    if (!mounted) return;
+    setState(() => _notifications = latest);
   }
 
   bool _matchesQuery(HikersAuthUser user) {
@@ -270,7 +282,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Admin Signup Notifications',
+                'Admin Signup & Upload Alerts',
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
               ),

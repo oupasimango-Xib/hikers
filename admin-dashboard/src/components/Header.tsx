@@ -96,7 +96,7 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
                 <div>
                   <p className="text-xs font-black text-white uppercase tracking-wide">
-                    New Signup Alerts
+                    Signup &amp; Upload Alerts
                   </p>
                   <p className="text-[11px] text-slate-400">
                     {unreadCount} unread • {notifications.length} total

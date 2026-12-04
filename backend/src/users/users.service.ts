@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -14,12 +15,14 @@ import {
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { RegisterDriverDto } from './dto/register-driver.dto';
 import { VerifyDriverDto } from './dto/verify-driver.dto';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   async findById(id: string): Promise<User> {
@@ -32,6 +35,11 @@ export class UsersService {
 
   async updateProfile(id: string, dto: UpdateProfileDto): Promise<User> {
     const user = await this.findById(id);
+    const uploadedDocs: string[] = [];
+    if (dto.profilePhotoUrl) uploadedDocs.push('Live Verification Selfie / Photo');
+    if (dto.idDocumentPhotoUrl) uploadedDocs.push('SA ID / PrDP Document');
+    if (dto.vehiclePhotoUrl) uploadedDocs.push('Vehicle Photo');
+
     Object.assign(user, dto);
     if (
       user.role === UserRole.PASSENGER &&
@@ -40,7 +48,11 @@ export class UsersService {
       user.photoVerified = true;
       user.verificationStatus = DriverVerificationStatus.VERIFIED;
     }
-    return this.userRepository.save(user);
+    const saved = await this.userRepository.save(user);
+    if (uploadedDocs.length > 0) {
+      await this.notificationsService?.notifyDocumentUploaded(saved, uploadedDocs);
+    }
+    return saved;
   }
 
   async registerDriverDetails(id: string, dto: RegisterDriverDto): Promise<User> {
@@ -58,7 +70,9 @@ export class UsersService {
       user.vehicleClass = dto.vehicleClass;
     }
 
-    return this.userRepository.save(user);
+    const saved = await this.userRepository.save(user);
+    await this.notificationsService?.notifyDriverEnrolled(saved);
+    return saved;
   }
 
   async findAllDrivers(status?: DriverVerificationStatus): Promise<User[]> {

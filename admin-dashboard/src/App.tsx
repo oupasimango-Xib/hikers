@@ -497,17 +497,25 @@ export default function App() {
     if (!adminSession?.accessToken) return;
     syncFromBackend();
 
+    const handleIncomingNotification = (notif: AdminNotificationItem) => {
+      setNotifications((prev) => [notif, ...prev.filter((n) => n.id !== notif.id)]);
+      setSignupToast(notif);
+      syncFromBackend();
+    };
+
     const socket = io(API_BASE, { transports: ['websocket', 'polling'] });
     socket.on('connect', () => {
       socket.emit('join_room', { room: 'admin:dashboard' });
     });
-    socket.on('admin:new_signup', (notif: AdminNotificationItem) => {
-      setNotifications((prev) => [notif, ...prev.filter((n) => n.id !== notif.id)]);
-      setSignupToast(notif);
+    socket.on('admin:new_signup', handleIncomingNotification);
+    socket.on('admin:notification', handleIncomingNotification);
+
+    const pollTimer = window.setInterval(() => {
       syncFromBackend();
-    });
+    }, 15000);
 
     return () => {
+      window.clearInterval(pollTimer);
       socket.disconnect();
     };
   }, [adminSession]);
