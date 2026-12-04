@@ -130,6 +130,20 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
         });
         return;
       }
+      if (!email.trim() || !/\S+@\S+\.\S+/.test(email.trim())) {
+        setBanner({
+          text: 'A valid Email Address is required for registration.',
+          type: 'error',
+        });
+        return;
+      }
+      if (!selfiePhoto) {
+        setBanner({
+          text: 'Please open your camera and take your live selfie first before registering.',
+          type: 'error',
+        });
+        return;
+      }
     }
 
     setLoading(true);
@@ -385,7 +399,7 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1">
-                    Email Address (Optional)
+                    Email Address
                   </label>
                   <div className="relative flex items-center">
                     <Mail className="w-4 h-4 text-amber-400 absolute left-3" />

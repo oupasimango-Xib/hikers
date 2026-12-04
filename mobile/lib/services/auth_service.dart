@@ -814,6 +814,7 @@ class AuthService {
       monthlyKmPackage: monthlyKmPackage,
     );
     await _saveLocalUser(newUser);
+    await _recordLocalSignupNotification(newUser);
 
     return OtpVerifyResult(
       ok: true,
@@ -1061,6 +1062,135 @@ class AuthService {
     await _saveLocalUser(updated);
     return updated;
   }
+
+  static const String _notificationsKey = 'hikers_admin_notifications_v1';
+
+  Future<void> _recordLocalSignupNotification(HikersAuthUser user) async {
+    final isDriver = user.role == 'driver';
+    final notif = AdminSignupNotification(
+      id: 'notif-${DateTime.now().millisecondsSinceEpoch}',
+      title: isDriver ? 'New Driver Signed Up' : 'New Passenger Signed Up',
+      message: isDriver
+          ? '${user.name} (${user.phone}) submitted enrolment (${user.subscriptionPlanLabel}).'
+          : '${user.name} (${user.phone}) registered with live verification selfie.',
+      targetRole: isDriver ? 'driver' : 'passenger',
+      userName: user.name,
+      userPhone: user.phone,
+      subscriptionPlan: isDriver ? user.subscriptionPlan : null,
+      profilePhotoUrl: user.profilePhotoUrl,
+      isRead: false,
+      createdAt: DateTime.now().toIso8601String(),
+    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final existingRaw = prefs.getString(_notificationsKey);
+      final List<dynamic> decoded =
+          (existingRaw != null && existingRaw.isNotEmpty) ? jsonDecode(existingRaw) as List : [];
+      final updated = [notif.toJson(), ...decoded];
+      await prefs.setString(_notificationsKey, jsonEncode(updated));
+    } catch (_) {}
+  }
+
+  /// Admin: List signup notifications for new passengers & drivers
+  Future<List<AdminSignupNotification>> listAdminNotifications(HikersAuthUser admin) async {
+    if (useBackend && admin.accessToken != null) {
+      try {
+        final response = await _dio.get(
+          '/notifications/admin',
+          options: Options(headers: {'Authorization': 'Bearer ${admin.accessToken}'}),
+        );
+        final list = response.data as List;
+        return list
+            .map((e) => AdminSignupNotification.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      } catch (_) {}
+    }
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_notificationsKey);
+      if (raw != null && raw.isNotEmpty) {
+        final list = jsonDecode(raw) as List;
+        return list
+            .map((e) => AdminSignupNotification.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<void> markAllAdminNotificationsRead(HikersAuthUser admin) async {
+    if (useBackend && admin.accessToken != null) {
+      try {
+        await _dio.patch(
+          '/notifications/admin/read-all',
+          options: Options(headers: {'Authorization': 'Bearer ${admin.accessToken}'}),
+        );
+      } catch (_) {}
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_notificationsKey);
+      if (raw != null && raw.isNotEmpty) {
+        final list = (jsonDecode(raw) as List)
+            .map((e) => Map<String, dynamic>.from(e as Map)..['isRead'] = true)
+            .toList();
+        await prefs.setString(_notificationsKey, jsonEncode(list));
+      }
+    } catch (_) {}
+  }
+}
+
+class AdminSignupNotification {
+  final String id;
+  final String title;
+  final String message;
+  final String targetRole; // 'passenger' | 'driver'
+  final String userName;
+  final String userPhone;
+  final String? subscriptionPlan;
+  final String? profilePhotoUrl;
+  final bool isRead;
+  final String createdAt;
+
+  const AdminSignupNotification({
+    required this.id,
+    required this.title,
+    required this.message,
+    required this.targetRole,
+    required this.userName,
+    required this.userPhone,
+    this.subscriptionPlan,
+    this.profilePhotoUrl,
+    this.isRead = false,
+    required this.createdAt,
+  });
+
+  factory AdminSignupNotification.fromJson(Map<String, dynamic> json) => AdminSignupNotification(
+        id: (json['id'] ?? '').toString(),
+        title: (json['title'] ?? 'New Signup').toString(),
+        message: (json['message'] ?? '').toString(),
+        targetRole: (json['targetRole'] ?? 'passenger').toString(),
+        userName: (json['userName'] ?? 'HIKERS User').toString(),
+        userPhone: (json['userPhone'] ?? '').toString(),
+        subscriptionPlan: json['subscriptionPlan']?.toString(),
+        profilePhotoUrl: json['profilePhotoUrl']?.toString(),
+        isRead: json['isRead'] == true,
+        createdAt: (json['createdAt'] ?? DateTime.now().toIso8601String()).toString(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'message': message,
+        'targetRole': targetRole,
+        'userName': userName,
+        'userPhone': userPhone,
+        if (subscriptionPlan != null) 'subscriptionPlan': subscriptionPlan,
+        if (profilePhotoUrl != null) 'profilePhotoUrl': profilePhotoUrl,
+        'isRead': isRead,
+        'createdAt': createdAt,
+      };
 }
 
 class TripRecord {

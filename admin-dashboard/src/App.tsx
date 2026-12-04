@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Header } from './components/Header';
+import { io } from 'socket.io-client';
+import { Header, AdminNotificationItem } from './components/Header';
 import { Sidebar, DashboardTab } from './components/Sidebar';
 import { FleetMap, DriverMarker } from './components/FleetMap';
 import { DriverVerificationQueue, DriverApplicant } from './components/DriverVerificationQueue';
@@ -318,6 +319,32 @@ export default function App() {
   const [passengers, setPassengers] = useState<PassengerRecord[]>(initialPassengers);
   const [rides, setRides] = useState<RideMonitorItem[]>(initialRides);
   const [sosAlerts, setSosAlerts] = useState<SosAlertItem[]>(initialSosAlerts);
+  const [notifications, setNotifications] = useState<AdminNotificationItem[]>([
+    {
+      id: 'notif-seed-driver',
+      type: 'new_signup',
+      title: 'New Driver Signed Up',
+      message: 'Lwazi Dlamini (+27821110005) registered as a driver (weekly_starter). Awaiting Admin review.',
+      targetRole: 'driver',
+      userName: 'Lwazi Dlamini',
+      userPhone: '+27821110005',
+      subscriptionPlan: 'weekly_starter',
+      isRead: false,
+      createdAt: new Date(Date.now() - 420000).toISOString(),
+    },
+    {
+      id: 'notif-seed-pax',
+      type: 'new_signup',
+      title: 'New Passenger Signed Up',
+      message: 'Naledi Sithole (+27831234567) registered as a verified passenger.',
+      targetRole: 'passenger',
+      userName: 'Naledi Sithole',
+      userPhone: '+27831234567',
+      isRead: true,
+      createdAt: new Date(Date.now() - 3600000).toISOString(),
+    },
+  ]);
+  const [signupToast, setSignupToast] = useState<AdminNotificationItem | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('Live Demo Seed');
   const [isSyncing, setIsSyncing] = useState(false);
 
@@ -329,12 +356,13 @@ export default function App() {
     setIsSyncing(true);
     const headers = { Authorization: `Bearer ${adminSession.accessToken}` };
     try {
-      const [drvRes, paxRes, fleetRes, ridesRes, alertsRes] = await Promise.all([
+      const [drvRes, paxRes, fleetRes, ridesRes, alertsRes, notifRes] = await Promise.all([
         fetch(`${API_BASE}/users/drivers`, { headers }),
         fetch(`${API_BASE}/users/passengers`, { headers }),
         fetch(`${API_BASE}/drivers/fleet`, { headers }),
         fetch(`${API_BASE}/rides`, { headers }),
         fetch(`${API_BASE}/safety/alerts`, { headers }),
+        fetch(`${API_BASE}/notifications/admin`, { headers }),
       ]);
 
       if (fleetRes.ok) {
@@ -451,6 +479,12 @@ export default function App() {
           );
         }
       }
+      if (notifRes.ok) {
+        const notifList = await notifRes.json();
+        if (Array.isArray(notifList)) {
+          setNotifications(notifList);
+        }
+      }
       setLastSyncedAt(`Backend Synced • ${new Date().toLocaleTimeString()}`);
     } catch {
       setLastSyncedAt(`Cached Ops • ${new Date().toLocaleTimeString()}`);
@@ -462,6 +496,20 @@ export default function App() {
   useEffect(() => {
     if (!adminSession?.accessToken) return;
     syncFromBackend();
+
+    const socket = io(API_BASE, { transports: ['websocket', 'polling'] });
+    socket.on('connect', () => {
+      socket.emit('join_room', { room: 'admin:dashboard' });
+    });
+    socket.on('admin:new_signup', (notif: AdminNotificationItem) => {
+      setNotifications((prev) => [notif, ...prev.filter((n) => n.id !== notif.id)]);
+      setSignupToast(notif);
+      syncFromBackend();
+    });
+
+    return () => {
+      socket.disconnect();
+    };
   }, [adminSession]);
 
   const handleLoginSuccess = (session: AdminSession) => {
@@ -614,6 +662,36 @@ export default function App() {
 
   const activeSosCount = sosAlerts.filter((a) => a.status === 'triggered').length;
 
+  const handleMarkNotificationRead = async (id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
+    );
+    if (adminSession.accessToken) {
+      try {
+        await fetch(`${API_BASE}/notifications/admin/${id}/read`, {
+          method: 'PATCH',
+          headers: { Authorization: `Bearer ${adminSession.accessToken}` },
+        });
+      } catch {}
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    if (adminSession.accessToken) {
+      try {
+        await fetch(`${API_BASE}/notifications/admin/read-all`, {
+          method: 'PATCH',
+          headers: { Authorization: `Bearer ${adminSession.accessToken}` },
+        });
+      } catch {}
+    }
+  };
+
+  const handleNotificationSelect = (n: AdminNotificationItem) => {
+    setCurrentTab(n.targetRole === 'driver' ? 'verification' : 'passengers');
+  };
+
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col font-sans">
       <Header
@@ -623,7 +701,47 @@ export default function App() {
         adminName={adminSession.name}
         adminPhone={adminSession.phone}
         onLogout={handleLogout}
+        notifications={notifications}
+        onMarkNotificationRead={handleMarkNotificationRead}
+        onMarkAllRead={handleMarkAllRead}
+        onNotificationSelect={handleNotificationSelect}
       />
+
+      {signupToast && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-sm bg-slate-900 border border-amber-500/60 rounded-2xl p-4 shadow-2xl flex items-start gap-3">
+          {signupToast.profilePhotoUrl && (
+            <img
+              src={signupToast.profilePhotoUrl}
+              alt={signupToast.userName}
+              className="w-10 h-10 rounded-xl object-cover border border-emerald-500 flex-shrink-0"
+            />
+          )}
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-black text-amber-400">{signupToast.title}</p>
+            <p className="text-xs text-slate-200 mt-0.5">{signupToast.message}</p>
+            <div className="flex gap-2 mt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  handleMarkNotificationRead(signupToast.id);
+                  handleNotificationSelect(signupToast);
+                  setSignupToast(null);
+                }}
+                className="text-[11px] font-bold text-emerald-400 hover:underline"
+              >
+                Open {signupToast.targetRole === 'driver' ? 'Verification' : 'Passengers'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSignupToast(null)}
+                className="text-[11px] text-slate-400 hover:text-white"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 flex overflow-hidden">
         <Sidebar

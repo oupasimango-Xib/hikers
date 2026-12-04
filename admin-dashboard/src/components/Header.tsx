@@ -1,5 +1,19 @@
-import React from 'react';
-import { ShieldAlert, Radio, UserCheck, LogOut } from 'lucide-react';
+import React, { useState } from 'react';
+import { ShieldAlert, Radio, UserCheck, LogOut, Bell, CheckCheck } from 'lucide-react';
+
+export interface AdminNotificationItem {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  targetRole: string;
+  userName: string;
+  userPhone: string;
+  subscriptionPlan?: string;
+  profilePhotoUrl?: string;
+  isRead: boolean;
+  createdAt: string;
+}
 
 interface HeaderProps {
   onlineDriversCount: number;
@@ -8,6 +22,10 @@ interface HeaderProps {
   adminName?: string;
   adminPhone?: string;
   onLogout?: () => void;
+  notifications?: AdminNotificationItem[];
+  onMarkNotificationRead?: (id: string) => void;
+  onMarkAllRead?: () => void;
+  onNotificationSelect?: (n: AdminNotificationItem) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -17,7 +35,14 @@ export const Header: React.FC<HeaderProps> = ({
   adminName = 'Safety Ops Lead',
   adminPhone = 'dispatch@hikers.co.za',
   onLogout,
+  notifications = [],
+  onMarkNotificationRead,
+  onMarkAllRead,
+  onNotificationSelect,
 }) => {
+  const [notifOpen, setNotifOpen] = useState(false);
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
   return (
     <header className="h-16 bg-slate-900/80 backdrop-blur border-b border-slate-800 px-6 flex items-center justify-between sticky top-0 z-40">
       <div className="flex items-center gap-3">
@@ -47,6 +72,99 @@ export const Header: React.FC<HeaderProps> = ({
             <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse">
               <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
               <span>{sosAlertsCount} SOS Alerts</span>
+            </div>
+          )}
+        </div>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setNotifOpen((prev) => !prev)}
+            title="Admin Signup Notifications"
+            className="relative p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+          >
+            <Bell className="w-4 h-4 text-amber-400" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+
+          {notifOpen && (
+            <div className="absolute right-0 mt-2 w-96 max-w-[90vw] bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden z-50">
+              <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-black text-white uppercase tracking-wide">
+                    New Signup Alerts
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {unreadCount} unread • {notifications.length} total
+                  </p>
+                </div>
+                {unreadCount > 0 && onMarkAllRead && (
+                  <button
+                    type="button"
+                    onClick={onMarkAllRead}
+                    className="text-[11px] text-amber-400 hover:underline flex items-center gap-1 font-semibold"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5" />
+                    <span>Mark all read</span>
+                  </button>
+                )}
+              </div>
+              <div className="max-h-80 overflow-y-auto divide-y divide-slate-800">
+                {notifications.length === 0 ? (
+                  <p className="p-4 text-xs text-slate-400 text-center">
+                    No signup notifications yet.
+                  </p>
+                ) : (
+                  notifications.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => {
+                        onMarkNotificationRead?.(n.id);
+                        onNotificationSelect?.(n);
+                        setNotifOpen(false);
+                      }}
+                      className={`w-full text-left p-3.5 hover:bg-slate-800/70 transition flex items-start gap-3 ${
+                        !n.isRead ? 'bg-amber-500/5' : ''
+                      }`}
+                    >
+                      {n.profilePhotoUrl ? (
+                        <img
+                          src={n.profilePhotoUrl}
+                          alt={n.userName}
+                          className="w-9 h-9 rounded-lg object-cover border border-slate-700 flex-shrink-0"
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-bold text-amber-400 flex-shrink-0">
+                          {n.userName.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-white truncate">{n.title}</span>
+                          <span
+                            className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded ${
+                              n.targetRole === 'driver'
+                                ? 'bg-blue-500/20 text-blue-300'
+                                : 'bg-emerald-500/20 text-emerald-300'
+                            }`}
+                          >
+                            {n.targetRole}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-300 mt-0.5">{n.message}</p>
+                        <p className="text-[10px] text-slate-500 mt-1">
+                          {new Date(n.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
             </div>
           )}
         </div>

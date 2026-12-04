@@ -8,8 +8,9 @@ import {
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { Logger } from '@nestjs/common';
+import { Logger, Optional } from '@nestjs/common';
 import { DriversService } from './drivers.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @WebSocketGateway({
   cors: {
@@ -24,7 +25,14 @@ export class DriversGateway
 
   private readonly logger = new Logger('DriversGateway');
 
-  constructor(private readonly driversService: DriversService) {}
+  constructor(
+    private readonly driversService: DriversService,
+    @Optional() private readonly notificationsService?: NotificationsService,
+  ) {
+    this.notificationsService?.registerBroadcaster((room, event, payload) => {
+      this.emitToRoom(room, event, payload);
+    });
+  }
 
   handleConnection(client: Socket) {
     this.logger.log(`🔌 Client connected: ${client.id}`);

@@ -6,6 +6,7 @@ import {
   NotFoundException,
   UnauthorizedException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -19,6 +20,7 @@ import {
   DriverVerificationStatus,
 } from '../users/entities/user.entity';
 import { MockSmsProvider } from './sms/mock-sms.provider';
+import { NotificationsService } from '../notifications/notifications.service';
 
 interface OtpEntry {
   code: string;
@@ -38,6 +40,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly smsProvider: MockSmsProvider,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   async requestOtp(
@@ -165,15 +168,36 @@ export class AuthService {
     if (profileData?.mode === 'register' && user) {
       throw new ConflictException('Phone number already registered. Please log in instead.');
     }
-    if (profileData?.mode === 'register' && !this.isValidSaId(profileData.saIdNumber)) {
-      throw new BadRequestException('Valid 13-digit South African ID number is required for registration');
-    }
-    if (
-      profileData?.mode === 'register' &&
-      entry.role === UserRole.DRIVER &&
-      !profileData.profilePhotoUrl
-    ) {
-      throw new BadRequestException('Driver enrolment requires taking a live verification picture');
+    if (profileData?.mode === 'register') {
+      if (!name || !name.trim()) {
+        throw new BadRequestException('Full name is required for registration');
+      }
+      if (!this.isValidSaId(profileData.saIdNumber)) {
+        throw new BadRequestException(
+          'Valid 13-digit South African ID number is required for registration',
+        );
+      }
+      if (!profileData.email || !/\S+@\S+\.\S+/.test(profileData.email.trim())) {
+        throw new BadRequestException('Valid email address is required for registration');
+      }
+      if (!profileData.profilePhotoUrl || !profileData.profilePhotoUrl.trim()) {
+        throw new BadRequestException(
+          'A live verification selfie photo is required before registering',
+        );
+      }
+      if (entry.role === UserRole.DRIVER) {
+        if (
+          !profileData.licenseNumber?.trim() ||
+          !profileData.prdpNumber?.trim() ||
+          !profileData.vehicleMake?.trim() ||
+          !profileData.vehiclePlate?.trim() ||
+          !profileData.subscriptionPlan?.trim()
+        ) {
+          throw new BadRequestException(
+            'Drivers must fill all license, PrDP, vehicle, plate, and subscription plan fields',
+          );
+        }
+      }
     }
 
     // Code verified! Remove from store
@@ -222,7 +246,8 @@ export class AuthService {
         vehiclePlanType: profileData?.vehiclePlanType || 'own_car',
         monthlyKmPackage: profileData?.monthlyKmPackage,
       });
-      await this.userRepository.save(user);
+      user = await this.userRepository.save(user);
+      await this.notificationsService?.notifyNewSignup(user);
     } else if (name && !user.name) {
       user.name = name;
       await this.userRepository.save(user);

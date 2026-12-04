@@ -138,6 +138,23 @@ class _LoginScreenState extends State<LoginScreen> {
         });
         return;
       }
+      final emailText = _emailController.text.trim();
+      if (emailText.isEmpty || !emailText.contains('@') || !emailText.contains('.')) {
+        setState(() {
+          _statusMessage = 'Please enter a valid email address to register.';
+          _isError = true;
+        });
+        return;
+      }
+      if (_selfiePhotoUrl == null || _selfiePhotoUrl!.isEmpty) {
+        setState(() {
+          _statusMessage = widget.appRole == 'driver'
+              ? 'Driver enrolment requires taking a live verification picture.'
+              : 'Please take your live selfie before registering.';
+          _isError = true;
+        });
+        return;
+      }
       if (widget.appRole == 'driver') {
         if (_licenseController.text.trim().isEmpty ||
             _prdpController.text.trim().isEmpty ||
@@ -146,13 +163,6 @@ class _LoginScreenState extends State<LoginScreen> {
           setState(() {
             _statusMessage =
                 'Driver enrolment requires License No., PrDP No., Vehicle, and Number Plate.';
-            _isError = true;
-          });
-          return;
-        }
-        if (_selfiePhotoUrl == null || _selfiePhotoUrl!.isEmpty) {
-          setState(() {
-            _statusMessage = 'Driver enrolment requires taking a live verification picture.';
             _isError = true;
           });
           return;
@@ -545,7 +555,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     _buildInputField(
                       controller: _emailController,
-                      label: 'Email Address (Optional)',
+                      label: 'Email Address',
                       hintText: 'you@example.co.za',
                       icon: Icons.email_outlined,
                       keyboardType: TextInputType.emailAddress,

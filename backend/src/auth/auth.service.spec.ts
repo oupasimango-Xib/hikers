@@ -6,9 +6,11 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { AuthService } from './auth.service';
 import { User, UserRole } from '../users/entities/user.entity';
 import { MockSmsProvider } from './sms/mock-sms.provider';
+import { NotificationsService } from '../notifications/notifications.service';
 
 describe('AuthService', () => {
   let service: AuthService;
+  let notificationsMock: { notifyNewSignup: jest.Mock };
   let userRepoMock: {
     findOne: jest.Mock;
     create: jest.Mock;
@@ -22,6 +24,10 @@ describe('AuthService', () => {
       create: jest.fn().mockImplementation((dto) => dto),
       save: jest.fn().mockImplementation((user) => Promise.resolve({ id: 'user-uuid', ...user })),
       update: jest.fn().mockResolvedValue(true),
+    };
+
+    notificationsMock = {
+      notifyNewSignup: jest.fn().mockResolvedValue({ id: 'notif-1' }),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -49,6 +55,10 @@ describe('AuthService', () => {
           useValue: {
             sendSms: jest.fn().mockResolvedValue(true),
           },
+        },
+        {
+          provide: NotificationsService,
+          useValue: notificationsMock,
         },
       ],
     }).compile();
@@ -123,40 +133,46 @@ describe('AuthService', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
-  it('should verify OTP and return user with access & refresh tokens', async () => {
+  it('should verify OTP, block incomplete signups, and notify admin on complete passenger registration', async () => {
     await service.requestOtp('+27829998877', UserRole.PASSENGER, 'register');
+    await expect(
+      service.verifyOtp('+27829998877', '123456', 'Test Passenger', {
+        mode: 'register',
+        email: 'test@hikers.co.za',
+        saIdNumber: '9001015009087',
+      }),
+    ).rejects.toThrow(BadRequestException);
 
+    await service.requestOtp('+27829998877', UserRole.PASSENGER, 'register');
     const result = await service.verifyOtp('+27829998877', '123456', 'Test Passenger', {
       mode: 'register',
       email: 'test@hikers.co.za',
       saIdNumber: '9001015009087',
+      profilePhotoUrl: 'data:image/jpeg;base64,selfie123',
     });
     expect(result.user).toBeDefined();
     expect(result.user.saIdNumber).toBe('9001015009087');
-    expect(result.user.photoVerified).toBe(false);
-    expect(result.isNewUser).toBe(true);
-    expect(result.accessToken).toBe('mock-jwt-token');
-    expect(result.refreshToken).toBe('mock-jwt-token');
-  });
-
-  it('should store registration selfie as verified profile picture when provided', async () => {
-    await service.requestOtp('+27829998866', UserRole.PASSENGER, 'register');
-
-    const result = await service.verifyOtp('+27829998866', '123456', 'Verified Rider', {
-      mode: 'register',
-      saIdNumber: '9001015009087',
-      profilePhotoUrl: 'data:image/jpeg;base64,selfie123',
-    });
     expect(result.user.profilePhotoUrl).toBe('data:image/jpeg;base64,selfie123');
     expect(result.user.photoVerified).toBe(true);
     expect(result.user.verificationStatus).toBe('verified');
+    expect(result.isNewUser).toBe(true);
+    expect(result.accessToken).toBe('mock-jwt-token');
+    expect(result.refreshToken).toBe('mock-jwt-token');
+    expect(notificationsMock.notifyNewSignup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phone: '+27829998877',
+        name: 'Test Passenger',
+        role: UserRole.PASSENGER,
+      }),
+    );
   });
 
-  it('should require driver photo on registration and persist selected subscription plan', async () => {
+  it('should require driver photo + all fields on registration, persist subscription plan, and notify admin', async () => {
     await service.requestOtp('+27821119999', UserRole.DRIVER, 'register');
     await expect(
       service.verifyOtp('+27821119999', '123456', 'Bongani Dube', {
         mode: 'register',
+        email: 'bongani@hikers.co.za',
         saIdNumber: '8901015009081',
         subscriptionPlan: 'fleet_unlimited',
       }),
@@ -165,7 +181,13 @@ describe('AuthService', () => {
     await service.requestOtp('+27821119999', UserRole.DRIVER, 'register');
     const result = await service.verifyOtp('+27821119999', '123456', 'Bongani Dube', {
       mode: 'register',
+      email: 'bongani@hikers.co.za',
       saIdNumber: '8901015009081',
+      licenseNumber: 'ZA-DL-4455',
+      prdpNumber: 'PRDP-GP-77',
+      vehicleMake: 'Toyota',
+      vehicleModel: 'Hilux',
+      vehiclePlate: 'GP 777',
       profilePhotoUrl: 'data:image/jpeg;base64,driverpic',
       subscriptionPlan: 'fleet_unlimited',
       vehiclePlanType: 'long_term_rental',
@@ -177,5 +199,13 @@ describe('AuthService', () => {
     expect(result.user.subscriptionFeeZar).toBe(1499);
     expect(result.user.vehiclePlanType).toBe('long_term_rental');
     expect(result.user.monthlyKmPackage).toBe(5000);
+    expect(notificationsMock.notifyNewSignup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phone: '+27821119999',
+        name: 'Bongani Dube',
+        role: UserRole.DRIVER,
+        subscriptionPlan: 'fleet_unlimited',
+      }),
+    );
   });
 });

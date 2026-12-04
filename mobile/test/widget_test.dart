@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hikers_mobile/main.dart';
 import 'package:hikers_mobile/services/auth_service.dart';
+import 'package:hikers_mobile/services/photo_picker.dart';
 import 'package:hikers_mobile/widgets/hikers_text_input.dart';
 
 void main() {
@@ -38,6 +39,21 @@ void main() {
       find.widgetWithText(HikersTextInput, '13 digits (e.g. 9001015009087)'),
       '9001015009087',
     );
+
+    // Block registration if email or selfie is missing
+    await tester.ensureVisible(find.text('REGISTER & SEND OTP'));
+    await tester.tap(find.text('REGISTER & SEND OTP'));
+    await tester.pumpAndSettle();
+    expect(find.text('Please enter a valid email address to register.'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(HikersTextInput, 'you@example.co.za'),
+      'kagiso@hikers.co.za',
+    );
+    await tester.ensureVisible(find.text('REGISTER & SEND OTP'));
+    await tester.tap(find.text('REGISTER & SEND OTP'));
+    await tester.pumpAndSettle();
+    expect(find.text('Please take your live selfie before registering.'), findsOneWidget);
 
     // Take verification selfie via camera modal
     await tester.ensureVisible(find.text('Take Selfie'));
@@ -135,10 +151,23 @@ void main() {
   testWidgets('Admin App: reviews driver enrolment, passenger list, and SOS desk', (
     WidgetTester tester,
   ) async {
+    final seedAuth = AuthService(useBackend: false);
+    await seedAuth.requestOtp(phone: '083 777 8899', role: 'passenger', mode: 'register');
+    await seedAuth.verifyOtp(
+      phone: '083 777 8899',
+      code: '123456',
+      role: 'passenger',
+      mode: 'register',
+      name: 'Neo Mokoena',
+      email: 'neo@hikers.co.za',
+      saIdNumber: '9201015009081',
+      profilePhotoUrl: buildVerifiedSnapshotDataUrl(kind: 'selfie'),
+    );
+
     await tester.pumpWidget(
       HikersApp(
         appRole: 'admin',
-        authService: AuthService(useBackend: false),
+        authService: seedAuth,
         splashDuration: const Duration(milliseconds: 200),
       ),
     );
@@ -157,6 +186,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('HIKERS ADMIN'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('admin-notifications-bell')));
+    await tester.pumpAndSettle();
+    expect(find.text('Admin Signup Notifications'), findsOneWidget);
+    expect(find.text('New Passenger Signed Up'), findsOneWidget);
+    expect(find.textContaining('Neo Mokoena'), findsOneWidget);
+    await tester.tap(find.text('CLOSE'));
+    await tester.pumpAndSettle();
     expect(find.text('Lwazi Dlamini'), findsOneWidget);
     await tester.tap(find.text('Inspect Docs').first);
     await tester.pumpAndSettle();
@@ -276,6 +312,10 @@ void main() {
     await tester.enterText(
       find.widgetWithText(HikersTextInput, '13 digits (e.g. 9001015009087)'),
       '8901015009081',
+    );
+    await tester.enterText(
+      find.widgetWithText(HikersTextInput, 'you@example.co.za'),
+      'bongani@hikers.co.za',
     );
     await tester.enterText(find.widgetWithText(HikersTextInput, 'ZA-DL-8902'), 'ZA-DL-4455');
     await tester.enterText(find.widgetWithText(HikersTextInput, 'PRDP-2026'), 'PRDP-GP-77');

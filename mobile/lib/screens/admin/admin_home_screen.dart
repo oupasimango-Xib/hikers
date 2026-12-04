@@ -30,6 +30,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   List<HikersAuthUser> _drivers = [];
   List<HikersAuthUser> _passengers = [];
   List<TripRecord> _trips = [];
+  List<AdminSignupNotification> _notifications = [];
 
   final List<Map<String, dynamic>> _sosAlerts = [
     {
@@ -242,14 +243,144 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       _authService.listDriversForAdmin(widget.currentUser),
       _authService.listPassengersForAdmin(widget.currentUser),
       TripHistoryStore.loadTrips(),
+      _authService.listAdminNotifications(widget.currentUser),
     ]);
     if (!mounted) return;
     setState(() {
       _drivers = results[0] as List<HikersAuthUser>;
       _passengers = results[1] as List<HikersAuthUser>;
       _trips = results[2] as List<TripRecord>;
+      _notifications = results[3] as List<AdminSignupNotification>;
       _isLoading = false;
     });
+  }
+
+  Future<void> _showNotificationsDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0F172A),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFF334155)),
+        ),
+        title: const Row(
+          children: [
+            Icon(Icons.notifications_active, color: Color(0xFFF59E0B), size: 20),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Admin Signup Notifications',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 300,
+          child: _notifications.isEmpty
+              ? const Text(
+                  'No new passenger or driver signup alerts yet.',
+                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                )
+              : SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: _notifications.map((n) {
+                      final isDriver = n.targetRole == 'driver';
+                      return InkWell(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          setState(() => _activeTab = isDriver ? 0 : 2);
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: n.isRead
+                                ? const Color(0xFF1E293B)
+                                : const Color(0xFFF59E0B).withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: n.isRead
+                                  ? const Color(0xFF334155)
+                                  : const Color(0xFFF59E0B).withOpacity(0.5),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              VerificationPhotoThumbnail(
+                                dataUrl: n.profilePhotoUrl,
+                                size: 36,
+                                fallbackIcon: isDriver ? Icons.local_taxi : Icons.person,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      n.title,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      n.message,
+                                      style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 10),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+        ),
+        actions: [
+          if (_notifications.any((n) => !n.isRead))
+            TextButton(
+              onPressed: () async {
+                await _authService.markAllAdminNotificationsRead(widget.currentUser);
+                if (!mounted) return;
+                setState(() {
+                  _notifications = _notifications
+                      .map(
+                        (n) => AdminSignupNotification(
+                          id: n.id,
+                          title: n.title,
+                          message: n.message,
+                          targetRole: n.targetRole,
+                          userName: n.userName,
+                          userPhone: n.userPhone,
+                          subscriptionPlan: n.subscriptionPlan,
+                          profilePhotoUrl: n.profilePhotoUrl,
+                          isRead: true,
+                          createdAt: n.createdAt,
+                        ),
+                      )
+                      .toList();
+                });
+                if (ctx.mounted) Navigator.of(ctx).pop();
+              },
+              child: const Text('MARK ALL READ', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 11)),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('CLOSE', style: TextStyle(color: Color(0xFF94A3B8))),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _handleVerify(HikersAuthUser driver, String status) async {
@@ -384,6 +515,40 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          IconButton(
+                            key: const Key('admin-notifications-bell'),
+                            onPressed: _showNotificationsDialog,
+                            tooltip: 'Signup Notifications',
+                            icon: const Icon(Icons.notifications_none, size: 19, color: Color(0xFFF59E0B)),
+                            padding: const EdgeInsets.all(6),
+                            constraints: const BoxConstraints(),
+                          ),
+                          if (_notifications.where((n) => !n.isRead).isNotEmpty)
+                            Positioned(
+                              right: 2,
+                              top: 2,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE11D48),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '${_notifications.where((n) => !n.isRead).length}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(width: 2),
                       IconButton(
                         onPressed: _loadData,
                         tooltip: 'Refresh',
