@@ -33,21 +33,21 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
       'title': 'Standard',
       'desc': 'Polo, Corolla Quest',
       'price': 48.0,
-      'icon': '🚗',
+      'icon': Icons.directions_car,
     },
     {
       'class': VehicleClass.comfort,
       'title': 'Comfort',
       'desc': 'Extra legroom & AC',
       'price': 65.0,
-      'icon': '✨',
+      'icon': Icons.auto_awesome,
     },
     {
       'class': VehicleClass.bakkie,
       'title': 'HIKERS Bakkie',
       'desc': 'Hilux / D-Max Cargo',
       'price': 95.0,
-      'icon': '🛻',
+      'icon': Icons.local_shipping,
     },
   ];
 
@@ -228,10 +228,19 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
                                   Flexible(
-                                    child: Text(
-                                      '📍 Sandton Gautrain',
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.w600),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.location_on, size: 13, color: Color(0xFFF59E0B)),
+                                        SizedBox(width: 3),
+                                        Flexible(
+                                          child: Text(
+                                            'Sandton Gautrain',
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.w600),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   Padding(
@@ -239,10 +248,19 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                                     child: Text('→', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
                                   ),
                                   Flexible(
-                                    child: Text(
-                                      '📍 Rosebank Mall',
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.w600),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.flag, size: 13, color: Color(0xFF10B981)),
+                                        SizedBox(width: 3),
+                                        Flexible(
+                                          child: Text(
+                                            'Rosebank Mall',
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.w600),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ],
@@ -330,7 +348,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                             style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                           ),
                           const Text(
-                            'Plate: GP 849-210 • ⭐ 4.92 (PrDP Verified)',
+                            'Plate: GP 849-210 • 4.92 Rating (PrDP Verified)',
                             style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                           ),
                           const SizedBox(height: 10),
@@ -388,7 +406,21 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                         ),
                         child: Row(
                           children: [
-                            Text(cat['icon'], style: const TextStyle(fontSize: 22)),
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? const Color(0xFFF59E0B).withOpacity(0.18)
+                                    : const Color(0xFF0F172A),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                cat['icon'] as IconData,
+                                color: const Color(0xFFF59E0B),
+                                size: 20,
+                              ),
+                            ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
@@ -445,7 +477,8 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                           style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                         ),
                         const SizedBox(width: 8),
-                        const Text('💵 ', style: TextStyle(fontSize: 14)),
+                        const Icon(Icons.payments_outlined, size: 16, color: Color(0xFFF59E0B)),
+                        const SizedBox(width: 4),
                         Expanded(
                           child: DropdownButton<String>(
                             isExpanded: true,

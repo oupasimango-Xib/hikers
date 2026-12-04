@@ -35,7 +35,7 @@ void main() {
     expect(find.text('Not registered yet. Please complete registration first.'), findsOneWidget);
 
     // Missing SA ID blocks registration
-    await tester.enterText(find.widgetWithText(TextField, 'Full Name'), 'Kagiso Modise');
+    await tester.enterText(find.widgetWithText(TextField, 'e.g. Thabo Mbeki'), 'Kagiso Modise');
     await tester.ensureVisible(find.text('REGISTER & SEND OTP'));
     await tester.tap(find.text('REGISTER & SEND OTP'));
     await tester.pumpAndSettle();
@@ -44,14 +44,14 @@ void main() {
 
     // Valid SA ID proceeds to OTP
     await tester.enterText(
-      find.widgetWithText(TextField, 'South African ID Number'),
+      find.widgetWithText(TextField, '13 digits (e.g. 9001015009087)'),
       '9001015009087',
     );
     await tester.ensureVisible(find.text('REGISTER & SEND OTP'));
     await tester.tap(find.text('REGISTER & SEND OTP'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextField, 'OTP Verification Code'), '123456');
+    await tester.enterText(find.widgetWithText(TextField, '123456'), '123456');
     await tester.ensureVisible(find.text('VERIFY & COMPLETE REGISTRATION'));
     await tester.tap(find.text('VERIFY & COMPLETE REGISTRATION'));
     await tester.pumpAndSettle();
@@ -88,7 +88,7 @@ void main() {
     await tester.tap(find.text('LOGIN WITH OTP'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextField, 'OTP Verification Code'), '123456');
+    await tester.enterText(find.widgetWithText(TextField, '123456'), '123456');
     await tester.ensureVisible(find.text('VERIFY & LOGIN'));
     await tester.tap(find.text('VERIFY & LOGIN'));
     await tester.pumpAndSettle();
@@ -119,7 +119,7 @@ void main() {
     await tester.tap(find.text('LOGIN WITH OTP'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextField, 'OTP Verification Code'), '123456');
+    await tester.enterText(find.widgetWithText(TextField, '123456'), '123456');
     await tester.ensureVisible(find.text('VERIFY & LOGIN'));
     await tester.tap(find.text('VERIFY & LOGIN'));
     await tester.pumpAndSettle();

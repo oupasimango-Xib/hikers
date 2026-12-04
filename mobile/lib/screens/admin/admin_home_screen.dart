@@ -86,8 +86,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             status == 'verified' ? const Color(0xFF10B981) : const Color(0xFFE11D48),
         content: Text(
           status == 'verified'
-              ? '✅ Approved ${driver.name} for active dispatch'
-              : '⛔ Rejected ${driver.name} enrolment',
+              ? 'Approved ${driver.name} for active dispatch'
+              : 'Rejected ${driver.name} enrolment',
         ),
       ),
     );
@@ -548,7 +548,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      '🚨 ${alert['user']} (${alert['role']})',
+                      'SOS: ${alert['user']} (${alert['role']})',
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
                     ),
                     Text(

@@ -80,7 +80,7 @@ class _HikersAppState extends State<HikersApp> {
     rootScaffoldMessengerKey.currentState?.showSnackBar(
       const SnackBar(
         backgroundColor: Colors.redAccent,
-        content: Text('🚨 EMERGENCY SOS BEACON BROADCAST TO HIKERS OPS!'),
+        content: Text('EMERGENCY SOS BEACON BROADCAST TO HIKERS OPS!'),
         duration: Duration(seconds: 4),
       ),
     );
@@ -90,7 +90,7 @@ class _HikersAppState extends State<HikersApp> {
     rootScaffoldMessengerKey.currentState?.showSnackBar(
       SnackBar(
         backgroundColor: const Color(0xFF10B981),
-        content: Text('🚕 Searching for nearest ${vClass.name.toUpperCase()} driver...'),
+        content: Text('Searching for nearest ${vClass.name.toUpperCase()} driver...'),
       ),
     );
   }

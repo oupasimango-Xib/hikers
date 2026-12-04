@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
@@ -44,11 +45,11 @@ class _LoginScreenState extends State<LoginScreen> {
   String get _portalBadge {
     switch (widget.appRole) {
       case 'driver':
-        return '🚕 Driver Partner Enrolment & Dispatch';
+        return 'Driver Partner Enrolment & Dispatch';
       case 'admin':
-        return '🛡️ Restricted HQ Security & Enrolment';
+        return 'Restricted HQ Security & Enrolment';
       default:
-        return '🇿🇦 South African Passenger Portal';
+        return 'ZA • South African Passenger Portal';
     }
   }
 
@@ -246,39 +247,72 @@ class _LoginScreenState extends State<LoginScreen> {
     widget.onAuthSuccess(result.user!);
   }
 
-  InputDecoration _inputDecoration({
+  Widget _buildInputField({
+    required TextEditingController controller,
     required String label,
     required IconData icon,
     String? hintText,
     String? prefixText,
+    TextInputType keyboardType = TextInputType.text,
+    TextCapitalization textCapitalization = TextCapitalization.none,
+    int? maxLength,
+    TextStyle? textStyle,
   }) {
-    return InputDecoration(
-      labelText: label,
-      hintText: hintText,
-      hintStyle: const TextStyle(color: Color(0xFF475569), fontSize: 14),
-      labelStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
-      prefixIcon: Icon(icon, color: const Color(0xFFF59E0B), size: 20),
-      prefixText: prefixText,
-      prefixStyle: const TextStyle(
-        color: Colors.white,
-        fontWeight: FontWeight.bold,
-        fontSize: 15,
-      ),
-      filled: true,
-      fillColor: const Color(0xFF1E293B),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFF334155)),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFF334155)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: Color(0xFFF59E0B), width: 1.5),
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 6),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF94A3B8),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: const Color(0xFFF59E0B), size: 19),
+              const SizedBox(width: 10),
+              if (prefixText != null) ...[
+                Text(
+                  prefixText,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  keyboardType: keyboardType,
+                  textCapitalization: textCapitalization,
+                  inputFormatters: maxLength != null
+                      ? [LengthLimitingTextInputFormatter(maxLength)]
+                      : null,
+                  style: textStyle ?? const TextStyle(color: Colors.white, fontSize: 15),
+                  decoration: InputDecoration.collapsed(
+                    hintText: hintText,
+                    hintStyle: const TextStyle(color: Color(0xFF475569), fontSize: 14),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -455,40 +489,31 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   // Registration / Enrolment fields
                   if (_authMode == 'register' && _allowRegistration) ...[
-                    TextField(
+                    _buildInputField(
                       controller: _nameController,
+                      label: 'Full Name',
+                      hintText: 'e.g. Thabo Mbeki',
+                      icon: Icons.badge_outlined,
                       textCapitalization: TextCapitalization.words,
-                      style: const TextStyle(color: Colors.white, fontSize: 15),
-                      decoration: _inputDecoration(
-                        label: 'Full Name',
-                        hintText: 'e.g. Thabo Mbeki',
-                        icon: Icons.badge_outlined,
-                      ),
                     ),
                     const SizedBox(height: 12),
 
-                    TextField(
+                    _buildInputField(
                       controller: _saIdController,
+                      label: 'South African ID Number',
+                      hintText: '13 digits (e.g. 9001015009087)',
+                      icon: Icons.credit_card,
                       keyboardType: TextInputType.number,
                       maxLength: 13,
-                      style: const TextStyle(color: Colors.white, fontSize: 15),
-                      decoration: _inputDecoration(
-                        label: 'South African ID Number',
-                        hintText: '13 digits (e.g. 9001015009087)',
-                        icon: Icons.credit_card,
-                      ).copyWith(counterText: ''),
                     ),
                     const SizedBox(height: 12),
 
-                    TextField(
+                    _buildInputField(
                       controller: _emailController,
+                      label: 'Email Address (Optional)',
+                      hintText: 'you@example.co.za',
+                      icon: Icons.email_outlined,
                       keyboardType: TextInputType.emailAddress,
-                      style: const TextStyle(color: Colors.white, fontSize: 15),
-                      decoration: _inputDecoration(
-                        label: 'Email Address (Optional)',
-                        hintText: 'you@example.co.za',
-                        icon: Icons.email_outlined,
-                      ),
                     ),
                     const SizedBox(height: 12),
 
@@ -496,28 +521,22 @@ class _LoginScreenState extends State<LoginScreen> {
                       Row(
                         children: [
                           Expanded(
-                            child: TextField(
+                            child: _buildInputField(
                               controller: _licenseController,
+                              label: 'License No.',
+                              hintText: 'ZA-DL-8902',
+                              icon: Icons.assignment_ind_outlined,
                               textCapitalization: TextCapitalization.characters,
-                              style: const TextStyle(color: Colors.white, fontSize: 14),
-                              decoration: _inputDecoration(
-                                label: 'License No.',
-                                hintText: 'ZA-DL-8902',
-                                icon: Icons.assignment_ind_outlined,
-                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: TextField(
+                            child: _buildInputField(
                               controller: _prdpController,
+                              label: 'PrDP No.',
+                              hintText: 'PRDP-2026',
+                              icon: Icons.verified_user_outlined,
                               textCapitalization: TextCapitalization.characters,
-                              style: const TextStyle(color: Colors.white, fontSize: 14),
-                              decoration: _inputDecoration(
-                                label: 'PrDP No.',
-                                hintText: 'PRDP-2026',
-                                icon: Icons.verified_user_outlined,
-                              ),
                             ),
                           ),
                         ],
@@ -527,27 +546,21 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           Expanded(
                             flex: 2,
-                            child: TextField(
+                            child: _buildInputField(
                               controller: _vehicleController,
-                              style: const TextStyle(color: Colors.white, fontSize: 14),
-                              decoration: _inputDecoration(
-                                label: 'Vehicle',
-                                hintText: 'Toyota Corolla',
-                                icon: Icons.directions_car_outlined,
-                              ),
+                              label: 'Vehicle',
+                              hintText: 'Toyota Corolla',
+                              icon: Icons.directions_car_outlined,
                             ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: TextField(
+                            child: _buildInputField(
                               controller: _plateController,
+                              label: 'Plate',
+                              hintText: 'GP 849',
+                              icon: Icons.pin_outlined,
                               textCapitalization: TextCapitalization.characters,
-                              style: const TextStyle(color: Colors.white, fontSize: 14),
-                              decoration: _inputDecoration(
-                                label: 'Plate',
-                                hintText: 'GP 849',
-                                icon: Icons.pin_outlined,
-                              ),
                             ),
                           ),
                         ],
@@ -594,19 +607,17 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
 
                   // Phone Number Input
-                  TextField(
+                  _buildInputField(
                     controller: _phoneController,
+                    label: 'Phone Number (South Africa)',
+                    hintText: '82 123 4567',
+                    icon: Icons.phone_android,
+                    prefixText: '+27',
                     keyboardType: TextInputType.phone,
-                    style: const TextStyle(
+                    textStyle: const TextStyle(
                       color: Colors.white,
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                    ),
-                    decoration: _inputDecoration(
-                      label: 'Phone Number (South Africa)',
-                      hintText: '82 123 4567',
-                      icon: Icons.phone_android,
-                      prefixText: '+27 ',
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -783,21 +794,19 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                         ),
                         const SizedBox(height: 14),
-                        TextField(
+                        _buildInputField(
                           controller: _otpController,
+                          label: 'OTP Verification Code',
+                          hintText: '123456',
+                          icon: Icons.lock_outline,
                           keyboardType: TextInputType.number,
                           maxLength: 6,
-                          style: const TextStyle(
+                          textStyle: const TextStyle(
                             color: Colors.white,
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 6,
                           ),
-                          decoration: _inputDecoration(
-                            label: 'OTP Verification Code',
-                            hintText: '123456',
-                            icon: Icons.lock_outline,
-                          ).copyWith(counterText: ''),
                         ),
                         const SizedBox(height: 8),
                         Align(

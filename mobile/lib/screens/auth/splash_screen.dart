@@ -119,7 +119,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                             ),
                           ),
                           child: const Text(
-                            '🇿🇦 South African Ride-Hailing',
+                            'ZA • South African Ride-Hailing',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               color: Color(0xFFF59E0B),

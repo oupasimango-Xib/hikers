@@ -62,7 +62,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         backgroundColor: Color(0xFF10B981),
-        content: Text('✅ Ride Accepted! Routing navigation to passenger...'),
+        content: Text('Ride Accepted! Routing navigation to passenger...'),
       ),
     );
   }
@@ -82,7 +82,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         backgroundColor: Color(0xFF10B981),
-        content: Text('🎉 Trip Completed! R48.00 cash payment received.'),
+        content: Text('Trip Completed! R48.00 cash payment received.'),
       ),
     );
   }
@@ -392,7 +392,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                           children: [
                             _buildStat('Trips', '$_completedTrips'),
                             _buildStat('Online', '4.1 hrs'),
-                            _buildStat('Rating', '⭐ 4.92'),
+                            _buildStat('Rating', '4.92 ★'),
                           ],
                         ),
                       ],
