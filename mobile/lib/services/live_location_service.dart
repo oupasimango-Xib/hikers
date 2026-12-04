@@ -143,9 +143,91 @@ class LiveLocationService {
       liveDrivers.value = liveDrivers.value.asMap().entries.map((entry) {
         final i = entry.key;
         final d = entry.value;
+        final dLat = math.sin(t + i * 2) * 0.00035;
+        final dLng = math.cos(t + i * 2) * 0.00035;
+        final heading = (math.atan2(dLng, dLat) * 180 / math.pi + 360) % 360;
         return d.copyWith(
-          lat: d.lat + math.sin(t + i * 2) * 0.00035,
-          lng: d.lng + math.cos(t + i * 2) * 0.00035,
+          lat: d.lat + dLat,
+          lng: d.lng + dLng,
+          heading: heading,
+          speed: 28 + (i * 5),
+        );
+      }).toList();
+    });
+  }
+
+  Future<void> startAdminFleetMonitor({String? accessToken}) async {
+    liveDrivers.value = const [
+      LiveDriverPin(
+        driverId: 'drv-1',
+        driverName: 'Sipho Ndlovu',
+        vehiclePlate: 'GP 849-210',
+        vehicleClass: 'standard',
+        lat: -26.1952,
+        lng: 28.0345,
+        heading: 42,
+      ),
+      LiveDriverPin(
+        driverId: 'drv-2',
+        driverName: 'Thabo Mokoena',
+        vehiclePlate: 'GP 512-998',
+        vehicleClass: 'bakkie',
+        lat: -26.1450,
+        lng: 28.0560,
+        heading: 120,
+      ),
+      LiveDriverPin(
+        driverId: 'drv-5',
+        driverName: 'Kabelo Mampa',
+        vehiclePlate: 'LP 412-890',
+        vehicleClass: 'standard',
+        lat: -23.9045,
+        lng: 29.4689,
+        heading: 85,
+      ),
+      LiveDriverPin(
+        driverId: 'drv-6',
+        driverName: 'Mpho Chauke',
+        vehiclePlate: 'GP 718-304',
+        vehicleClass: 'xl',
+        lat: -25.7479,
+        lng: 28.2379,
+        heading: 210,
+      ),
+    ];
+    if (_isWidgetTest) return;
+
+    if (accessToken != null && accessToken.isNotEmpty) {
+      try {
+        final res = await _dio.get(
+          '/drivers/fleet',
+          options: Options(headers: {'Authorization': 'Bearer $accessToken'}),
+        );
+        if (res.data is List && (res.data as List).isNotEmpty) {
+          liveDrivers.value = (res.data as List)
+              .map((e) => LiveDriverPin.fromJson(Map<String, dynamic>.from(e as Map)))
+              .toList();
+        }
+      } catch (_) {}
+    }
+
+    _connectSocket(joinAdminRoom: true);
+
+    _simTimer?.cancel();
+    _simTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      final t = DateTime.now().millisecondsSinceEpoch / 3500.0;
+      liveDrivers.value = liveDrivers.value.asMap().entries.map((entry) {
+        final i = entry.key;
+        final d = entry.value;
+        if (!d.driverId.startsWith('drv-')) return d;
+        final dLat = math.sin(t + i * 1.7) * 0.0004;
+        final dLng = math.cos(t + i * 1.7) * 0.0004;
+        final heading = (math.atan2(dLng, dLat) * 180 / math.pi + 360) % 360;
+        return d.copyWith(
+          lat: d.lat + dLat,
+          lng: d.lng + dLng,
+          heading: heading,
+          speed: 32 + (i * 4),
         );
       }).toList();
     });
@@ -255,7 +337,7 @@ class LiveLocationService {
     }
   }
 
-  void _connectSocket() {
+  void _connectSocket({bool joinAdminRoom = false}) {
     if (_socket != null) return;
     final socket = io.io(
       AuthService.baseUrl,
@@ -264,6 +346,9 @@ class LiveLocationService {
     socket.onConnect((_) {
       socketConnected.value = true;
       socket.emit('join_room', {'room': 'drivers:live'});
+      if (joinAdminRoom) {
+        socket.emit('join_room', {'room': 'admin:dashboard'});
+      }
     });
     socket.onDisconnect((_) {
       socketConnected.value = false;

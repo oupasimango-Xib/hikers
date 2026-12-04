@@ -912,10 +912,11 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
             ),
           ),
 
-          // 1. Live Real-Time Google Map Viewport
+          // 1. Live Real-Time Interactive Map Viewport
           ValueListenableBuilder<List<LiveDriverPin>>(
             valueListenable: _liveLocationService.liveDrivers,
             builder: (context, drivers, _) => HikersLiveGoogleMap(
+              height: 224,
               originLat: _gpsOriginLat ?? _selectedPresetRoute.originLat,
               originLng: _gpsOriginLng ?? _selectedPresetRoute.originLng,
               destLat: _selectedPresetRoute.destLat,

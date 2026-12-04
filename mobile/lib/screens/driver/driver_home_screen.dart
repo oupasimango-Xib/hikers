@@ -673,7 +673,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           ValueListenableBuilder<List<LiveDriverPin>>(
             valueListenable: _liveLocationService.liveDrivers,
             builder: (context, drivers, _) => HikersLiveGoogleMap(
-              height: 158,
+              height: 192,
               originLat: _activeDispatchRoute.originLat,
               originLng: _activeDispatchRoute.originLng,
               destLat: _activeDispatchRoute.destLat,

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
+import '../../services/live_location_service.dart';
+import '../../widgets/hikers_live_google_map.dart';
 import '../../widgets/hikers_text_input.dart';
 import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
@@ -23,6 +25,7 @@ class AdminHomeScreen extends StatefulWidget {
 
 class _AdminHomeScreenState extends State<AdminHomeScreen> {
   late final AuthService _authService;
+  final LiveLocationService _liveLocationService = LiveLocationService();
   int _activeTab = 0; // 0 = Enrolment, 1 = Drivers, 2 = Passengers, 3 = Trips & SOS
   String _enrolmentFilter = 'submitted'; // 'submitted' | 'verified' | 'rejected' | 'all'
   final TextEditingController _searchCtrl = TextEditingController();
@@ -58,6 +61,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     super.initState();
     _authService = widget.authService ?? AuthService();
     _loadData();
+    _liveLocationService.startAdminFleetMonitor(accessToken: widget.currentUser.accessToken);
     _pollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       _refreshNotificationsOnly();
     });
@@ -66,6 +70,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _liveLocationService.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -1444,6 +1449,28 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             ),
           );
         }),
+        const SizedBox(height: 12),
+        const Text(
+          'Live National Fleet Radar Map',
+          style: TextStyle(color: Color(0xFFCBD5E1), fontWeight: FontWeight.bold, fontSize: 12),
+        ),
+        const SizedBox(height: 8),
+        ValueListenableBuilder<List<LiveDriverPin>>(
+          valueListenable: _liveLocationService.liveDrivers,
+          builder: (context, drivers, _) => HikersLiveGoogleMap(
+            height: 200,
+            originLat: -26.1952,
+            originLng: 28.0345,
+            destLat: -25.7479,
+            destLng: 28.2293,
+            originLabel: 'Johannesburg Fleet Hub',
+            destLabel: 'Pretoria & Limpopo Corridor',
+            statusText: 'National SA Live Fleet',
+            regionLabel: 'LP • JHB • PTA • CPT',
+            liveDrivers: drivers,
+            socketConnected: _liveLocationService.socketConnected.value,
+          ),
+        ),
         const SizedBox(height: 12),
         const Text(
           'Platform Trips Monitor',

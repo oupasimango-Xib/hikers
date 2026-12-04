@@ -1,12 +1,16 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart' as fm;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart' as ll;
 import '../services/live_location_service.dart';
 import '../services/maps_env.dart';
 
-/// Unified real-time Google Maps widget:
-/// Renders native/web `GoogleMap` with live driver markers & route polyline when
-/// a Google Maps API key is configured, and falls back seamlessly to an
-/// animated Socket.IO telemetry map canvas in tests/keyless mode.
+/// Unified real-time interactive map widget for Passenger, Driver & Admin mobile apps:
+/// - Renders native/web `GoogleMap` when a Google Maps API key is configured.
+/// - Renders an interactive `FlutterMap` (Esri Street/Dark tiles + Uber/Bolt moving car markers + active route)
+///   out-of-the-box without requiring any API key.
+/// - Uses `_LiveTelemetryMapPainter` only inside headless `flutter test` runs so tests stay offline.
 class HikersLiveGoogleMap extends StatefulWidget {
   final double originLat;
   final double originLng;
@@ -44,9 +48,17 @@ class HikersLiveGoogleMap extends StatefulWidget {
 }
 
 class _HikersLiveGoogleMapState extends State<HikersLiveGoogleMap> {
-  GoogleMapController? _controller;
+  GoogleMapController? _gmapController;
+  final fm.MapController _fmController = fm.MapController();
+  double _fmZoom = 13.2;
+  bool _darkStyle = false;
+  LiveDriverPin? _selectedDriver;
 
-  Set<Marker> _buildMarkers() {
+  bool get _isWidgetTest =>
+      const bool.fromEnvironment('FLUTTER_TEST') ||
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
+
+  Set<Marker> _buildGoogleMarkers() {
     final markers = <Marker>{
       Marker(
         markerId: const MarkerId('pickup'),
@@ -79,7 +91,7 @@ class _HikersLiveGoogleMapState extends State<HikersLiveGoogleMap> {
     return markers;
   }
 
-  Set<Polyline> _buildPolylines() {
+  Set<Polyline> _buildGooglePolylines() {
     return {
       Polyline(
         polylineId: const PolylineId('active_route'),
@@ -93,156 +105,329 @@ class _HikersLiveGoogleMapState extends State<HikersLiveGoogleMap> {
     };
   }
 
+  List<fm.Marker> _buildFlutterMapMarkers() {
+    final markers = <fm.Marker>[
+      fm.Marker(
+        point: ll.LatLng(widget.originLat, widget.originLng),
+        width: 34,
+        height: 34,
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF0F172A),
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFFF59E0B), width: 2.5),
+            boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 6)],
+          ),
+          child: const Center(
+            child: Text(
+              'P',
+              style: TextStyle(
+                color: Color(0xFFF59E0B),
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ),
+      ),
+      fm.Marker(
+        point: ll.LatLng(widget.destLat, widget.destLng),
+        width: 34,
+        height: 34,
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF10B981),
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 2.5),
+            boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 6)],
+          ),
+          child: const Center(
+            child: Text(
+              'D',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ];
+
+    for (final drv in widget.liveDrivers) {
+      final isSelected = _selectedDriver?.driverId == drv.driverId;
+      markers.add(
+        fm.Marker(
+          point: ll.LatLng(drv.lat, drv.lng),
+          width: 72,
+          height: 56,
+          child: GestureDetector(
+            onTap: () => setState(() => _selectedDriver = drv),
+            child: _UberCarMarker(driver: drv, isSelected: isSelected),
+          ),
+        ),
+      );
+    }
+    return markers;
+  }
+
+  void _moveCamera(ll.LatLng center, double zoom) {
+    _fmZoom = zoom.clamp(4.0, 17.5);
+    try {
+      _fmController.move(center, _fmZoom);
+    } catch (_) {}
+  }
+
   @override
   void didUpdateWidget(covariant HikersLiveGoogleMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_controller != null &&
-        (oldWidget.originLat != widget.originLat || oldWidget.originLng != widget.originLng)) {
-      _controller!.animateCamera(
-        CameraUpdate.newLatLngZoom(LatLng(widget.originLat, widget.originLng), 13.5),
-      );
+    if (oldWidget.originLat != widget.originLat || oldWidget.originLng != widget.originLng) {
+      if (_gmapController != null) {
+        _gmapController!.animateCamera(
+          CameraUpdate.newLatLngZoom(LatLng(widget.originLat, widget.originLng), 13.5),
+        );
+      } else if (isGoogleMapsSdkAvailable() == false && !_isWidgetTest) {
+        _moveCamera(ll.LatLng(widget.originLat, widget.originLng), _fmZoom);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final useGoogleSdk = isGoogleMapsSdkAvailable();
+    final useInteractiveFlutterMap = !useGoogleSdk && !_isWidgetTest;
+    final tileUrl = _darkStyle
+        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+        : 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 
-    return Container(
-      constraints: BoxConstraints(minHeight: widget.height),
-      decoration: BoxDecoration(
-        color: const Color(0xFF020617),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFF1E293B)),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Stack(
-          children: [
-            if (useGoogleSdk)
-              SizedBox(
-                height: widget.height,
-                child: GoogleMap(
-                  initialCameraPosition: CameraPosition(
-                    target: LatLng(widget.originLat, widget.originLng),
-                    zoom: 13.2,
+    return SizedBox(
+      height: widget.height,
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF020617),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFF1E293B)),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Stack(
+            children: [
+              if (useGoogleSdk)
+                Positioned.fill(
+                  child: GoogleMap(
+                    initialCameraPosition: CameraPosition(
+                      target: LatLng(widget.originLat, widget.originLng),
+                      zoom: 13.2,
+                    ),
+                    markers: _buildGoogleMarkers(),
+                    polylines: _buildGooglePolylines(),
+                    myLocationEnabled: true,
+                    myLocationButtonEnabled: false,
+                    zoomControlsEnabled: false,
+                    onMapCreated: (ctrl) => _gmapController = ctrl,
                   ),
-                  markers: _buildMarkers(),
-                  polylines: _buildPolylines(),
-                  myLocationEnabled: true,
-                  myLocationButtonEnabled: false,
-                  zoomControlsEnabled: false,
-                  onMapCreated: (ctrl) => _controller = ctrl,
+                )
+              else if (useInteractiveFlutterMap)
+                Positioned.fill(
+                  child: fm.FlutterMap(
+                    mapController: _fmController,
+                    options: fm.MapOptions(
+                      initialCenter: ll.LatLng(widget.originLat, widget.originLng),
+                      initialZoom: _fmZoom,
+                      onPositionChanged: (pos, _) {
+                        _fmZoom = pos.zoom;
+                      },
+                    ),
+                    children: [
+                      fm.TileLayer(
+                        urlTemplate: tileUrl,
+                        userAgentPackageName: 'za.co.hikers.mobile',
+                      ),
+                      if (_darkStyle)
+                        fm.TileLayer(
+                          urlTemplate:
+                              'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+                          userAgentPackageName: 'za.co.hikers.mobile',
+                        ),
+                      fm.PolylineLayer(
+                        polylines: [
+                          fm.Polyline(
+                            points: [
+                              ll.LatLng(widget.originLat, widget.originLng),
+                              ll.LatLng(widget.destLat, widget.destLng),
+                            ],
+                            color: widget.isEnRoute
+                                ? const Color(0xFF2563EB)
+                                : const Color(0xFF0F172A),
+                            strokeWidth: 4.0,
+                          ),
+                        ],
+                      ),
+                      fm.MarkerLayer(markers: _buildFlutterMapMarkers()),
+                    ],
+                  ),
+                )
+              else
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _LiveTelemetryMapPainter(
+                      originLat: widget.originLat,
+                      originLng: widget.originLng,
+                      drivers: widget.liveDrivers,
+                    ),
+                  ),
                 ),
-              )
-            else
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: _LiveTelemetryMapPainter(
-                    originLat: widget.originLat,
-                    originLng: widget.originLng,
-                    drivers: widget.liveDrivers,
+
+              // Top Route Bar
+              Positioned(
+                top: 8,
+                left: 8,
+                right: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F172A).withOpacity(0.9),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFF334155)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.location_on, size: 13, color: Color(0xFFF59E0B)),
+                            const SizedBox(width: 3),
+                            Flexible(
+                              child: Text(
+                                widget.originLabel,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 4),
+                        child: Text('->', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 12)),
+                      ),
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.flag, size: 13, color: Color(0xFF10B981)),
+                            const SizedBox(width: 3),
+                            Flexible(
+                              child: Text(
+                                widget.destLabel,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
 
-            // Top / Bottom Overlay Controls
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF0F172A).withOpacity(0.88),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFF334155)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.location_on, size: 13, color: Color(0xFFF59E0B)),
-                              const SizedBox(width: 3),
-                              Flexible(
-                                child: Text(
-                                  widget.originLabel,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Color(0xFF94A3B8),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 4),
-                          child: Text('->', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
-                        ),
-                        Flexible(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.flag, size: 13, color: Color(0xFF10B981)),
-                              const SizedBox(width: 3),
-                              Flexible(
-                                child: Text(
-                                  widget.destLabel,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Color(0xFF94A3B8),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(height: useGoogleSdk ? 94 : 10),
-                  if (!useGoogleSdk)
-                    Column(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.asset('assets/logo.png', width: 38, height: 38, fit: BoxFit.cover),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${widget.regionLabel} • ${widget.originLat.toStringAsFixed(3)}, ${widget.originLng.toStringAsFixed(3)}',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFF94A3B8),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              if (!useGoogleSdk && !useInteractiveFlutterMap)
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset('assets/logo.png', width: 34, height: 34, fit: BoxFit.cover),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${widget.regionLabel} • ${widget.originLat.toStringAsFixed(3)}, ${widget.originLng.toStringAsFixed(3)}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF94A3B8),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              // Right-side Quick Interactive Controls (Zoom, Map Style, Center)
+              if (useInteractiveFlutterMap)
+                Positioned(
+                  right: 8,
+                  top: 46,
+                  child: Column(
+                    children: [
+                      _MapControlButton(
+                        icon: _darkStyle ? Icons.map : Icons.dark_mode,
+                        tooltip: _darkStyle ? 'Street Map' : 'Dark Ops',
+                        onTap: () => setState(() => _darkStyle = !_darkStyle),
+                      ),
+                      const SizedBox(height: 4),
+                      _MapControlButton(
+                        icon: Icons.add,
+                        tooltip: 'Zoom in',
+                        onTap: () => _moveCamera(
+                          ll.LatLng(widget.originLat, widget.originLng),
+                          _fmZoom + 1.0,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      _MapControlButton(
+                        icon: Icons.remove,
+                        tooltip: 'Zoom out',
+                        onTap: () => _moveCamera(
+                          ll.LatLng(widget.originLat, widget.originLng),
+                          _fmZoom - 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              // Bottom Status, Selected Car, GPS & Live Cars Counter
+              Positioned(
+                bottom: 8,
+                left: 8,
+                right: 8,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: GestureDetector(
+                        onTap: () {
+                          if (_selectedDriver != null) {
+                            setState(() => _selectedDriver = null);
+                          }
+                        },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF59E0B).withOpacity(0.15),
+                            color: const Color(0xFF0F172A).withOpacity(0.9),
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.35)),
+                            border: Border.all(
+                              color: const Color(0xFFF59E0B).withOpacity(0.55),
+                            ),
                           ),
                           child: Text(
-                            widget.statusText,
+                            _selectedDriver != null
+                                ? '${_selectedDriver!.driverName} • ${_selectedDriver!.vehiclePlate}'
+                                : widget.statusText,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Color(0xFFFCD34D),
@@ -252,71 +437,168 @@ class _HikersLiveGoogleMapState extends State<HikersLiveGoogleMap> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (widget.onUseMyGps != null)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: InkWell(
-                                onTap: widget.onUseMyGps,
-                                borderRadius: BorderRadius.circular(8),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF0F172A).withOpacity(0.88),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: const Color(0xFF334155)),
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(Icons.my_location, size: 11, color: Color(0xFFF59E0B)),
-                                      SizedBox(width: 3),
-                                      Text(
-                                        'GPS',
-                                        style: TextStyle(
-                                          color: Color(0xFFFCD34D),
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                    ),
+                    const SizedBox(width: 6),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.onUseMyGps != null)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: InkWell(
+                              onTap: widget.onUseMyGps,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF0F172A).withOpacity(0.9),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFF334155)),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.my_location, size: 11, color: Color(0xFFF59E0B)),
+                                    SizedBox(width: 3),
+                                    Text(
+                                      'GPS',
+                                      style: TextStyle(
+                                        color: Color(0xFFFCD34D),
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981).withOpacity(0.16),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFF10B981).withOpacity(0.35)),
-                            ),
-                            child: Text(
-                              useGoogleSdk
-                                  ? 'Google Maps Live'
-                                  : widget.socketConnected
-                                      ? '${widget.liveDrivers.length} Live GPS'
-                                      : '32 Nearby',
-                              style: const TextStyle(
-                                color: Color(0xFF34D399),
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
+                          ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0F172A).withOpacity(0.9),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFF10B981).withOpacity(0.55)),
+                          ),
+                          child: Text(
+                            useGoogleSdk
+                                ? 'Google Maps Live'
+                                : widget.socketConnected
+                                    ? '${widget.liveDrivers.length} Live GPS'
+                                    : '${widget.liveDrivers.length} Cars Live',
+                            style: const TextStyle(
+                              color: Color(0xFF34D399),
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+class _MapControlButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  const _MapControlButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: const Color(0xFF0F172A).withOpacity(0.9),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: Icon(icon, size: 15, color: Colors.white),
+        ),
+      ),
+    );
+  }
+}
+
+class _UberCarMarker extends StatelessWidget {
+  final LiveDriverPin driver;
+  final bool isSelected;
+
+  const _UberCarMarker({required this.driver, required this.isSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = !driver.isOnline
+        ? const Color(0xFF64748B)
+        : driver.vehicleClass == 'bakkie'
+            ? const Color(0xFFF59E0B)
+            : const Color(0xFF10B981);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Transform.rotate(
+          angle: driver.heading * math.pi / 180,
+          child: Container(
+            width: isSelected ? 30 : 26,
+            height: isSelected ? 30 : 26,
+            decoration: BoxDecoration(
+              color: driver.vehicleClass == 'bakkie' ? const Color(0xFFFBBF24) : Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: isSelected ? const Color(0xFFF59E0B) : const Color(0xFF0F172A),
+                width: isSelected ? 2.2 : 1.5,
+              ),
+              boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 5)],
+            ),
+            child: Center(
+              child: Icon(
+                driver.vehicleClass == 'bakkie' ? Icons.local_shipping : Icons.directions_car,
+                size: isSelected ? 17 : 15,
+                color: const Color(0xFF0F172A),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          decoration: BoxDecoration(
+            color: isSelected ? const Color(0xFFF59E0B) : const Color(0xFF0F172A),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: accent, width: 1),
+          ),
+          child: Text(
+            driver.vehiclePlate,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: isSelected ? const Color(0xFF0F172A) : Colors.white,
+              fontSize: 8,
+              fontWeight: FontWeight.w800,
+              fontFamily: 'monospace',
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
