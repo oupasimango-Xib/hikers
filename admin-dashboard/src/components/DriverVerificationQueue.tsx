@@ -6,6 +6,9 @@ export interface DriverApplicant {
   name: string;
   phone: string;
   saIdNumber?: string;
+  profilePhotoUrl?: string;
+  idDocumentPhotoUrl?: string;
+  vehiclePhotoUrl?: string;
   licenseNumber: string;
   prdpNumber: string;
   vehicleMake: string;
@@ -87,13 +90,24 @@ export const DriverVerificationQueue: React.FC<DriverVerificationQueueProps> = (
               filtered.map((driver) => (
                 <tr key={driver.id} className="hover:bg-slate-800/30 transition-colors">
                   <td className="py-3.5 px-4">
-                    <p className="font-semibold text-slate-200">{driver.name}</p>
-                    <p className="text-slate-400 font-mono">{driver.phone}</p>
-                    {driver.saIdNumber && (
-                      <p className="text-[11px] text-amber-300/90 font-mono mt-0.5">
-                        ID: {driver.saIdNumber}
-                      </p>
-                    )}
+                    <div className="flex items-center gap-2.5">
+                      {driver.profilePhotoUrl && (
+                        <img
+                          src={driver.profilePhotoUrl}
+                          alt={driver.name}
+                          className="w-9 h-9 rounded-lg object-cover border border-emerald-500/60"
+                        />
+                      )}
+                      <div>
+                        <p className="font-semibold text-slate-200">{driver.name}</p>
+                        <p className="text-slate-400 font-mono">{driver.phone}</p>
+                        {driver.saIdNumber && (
+                          <p className="text-[11px] text-amber-300/90 font-mono mt-0.5">
+                            ID: {driver.saIdNumber}
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </td>
 
                   <td className="py-3.5 px-4 font-mono">

@@ -63,4 +63,16 @@ export class VerifyOtpDto {
   @IsOptional()
   @IsString()
   vehicleClass?: string;
+
+  @IsOptional()
+  @IsString()
+  profilePhotoUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  idDocumentPhotoUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  vehiclePhotoUrl?: string;
 }

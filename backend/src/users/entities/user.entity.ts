@@ -59,8 +59,17 @@ export class User {
   })
   status: UserStatus;
 
-  @Column({ type: 'varchar', length: 255, nullable: true })
+  @Column({ type: 'text', nullable: true })
   profilePhotoUrl: string;
+
+  @Column({ type: 'text', nullable: true })
+  idDocumentPhotoUrl: string;
+
+  @Column({ type: 'text', nullable: true })
+  vehiclePhotoUrl: string;
+
+  @Column({ type: 'boolean', default: false })
+  photoVerified: boolean;
 
   // Driver-specific fields
   @Column({

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -39,6 +40,9 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _statusMessage;
   bool _isError = false;
   String _activeNormalizedPhone = '';
+  String? _selfiePhotoUrl;
+  String? _idPhotoUrl;
+  String? _vehiclePhotoUrl;
 
   bool get _allowRegistration => widget.appRole != 'admin';
 
@@ -230,6 +234,9 @@ class _LoginScreenState extends State<LoginScreen> {
       vehiclePlate: _authMode == 'register' ? _plateController.text.trim() : null,
       vehicleClass: _authMode == 'register' ? _vehicleClass : null,
       prdpNumber: _authMode == 'register' ? _prdpController.text.trim() : null,
+      profilePhotoUrl: _authMode == 'register' ? _selfiePhotoUrl : null,
+      idDocumentPhotoUrl: _authMode == 'register' ? _idPhotoUrl : null,
+      vehiclePhotoUrl: _authMode == 'register' ? _vehiclePhotoUrl : null,
     );
 
     if (!mounted) return;
@@ -604,6 +611,131 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 12),
                     ],
+
+                    // Live Photo Verification (Selfie + Optional ID / Vehicle Photo)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E293B),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: _selfiePhotoUrl != null
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFF334155),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'Camera Identity Verification',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Take a live selfie (or capture ID/Vehicle) for faster security clearance.',
+                            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              VerificationPhotoThumbnail(
+                                dataUrl: _selfiePhotoUrl,
+                                size: 44,
+                                fallbackIcon: Icons.face,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: () async {
+                                    final res = await showPhotoVerificationModal(
+                                      context,
+                                      title: 'Selfie Verification',
+                                      subtitle: 'Center your face clearly to verify your identity.',
+                                      kind: 'selfie',
+                                      existingPhoto: _selfiePhotoUrl,
+                                    );
+                                    if (res != null && mounted) {
+                                      setState(() => _selfiePhotoUrl = res);
+                                    }
+                                  },
+                                  icon: Icon(
+                                    _selfiePhotoUrl != null ? Icons.check_circle : Icons.camera_alt,
+                                    size: 15,
+                                    color: _selfiePhotoUrl != null
+                                        ? const Color(0xFF34D399)
+                                        : const Color(0xFFF59E0B),
+                                  ),
+                                  label: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      _selfiePhotoUrl != null ? 'Selfie Captured' : 'Take Selfie',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: _selfiePhotoUrl != null
+                                            ? const Color(0xFF34D399)
+                                            : const Color(0xFFF59E0B),
+                                      ),
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    side: const BorderSide(color: Color(0xFF334155)),
+                                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (widget.appRole == 'driver') ...[
+                                const SizedBox(width: 6),
+                                OutlinedButton(
+                                  onPressed: () async {
+                                    final res = await showPhotoVerificationModal(
+                                      context,
+                                      title: 'SA ID / PrDP Document Photo',
+                                      subtitle: 'Capture clear photo of your SA ID or PrDP card.',
+                                      kind: 'id',
+                                      existingPhoto: _idPhotoUrl,
+                                    );
+                                    if (res != null && mounted) {
+                                      setState(() => _idPhotoUrl = res);
+                                    }
+                                  },
+                                  style: OutlinedButton.styleFrom(
+                                    side: BorderSide(
+                                      color: _idPhotoUrl != null
+                                          ? const Color(0xFF10B981)
+                                          : const Color(0xFF334155),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    _idPhotoUrl != null ? 'ID OK' : 'ID Photo',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: _idPhotoUrl != null
+                                          ? const Color(0xFF34D399)
+                                          : const Color(0xFFF59E0B),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                   ],
 
                   // Phone Number Input

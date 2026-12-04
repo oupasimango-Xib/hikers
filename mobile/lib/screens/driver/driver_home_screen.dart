@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
 class DriverHomeScreen extends StatefulWidget {
@@ -23,12 +24,16 @@ class DriverHomeScreen extends StatefulWidget {
 class _DriverHomeScreenState extends State<DriverHomeScreen> {
   late final AuthService _authService;
   HikersAuthUser? _driver;
+
+  int _activeTab = 0; // 0 = Dispatch, 1 = Trips & Earnings, 2 = Profile & Docs
   bool _isOnline = false;
   bool _hasIncomingRequest = false;
-  bool _isOnTrip = false;
+  String _tripStage = 'idle'; // 'idle' | 'arriving' | 'in_progress'
   bool _isCheckingApproval = false;
   double _todayEarnings = 620.00;
+  double _offeredFare = 48.00;
   int _completedTrips = 5;
+  List<TripRecord> _trips = [];
 
   bool get _isVerified => (_driver?.verificationStatus ?? 'verified') == 'verified';
 
@@ -38,6 +43,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     _authService = widget.authService ?? AuthService();
     _driver = widget.currentUser;
     _isOnline = _isVerified;
+    _loadTrips();
+  }
+
+  Future<void> _loadTrips() async {
+    final loaded = await TripHistoryStore.loadTrips();
+    if (!mounted) return;
+    setState(() => _trips = loaded);
   }
 
   Future<void> _refreshApprovalStatus() async {
@@ -57,9 +69,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   void _acceptRide() {
     setState(() {
       _hasIncomingRequest = false;
-      _isOnTrip = true;
+      _tripStage = 'arriving';
     });
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       const SnackBar(
         backgroundColor: Color(0xFF10B981),
         content: Text('Ride Accepted! Routing navigation to passenger...'),
@@ -70,21 +82,78 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   void _declineRide() {
     setState(() {
       _hasIncomingRequest = false;
+      _offeredFare = 48.00;
     });
   }
 
-  void _completeTrip() {
+  Future<void> _completeTrip() async {
+    final earned = _offeredFare;
+    final trip = TripRecord(
+      id: 'HIK-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}',
+      routeLabel: 'Sandton Gautrain → Rosebank Mall',
+      vehicleClass: (_driver?.vehicleClass ?? 'standard').toUpperCase(),
+      paymentMethod: 'cash',
+      fareZar: earned,
+      counterpartName: 'Naledi Sithole',
+      status: 'COMPLETED',
+      rating: 5,
+      timestamp: 'Just now',
+    );
+    final updated = await TripHistoryStore.addTrip(trip);
+    if (!mounted) return;
+
     setState(() {
-      _isOnTrip = false;
-      _todayEarnings += 48.00;
+      _trips = updated;
+      _tripStage = 'idle';
+      _todayEarnings += earned;
       _completedTrips += 1;
+      _offeredFare = 48.00;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        backgroundColor: Color(0xFF10B981),
-        content: Text('Trip Completed! R48.00 cash payment received.'),
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFF10B981),
+        content: Text('Trip Completed! R${earned.toStringAsFixed(2)} cash payment received.'),
       ),
     );
+  }
+
+  Future<void> _capturePhoto(String kind) async {
+    if (_driver == null) return;
+    final title = kind == 'selfie'
+        ? 'Driver Selfie Verification'
+        : kind == 'vehicle'
+            ? 'Vehicle & Number Plate Photo'
+            : 'SA ID / PrDP Document Photo';
+    final subtitle = kind == 'selfie'
+        ? 'Center your face clearly inside the camera frame.'
+        : kind == 'vehicle'
+            ? 'Take a clear picture of your vehicle and registration plate.'
+            : 'Take a clear picture of your South African ID or PrDP card.';
+
+    final existing = kind == 'selfie'
+        ? _driver!.profilePhotoUrl
+        : kind == 'vehicle'
+            ? _driver!.vehiclePhotoUrl
+            : _driver!.idDocumentPhotoUrl;
+
+    final captured = await showPhotoVerificationModal(
+      context,
+      title: title,
+      subtitle: subtitle,
+      kind: kind,
+      existingPhoto: existing,
+    );
+    if (captured == null || !mounted) return;
+
+    final updated = await _authService.updateProfile(
+      current: _driver!,
+      profilePhotoUrl: kind == 'selfie' ? captured : null,
+      idDocumentPhotoUrl: kind == 'id' ? captured : null,
+      vehiclePhotoUrl: kind == 'vehicle' ? captured : null,
+      photoVerified: kind == 'selfie' ? true : null,
+    );
+    if (!mounted) return;
+    setState(() => _driver = updated);
   }
 
   @override
@@ -103,22 +172,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       ],
     );
 
-    final vehicleSummary = _driver != null && _driver!.vehicleModel != null
-        ? '${_driver!.vehicleMake ?? ''} ${_driver!.vehicleModel} (${_driver!.vehiclePlate ?? 'Pending Plate'})'
-        : 'Toyota Corolla Quest (GP 849-210)';
-
     return SimulatorPhoneShell(
       headerLabel: 'HIKERS Driver Partner',
       topActions: topActions,
       child: Container(
-        color: const Color(0xFF0F172A), // bg-slate-900 like simulator
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Top Driver Header Row
-              Row(
+        color: const Color(0xFF0F172A),
+        child: Column(
+          children: [
+            // Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
@@ -170,11 +234,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                         icon: const Icon(Icons.shield, size: 13, color: Colors.white),
                         label: const Text(
                           'SOS',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11,
-                          ),
+                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFFE11D48),
@@ -188,437 +248,772 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+            ),
 
-              // Strict Enrolment Gate for Unverified / Pending / Rejected Drivers
-              if (!_isVerified) ...[
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: _driver?.verificationStatus == 'rejected'
-                        ? const Color(0xFFE11D48).withOpacity(0.14)
-                        : const Color(0xFFF59E0B).withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: _driver?.verificationStatus == 'rejected'
-                          ? const Color(0xFFE11D48)
-                          : const Color(0xFFF59E0B),
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+            // Body Tab View
+            Expanded(
+              child: _activeTab == 0
+                  ? _buildDispatchTab()
+                  : _activeTab == 1
+                      ? _buildEarningsTab()
+                      : _buildProfileTab(),
+            ),
+
+            // Bottom Navigation Bar
+            Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFF020617),
+                border: Border(top: BorderSide(color: Color(0xFF1E293B))),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  _buildNavItem(0, Icons.bolt, 'Dispatch'),
+                  _buildNavItem(1, Icons.account_balance_wallet, 'Earnings'),
+                  _buildNavItem(2, Icons.verified_user, 'Profile & Docs'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavItem(int index, IconData icon, String label) {
+    final active = _activeTab == index;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _activeTab = index),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 19,
+                color: active ? const Color(0xFFF59E0B) : const Color(0xFF64748B),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                  color: active ? const Color(0xFFF59E0B) : const Color(0xFF64748B),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDispatchTab() {
+    final vehicleSummary = _driver != null && _driver!.vehicleModel != null
+        ? '${_driver!.vehicleMake ?? ''} ${_driver!.vehicleModel} (${_driver!.vehiclePlate ?? 'Pending Plate'})'
+        : 'Toyota Corolla Quest (GP 849-210)';
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Strict Enrolment Gate for Unverified / Pending / Rejected Drivers
+          if (!_isVerified) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _driver?.verificationStatus == 'rejected'
+                    ? const Color(0xFFE11D48).withOpacity(0.14)
+                    : const Color(0xFFF59E0B).withOpacity(0.12),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: _driver?.verificationStatus == 'rejected'
+                      ? const Color(0xFFE11D48)
+                      : const Color(0xFFF59E0B),
+                  width: 1.5,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            _driver?.verificationStatus == 'rejected'
-                                ? Icons.gpp_bad
-                                : Icons.verified_user_outlined,
+                      Icon(
+                        _driver?.verificationStatus == 'rejected'
+                            ? Icons.gpp_bad
+                            : Icons.verified_user_outlined,
+                        color: _driver?.verificationStatus == 'rejected'
+                            ? const Color(0xFFFB7185)
+                            : const Color(0xFFF59E0B),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _driver?.verificationStatus == 'rejected'
+                              ? 'ENROLMENT REJECTED'
+                              : 'ENROLMENT PENDING ADMIN REVIEW',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12,
                             color: _driver?.verificationStatus == 'rejected'
                                 ? const Color(0xFFFB7185)
-                                : const Color(0xFFF59E0B),
-                            size: 22,
+                                : const Color(0xFFFCD34D),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _driver?.verificationStatus == 'rejected'
-                                  ? 'ENROLMENT REJECTED'
-                                  : 'ENROLMENT PENDING ADMIN REVIEW',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _driver?.verificationStatus == 'rejected'
+                        ? 'Your driver enrolment was not approved. Please contact HIKERS Operations.'
+                        : 'For passenger safety, dispatch is locked until an Admin verifies your SA ID, Selfie, License, PrDP, and vehicle.',
+                    style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'SA ID: ${_driver?.saIdNumber ?? 'N/A'}\n'
+                    'DL: ${_driver?.licenseNumber ?? 'N/A'} • PrDP: ${_driver?.prdpNumber ?? 'N/A'}\n'
+                    'Vehicle: $vehicleSummary',
+                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => _capturePhoto('selfie'),
+                          icon: const Icon(Icons.camera_alt, size: 14, color: Color(0xFFF59E0B)),
+                          label: const Text(
+                            'Selfie',
+                            style: TextStyle(color: Color(0xFFF59E0B), fontSize: 11, fontWeight: FontWeight.bold),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Color(0xFF334155)),
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: _isCheckingApproval ? null : _refreshApprovalStatus,
+                          icon: const Icon(Icons.refresh, size: 14),
+                          label: Text(
+                            _isCheckingApproval ? 'CHECKING' : 'CHECK STATUS',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFF59E0B),
+                            foregroundColor: const Color(0xFF0F172A),
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+
+          // 1. Duty Toggle Card
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E293B),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: _isOnline ? const Color(0xFF10B981) : const Color(0xFF334155),
+                width: 1.5,
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _isOnline ? const Color(0xFF10B981) : const Color(0xFF64748B),
+                          boxShadow: _isOnline
+                              ? [
+                                  BoxShadow(
+                                    color: const Color(0xFF10B981).withOpacity(0.6),
+                                    blurRadius: 8,
+                                    spreadRadius: 2,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              !_isVerified
+                                  ? 'DISPATCH LOCKED'
+                                  : _isOnline
+                                      ? 'ONLINE & ACTIVE'
+                                      : 'OFFLINE',
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontWeight: FontWeight.w900,
-                                fontSize: 12,
-                                color: _driver?.verificationStatus == 'rejected'
-                                    ? const Color(0xFFFB7185)
-                                    : const Color(0xFFFCD34D),
+                                fontSize: 13,
+                                color: _isOnline ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _driver?.verificationStatus == 'rejected'
-                            ? 'Your driver enrolment was not approved. Please contact HIKERS Operations.'
-                            : 'For passenger safety, dispatch is locked until an Admin verifies your SA ID, Driver License, PrDP, and vehicle.',
-                        style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'SA ID: ${_driver?.saIdNumber ?? 'N/A'}\n'
-                        'License: ${_driver?.licenseNumber ?? 'N/A'} • PrDP: ${_driver?.prdpNumber ?? 'N/A'}\n'
-                        'Vehicle: $vehicleSummary',
-                        style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
-                      ),
-                      const SizedBox(height: 12),
-                      ElevatedButton.icon(
-                        onPressed: _isCheckingApproval ? null : _refreshApprovalStatus,
-                        icon: const Icon(Icons.refresh, size: 15),
-                        label: Text(
-                          _isCheckingApproval ? 'CHECKING...' : 'CHECK APPROVAL STATUS',
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFF59E0B),
-                          foregroundColor: const Color(0xFF0F172A),
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            const SizedBox(height: 2),
+                            Text(
+                              !_isVerified
+                                  ? 'Admin verification required'
+                                  : _isOnline
+                                      ? 'Receiving dispatch in Sandton'
+                                      : 'Go online to start earning ZAR',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _isOnline ? const Color(0xFF10B981) : const Color(0xFF334155),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: _isVerified ? () => setState(() => _isOnline = !_isOnline) : null,
+                  child: Text(
+                    _isOnline ? 'DUTY ON' : 'DUTY OFF',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                  ),
+                ),
               ],
+            ),
+          ),
 
-              // 1. Duty Toggle Card (matching simulator.html)
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E293B), // bg-slate-800
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: _isOnline ? const Color(0xFF10B981) : const Color(0xFF334155),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 10,
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: _isOnline ? const Color(0xFF10B981) : const Color(0xFF64748B),
-                                  boxShadow: _isOnline
-                                      ? [
-                                          BoxShadow(
-                                            color: const Color(0xFF10B981).withOpacity(0.6),
-                                            blurRadius: 8,
-                                            spreadRadius: 2,
-                                          ),
-                                        ]
-                                      : null,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      !_isVerified
-                                          ? 'DISPATCH LOCKED'
-                                          : _isOnline
-                                              ? 'ONLINE & ACTIVE'
-                                              : 'OFFLINE',
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 13,
-                                        color: _isOnline ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      !_isVerified
-                                          ? 'Admin verification required'
-                                          : _isOnline
-                                              ? 'Receiving dispatch in Sandton'
-                                              : 'Go online to start earning ZAR',
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _isOnline ? const Color(0xFF10B981) : const Color(0xFF334155),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          onPressed: _isVerified ? () => setState(() => _isOnline = !_isOnline) : null,
-                          child: Text(
-                            _isOnline ? 'DUTY ON' : 'DUTY OFF',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
-                          ),
-                        ),
-                      ],
-                    ),
+          const SizedBox(height: 14),
+
+          // 2. Earnings Card
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E293B).withOpacity(0.6),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF334155).withOpacity(0.6)),
+            ),
+            child: Column(
+              children: [
+                const Text("Today's Earnings", style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+                const SizedBox(height: 4),
+                Text(
+                  'R ${_todayEarnings.toStringAsFixed(2)}',
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFFF59E0B),
+                    fontFamily: 'monospace',
                   ),
+                ),
+                const SizedBox(height: 10),
+                const Divider(color: Color(0xFF334155), height: 1),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildStat('Trips', '$_completedTrips'),
+                    _buildStat('Online', '4.1 hrs'),
+                    _buildStat('Rating', '4.92 ★'),
+                  ],
+                ),
+              ],
+            ),
+          ),
 
-                  const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
-                  // 2. Earnings Card (matching simulator.html)
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E293B).withOpacity(0.6),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFF334155).withOpacity(0.6)),
-                    ),
-                    child: Column(
-                      children: [
-                        const Text(
-                          'Today\'s Earnings',
-                          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'R ${_todayEarnings.toStringAsFixed(2)}',
-                          style: const TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w900,
-                            color: Color(0xFFF59E0B),
-                            fontFamily: 'monospace',
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        const Divider(color: Color(0xFF334155), height: 1),
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: [
-                            _buildStat('Trips', '$_completedTrips'),
-                            _buildStat('Online', '4.1 hrs'),
-                            _buildStat('Rating', '4.92 ★'),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // 3. Incoming Dispatch Request Card (matching simulator.html)
-                  if (_hasIncomingRequest)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 16),
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF59E0B).withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFF59E0B), width: 2),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'INCOMING DISPATCH',
-                                style: TextStyle(
-                                  color: Color(0xFFF59E0B),
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 12,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                              Text(
-                                '15s',
-                                style: TextStyle(
-                                  color: Color(0xFFFB7185),
-                                  fontWeight: FontWeight.w900,
-                                  fontFamily: 'monospace',
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'R 48.00',
-                            style: TextStyle(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w900,
-                              color: Colors.white,
-                              fontFamily: 'monospace',
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          const Text(
-                            'Sandton Gautrain → Rosebank Mall (4.2 km)',
-                            style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
-                          ),
-                          const SizedBox(height: 14),
-                          Row(
-                            children: [
-                              Expanded(
-                                flex: 2,
-                                child: ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF10B981),
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(vertical: 12),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  ),
-                                  onPressed: _acceptRide,
-                                  child: const Text(
-                                    'ACCEPT RIDE',
-                                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: OutlinedButton(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: const Color(0xFF94A3B8),
-                                    side: const BorderSide(color: Color(0xFF334155)),
-                                    padding: const EdgeInsets.symmetric(vertical: 12),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  ),
-                                  onPressed: _declineRide,
-                                  child: const Text(
-                                    'DECLINE',
-                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-
-                  // 4. Active Trip Box (when in progress)
-                  if (_isOnTrip)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 16),
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF3B82F6).withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFF3B82F6).withOpacity(0.4), width: 1.5),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'TRIP IN PROGRESS',
-                                style: TextStyle(
-                                  color: Color(0xFF60A5FA),
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              Text(
-                                'On Route',
-                                style: TextStyle(
-                                  color: Color(0xFF34D399),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Passenger: Naledi Sithole (+27 82 555 1234)',
-                            style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 12),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFF59E0B),
-                              foregroundColor: const Color(0xFF0F172A),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                            onPressed: _completeTrip,
-                            child: const Text(
-                              'COMPLETE TRIP & COLLECT CASH',
-                              style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                  // 5. Simulate Incoming Request Button (when idle)
-                  if (!_hasIncomingRequest && !_isOnTrip)
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.bolt, color: Color(0xFFF59E0B), size: 18),
-                      label: const Text(
-                        'SIMULATE INCOMING DISPATCH',
+          // 3. Incoming Dispatch Card (with Counter-Offer like inDrive!)
+          if (_hasIncomingRequest)
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B).withOpacity(0.12),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFF59E0B), width: 2),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'INCOMING DISPATCH',
                         style: TextStyle(
                           color: Color(0xFFF59E0B),
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w900,
                           fontSize: 12,
                         ),
                       ),
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: const Color(0xFFF59E0B).withOpacity(0.5)),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      onPressed: _isOnline ? () => setState(() => _hasIncomingRequest = true) : null,
-                    ),
-
-                  const SizedBox(height: 24),
-
-                  // 6. Bottom Vehicle Footer (matching simulator.html)
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF020617), // bg-slate-950
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFF1E293B)),
-                    ),
-                    child: Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: Image.asset('assets/logo.png', width: 28, height: 28, fit: BoxFit.cover),
+                      Text(
+                        '15s',
+                        style: TextStyle(
+                          color: Color(0xFFFB7185),
+                          fontWeight: FontWeight.w900,
+                          fontFamily: 'monospace',
+                          fontSize: 13,
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            '$vehicleSummary • ${_isVerified ? "PrDP Verified" : "Pending PrDP Review"}',
-                            style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'R ${_offeredFare.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                  const Text(
+                    'Sandton Gautrain → Rosebank Mall (4.2 km)',
+                    style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Passenger: Naledi Sithole • Selfie Verified • 4.95 ★',
+                    style: TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF10B981),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: _acceptRide,
+                          child: const Text(
+                            'ACCEPT',
+                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
                           ),
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFF59E0B),
+                            side: const BorderSide(color: Color(0xFFF59E0B)),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: () => setState(() => _offeredFare += 10),
+                          child: const Text(
+                            '+R10',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF94A3B8),
+                            side: const BorderSide(color: Color(0xFF334155)),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: _declineRide,
+                          child: const Text(
+                            'SKIP',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+          // 4. Active Trip Controls
+          if (_tripStage != 'idle')
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF3B82F6).withOpacity(0.12),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFF3B82F6).withOpacity(0.4), width: 1.5),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        _tripStage == 'arriving' ? 'HEADING TO PICKUP' : 'TRIP IN PROGRESS',
+                        style: const TextStyle(color: Color(0xFF60A5FA), fontWeight: FontWeight.w900, fontSize: 12),
+                      ),
+                      Text(
+                        'R ${_offeredFare.toStringAsFixed(2)}',
+                        style: const TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Passenger: Naledi Sithole (+27 83 123 4567) • Pickup PIN: 4829',
+                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _tripStage == 'arriving'
+                          ? const Color(0xFF10B981)
+                          : const Color(0xFFF59E0B),
+                      foregroundColor: _tripStage == 'arriving' ? Colors.white : const Color(0xFF0F172A),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onPressed: _tripStage == 'arriving'
+                        ? () => setState(() => _tripStage = 'in_progress')
+                        : _completeTrip,
+                    child: Text(
+                      _tripStage == 'arriving'
+                          ? 'ARRIVED & START TRIP (PIN 4829)'
+                          : 'COMPLETE TRIP & COLLECT CASH',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
                     ),
                   ),
                 ],
               ),
             ),
+
+          if (!_hasIncomingRequest && _tripStage == 'idle')
+            OutlinedButton.icon(
+              icon: const Icon(Icons.bolt, color: Color(0xFFF59E0B), size: 18),
+              label: const Text(
+                'SIMULATE INCOMING DISPATCH',
+                style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(color: const Color(0xFFF59E0B).withOpacity(0.5)),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: _isOnline ? () => setState(() => _hasIncomingRequest = true) : null,
+            ),
+
+          const SizedBox(height: 18),
+
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF020617),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF1E293B)),
+            ),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Image.asset('assets/logo.png', width: 28, height: 28, fit: BoxFit.cover),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '$vehicleSummary • ${_isVerified ? "PrDP Verified" : "Pending PrDP Review"}',
+                    style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEarningsTab() {
+    final driverTake = _todayEarnings * 0.85;
+    final commission = _todayEarnings * 0.15;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Payout Split Breakdown (85% Driver)',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Gross Fares:',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                    ),
+                  ),
+                  Text('R ${_todayEarnings.toStringAsFixed(2)}',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontFamily: 'monospace')),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Your 85% Net Earnings:',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Color(0xFF34D399), fontSize: 12),
+                    ),
+                  ),
+                  Text('R ${driverTake.toStringAsFixed(2)}',
+                      style: const TextStyle(color: Color(0xFF34D399), fontWeight: FontWeight.w900, fontFamily: 'monospace')),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Platform Commission (15%):',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                    ),
+                  ),
+                  Text('R ${commission.toStringAsFixed(2)}',
+                      style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 11, fontFamily: 'monospace')),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        const Text(
+          'Completed Driver Trips',
+          style: TextStyle(color: Color(0xFFCBD5E1), fontWeight: FontWeight.bold, fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        ..._trips.map((t) {
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E293B),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF334155)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${t.id} • ${t.timestamp}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'R${t.fareZar.toStringAsFixed(2)}',
+                      style: const TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.w900, fontFamily: 'monospace'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(t.routeLabel, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                Text(
+                  'Passenger: ${t.counterpartName} • ${t.paymentMethod.toUpperCase()}',
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildProfileTab() {
+    final d = _driver;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: Row(
+            children: [
+              VerificationPhotoThumbnail(
+                dataUrl: d?.profilePhotoUrl,
+                size: 62,
+                fallbackIcon: Icons.person,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(d?.name ?? 'Driver Partner',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                    Text(d?.phone ?? '', style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Status: ${(d?.verificationStatus ?? 'verified').toUpperCase()}',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: _isVerified ? const Color(0xFF34D399) : const Color(0xFFF59E0B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Driver Verification Photos (Selfie, SA ID/PrDP, Vehicle Photo)
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Driver Verification Documents & Camera Capture',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _capturePhoto('selfie'),
+                      icon: const Icon(Icons.face, size: 15, color: Color(0xFFF59E0B)),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Selfie', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 11)),
+                      ),
+                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFF334155))),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _capturePhoto('id'),
+                      icon: const Icon(Icons.credit_card, size: 15, color: Color(0xFF34D399)),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('ID / PrDP', style: TextStyle(color: Color(0xFF34D399), fontSize: 11)),
+                      ),
+                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFF334155))),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _capturePhoto('vehicle'),
+                      icon: const Icon(Icons.directions_car, size: 15, color: Color(0xFF60A5FA)),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Vehicle', style: TextStyle(color: Color(0xFF60A5FA), fontSize: 11)),
+                      ),
+                      style: OutlinedButton.styleFrom(side: const BorderSide(color: Color(0xFF334155))),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  VerificationPhotoThumbnail(dataUrl: d?.profilePhotoUrl, size: 52, fallbackIcon: Icons.face),
+                  VerificationPhotoThumbnail(dataUrl: d?.idDocumentPhotoUrl, size: 52, fallbackIcon: Icons.credit_card),
+                  VerificationPhotoThumbnail(dataUrl: d?.vehiclePhotoUrl, size: 52, fallbackIcon: Icons.directions_car),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        if (widget.onLogout != null)
+          OutlinedButton.icon(
+            onPressed: widget.onLogout,
+            icon: const Icon(Icons.logout, size: 16, color: Color(0xFFFB7185)),
+            label: const Text(
+              'SIGN OUT OF DRIVER APP',
+              style: TextStyle(color: Color(0xFFFB7185), fontWeight: FontWeight.bold, fontSize: 12),
+            ),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: Color(0xFFE11D48)),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+      ],
     );
   }
 
   Widget _buildStat(String label, String value) {
     return Column(
       children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 13,
-            color: Colors.white,
-          ),
-        ),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white)),
         const SizedBox(height: 2),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
-        ),
+        Text(label, style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8))),
       ],
     );
   }

@@ -137,6 +137,7 @@ class _HikersAppState extends State<HikersApp> {
                         : RiderHomeScreen(
                             key: const ValueKey('rider'),
                             currentUser: _currentUser,
+                            authService: widget.authService,
                             onTriggerSos: _triggerSos,
                             onRequestRide: _requestRide,
                             onLogout: _logout,

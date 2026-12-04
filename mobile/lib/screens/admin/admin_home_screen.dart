@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
 class AdminHomeScreen extends StatefulWidget {
@@ -20,10 +21,12 @@ class AdminHomeScreen extends StatefulWidget {
 
 class _AdminHomeScreenState extends State<AdminHomeScreen> {
   late final AuthService _authService;
-  int _activeTab = 0; // 0 = Enrolment, 1 = Fleet Monitor, 2 = SOS & Trips
+  int _activeTab = 0; // 0 = Enrolment, 1 = Drivers, 2 = Passengers, 3 = Trips & SOS
   String _enrolmentFilter = 'submitted'; // 'submitted' | 'verified' | 'rejected' | 'all'
   bool _isLoading = true;
   List<HikersAuthUser> _drivers = [];
+  List<HikersAuthUser> _passengers = [];
+  List<TripRecord> _trips = [];
 
   final List<Map<String, dynamic>> _sosAlerts = [
     {
@@ -36,36 +39,25 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     },
   ];
 
-  final List<Map<String, String>> _liveTrips = [
-    {
-      'id': 'HIK-901',
-      'route': 'Rosebank Gautrain → Sandton City',
-      'driver': 'Thabo Mokoena (GP 512-998)',
-      'fare': 'R85.00',
-      'status': 'IN PROGRESS',
-    },
-    {
-      'id': 'HIK-902',
-      'route': 'V&A Waterfront → Cape Town CBD',
-      'driver': 'Nomsa Khumalo (CA 712-441)',
-      'fare': 'R65.00',
-      'status': 'MATCHED',
-    },
-  ];
-
   @override
   void initState() {
     super.initState();
     _authService = widget.authService ?? AuthService();
-    _loadDrivers();
+    _loadData();
   }
 
-  Future<void> _loadDrivers() async {
+  Future<void> _loadData() async {
     setState(() => _isLoading = true);
-    final drivers = await _authService.listDriversForAdmin(widget.currentUser);
+    final results = await Future.wait([
+      _authService.listDriversForAdmin(widget.currentUser),
+      _authService.listPassengersForAdmin(widget.currentUser),
+      TripHistoryStore.loadTrips(),
+    ]);
     if (!mounted) return;
     setState(() {
-      _drivers = drivers;
+      _drivers = results[0] as List<HikersAuthUser>;
+      _passengers = results[1] as List<HikersAuthUser>;
+      _trips = results[2] as List<TripRecord>;
       _isLoading = false;
     });
   }
@@ -91,6 +83,23 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _toggleSuspend(HikersAuthUser target) async {
+    final nextStatus = target.status == 'suspended' ? 'active' : 'suspended';
+    final updated = await _authService.setAccountStatus(
+      admin: widget.currentUser,
+      target: target,
+      status: nextStatus,
+    );
+    if (!mounted || updated == null) return;
+    setState(() {
+      if (target.role == 'driver') {
+        _drivers = _drivers.map((d) => d.id == target.id ? updated : d).toList();
+      } else {
+        _passengers = _passengers.map((p) => p.id == target.id ? updated : p).toList();
+      }
+    });
   }
 
   @override
@@ -145,7 +154,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
-                        onPressed: _loadDrivers,
+                        onPressed: _loadData,
                         tooltip: 'Refresh',
                         icon: const Icon(Icons.refresh, size: 18, color: Color(0xFF94A3B8)),
                         padding: const EdgeInsets.all(6),
@@ -177,14 +186,16 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               child: Row(
                 children: [
                   _buildMetricPill('Pending', '$pendingCount', const Color(0xFFF59E0B)),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   _buildMetricPill('Online', '$onlineCount', const Color(0xFF10B981)),
-                  const SizedBox(width: 8),
-                  _buildMetricPill('SOS Alerts', '$activeSosCount', const Color(0xFFE11D48)),
+                  const SizedBox(width: 6),
+                  _buildMetricPill('Riders', '${_passengers.length}', const Color(0xFF60A5FA)),
+                  const SizedBox(width: 6),
+                  _buildMetricPill('SOS', '$activeSosCount', const Color(0xFFE11D48)),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
             // Tabs
             Padding(
@@ -198,26 +209,27 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 ),
                 child: Row(
                   children: [
-                    _buildTabButton(0, 'Enrolment'),
+                    _buildTabButton(0, 'Enrol'),
                     _buildTabButton(1, 'Drivers'),
-                    _buildTabButton(2, 'Trips & SOS'),
+                    _buildTabButton(2, 'Riders'),
+                    _buildTabButton(3, 'SOS/Trips'),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
 
             // Active Tab Content
             Expanded(
               child: _isLoading
-                  ? const Center(
-                      child: CircularProgressIndicator(color: Color(0xFFF59E0B)),
-                    )
+                  ? const Center(child: CircularProgressIndicator(color: Color(0xFFF59E0B)))
                   : _activeTab == 0
                       ? _buildEnrolmentQueue()
                       : _activeTab == 1
                           ? _buildFleetMonitor()
-                          : _buildTripsAndSos(),
+                          : _activeTab == 2
+                              ? _buildPassengersMonitor()
+                              : _buildTripsAndSos(),
             ),
           ],
         ),
@@ -228,7 +240,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   Widget _buildMetricPill(String label, String value, Color accent) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
         decoration: BoxDecoration(
           color: const Color(0xFF1E293B),
           borderRadius: BorderRadius.circular(12),
@@ -241,7 +253,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               style: TextStyle(
                 color: accent,
                 fontWeight: FontWeight.w900,
-                fontSize: 16,
+                fontSize: 15,
                 fontFamily: 'monospace',
               ),
             ),
@@ -263,7 +275,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         onTap: () => setState(() => _activeTab = index),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
           decoration: BoxDecoration(
             color: selected ? const Color(0xFFF59E0B) : Colors.transparent,
             borderRadius: BorderRadius.circular(9),
@@ -276,7 +288,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               style: TextStyle(
                 color: selected ? const Color(0xFF0F172A) : const Color(0xFF94A3B8),
                 fontWeight: FontWeight.bold,
-                fontSize: 12,
+                fontSize: 11,
               ),
             ),
           ),
@@ -355,17 +367,27 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
+                      VerificationPhotoThumbnail(
+                        dataUrl: driver.profilePhotoUrl,
+                        size: 44,
+                        fallbackIcon: Icons.person,
+                      ),
+                      const SizedBox(width: 10),
                       Expanded(
-                        child: Text(
-                          driver.name,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              driver.name,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                            ),
+                            Text(
+                              driver.phone,
+                              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                            ),
+                          ],
                         ),
                       ),
                       Container(
@@ -393,23 +415,36 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Phone: ${driver.phone}',
-                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
-                  ),
-                  Text(
-                    'SA ID: ${driver.saIdNumber ?? 'Not provided'}',
-                    style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11),
-                  ),
-                  Text(
-                    'DL: ${driver.licenseNumber ?? 'N/A'} • PrDP: ${driver.prdpNumber ?? 'N/A'}',
-                    style: const TextStyle(color: Color(0xFFFCD34D), fontSize: 11),
-                  ),
+                  const SizedBox(height: 8),
+                  Text('SA ID: ${driver.saIdNumber ?? 'Not provided'}',
+                      style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11)),
+                  Text('DL: ${driver.licenseNumber ?? 'N/A'} • PrDP: ${driver.prdpNumber ?? 'N/A'}',
+                      style: const TextStyle(color: Color(0xFFFCD34D), fontSize: 11)),
                   Text(
                     'Vehicle: ${driver.vehicleMake ?? ''} ${driver.vehicleModel ?? ''} (${driver.vehiclePlate ?? 'N/A'})',
                     style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                   ),
+                  if (driver.idDocumentPhotoUrl != null || driver.vehiclePhotoUrl != null) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        if (driver.idDocumentPhotoUrl != null) ...[
+                          VerificationPhotoThumbnail(
+                            dataUrl: driver.idDocumentPhotoUrl,
+                            size: 38,
+                            fallbackIcon: Icons.credit_card,
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        if (driver.vehiclePhotoUrl != null)
+                          VerificationPhotoThumbnail(
+                            dataUrl: driver.vehiclePhotoUrl,
+                            size: 38,
+                            fallbackIcon: Icons.directions_car,
+                          ),
+                      ],
+                    ),
+                  ],
                   if (driver.verificationStatus != 'verified') ...[
                     const SizedBox(height: 10),
                     Row(
@@ -421,14 +456,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                               backgroundColor: const Color(0xFF10B981),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 8),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                             ),
-                            child: const Text(
-                              'APPROVE',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
-                            ),
+                            child: const Text('APPROVE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900)),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -439,14 +469,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                               foregroundColor: const Color(0xFFFB7185),
                               side: const BorderSide(color: Color(0xFFE11D48)),
                               padding: const EdgeInsets.symmetric(vertical: 8),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                             ),
-                            child: const Text(
-                              'REJECT',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                            ),
+                            child: const Text('REJECT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                           ),
                         ),
                       ],
@@ -466,7 +491,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       itemCount: _drivers.length,
       itemBuilder: (context, index) {
         final d = _drivers[index];
-        final online = d.isOnline && d.isDriverVerified;
+        final suspended = d.status == 'suspended';
+        final online = d.isOnline && d.isDriverVerified && !suspended;
         return Container(
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.all(12),
@@ -474,41 +500,113 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             color: const Color(0xFF1E293B),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: online ? const Color(0xFF10B981).withOpacity(0.5) : const Color(0xFF334155),
+              color: suspended
+                  ? const Color(0xFFE11D48)
+                  : online
+                      ? const Color(0xFF10B981).withOpacity(0.5)
+                      : const Color(0xFF334155),
             ),
           ),
           child: Row(
             children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: online ? const Color(0xFF10B981) : const Color(0xFF64748B),
-                ),
+              VerificationPhotoThumbnail(
+                dataUrl: d.profilePhotoUrl,
+                size: 40,
+                fallbackIcon: Icons.local_taxi,
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      d.name,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
+                    Text(d.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
                     Text(
                       '${d.vehicleMake ?? ''} ${d.vehicleModel ?? ''} • ${d.vehiclePlate ?? ''}',
                       style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                     ),
+                    Text(
+                      suspended
+                          ? 'SUSPENDED'
+                          : online
+                              ? 'ONLINE'
+                              : (d.isDriverVerified ? 'OFFLINE' : 'UNVERIFIED'),
+                      style: TextStyle(
+                        color: suspended
+                            ? const Color(0xFFFB7185)
+                            : online
+                                ? const Color(0xFF34D399)
+                                : const Color(0xFF94A3B8),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 10,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              Text(
-                online ? 'ONLINE' : (d.isDriverVerified ? 'OFFLINE' : 'UNVERIFIED'),
-                style: TextStyle(
-                  color: online ? const Color(0xFF34D399) : const Color(0xFF94A3B8),
-                  fontWeight: FontWeight.bold,
-                  fontSize: 10,
+              TextButton(
+                onPressed: () => _toggleSuspend(d),
+                child: Text(
+                  suspended ? 'Activate' : 'Suspend',
+                  style: TextStyle(
+                    color: suspended ? const Color(0xFF34D399) : const Color(0xFFFB7185),
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPassengersMonitor() {
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      itemCount: _passengers.length,
+      itemBuilder: (context, index) {
+        final p = _passengers[index];
+        final suspended = p.status == 'suspended';
+        return Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: suspended ? const Color(0xFFE11D48) : const Color(0xFF334155)),
+          ),
+          child: Row(
+            children: [
+              VerificationPhotoThumbnail(dataUrl: p.profilePhotoUrl, size: 40, fallbackIcon: Icons.person),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(p.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                    Text('${p.phone} • SA ID: ${p.saIdNumber ?? 'N/A'}',
+                        style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                    Text(
+                      p.photoVerified ? 'Selfie Verified' : 'Selfie Unverified',
+                      style: TextStyle(
+                        color: p.photoVerified ? const Color(0xFF34D399) : const Color(0xFFF59E0B),
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: () => _toggleSuspend(p),
+                child: Text(
+                  suspended ? 'Activate' : 'Suspend',
+                  style: TextStyle(
+                    color: suspended ? const Color(0xFF34D399) : const Color(0xFFFB7185),
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
@@ -533,13 +631,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: isActive
-                  ? const Color(0xFFE11D48).withOpacity(0.14)
-                  : const Color(0xFF1E293B),
+              color: isActive ? const Color(0xFFE11D48).withOpacity(0.14) : const Color(0xFF1E293B),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isActive ? const Color(0xFFE11D48) : const Color(0xFF334155),
-              ),
+              border: Border.all(color: isActive ? const Color(0xFFE11D48) : const Color(0xFF334155)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -547,10 +641,14 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'SOS: ${alert['user']} (${alert['role']})',
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                    Expanded(
+                      child: Text(
+                        'SOS: ${alert['user']} (${alert['role']})',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       (alert['status'] as String).toUpperCase(),
                       style: TextStyle(
@@ -591,11 +689,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         }),
         const SizedBox(height: 12),
         const Text(
-          'Live Active Rides',
+          'Platform Trips Monitor',
           style: TextStyle(color: Color(0xFFCBD5E1), fontWeight: FontWeight.bold, fontSize: 12),
         ),
         const SizedBox(height: 8),
-        ..._liveTrips.map((trip) {
+        ..._trips.map((trip) {
           return Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(12),
@@ -610,16 +708,16 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      '${trip['id']} • ${trip['status']}',
-                      style: const TextStyle(
-                        color: Color(0xFF60A5FA),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11,
+                    Expanded(
+                      child: Text(
+                        '${trip.id} • ${trip.status}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xFF60A5FA), fontWeight: FontWeight.bold, fontSize: 11),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
-                      trip['fare']!,
+                      'R${trip.fareZar.toStringAsFixed(2)}',
                       style: const TextStyle(
                         color: Color(0xFFF59E0B),
                         fontWeight: FontWeight.w900,
@@ -630,8 +728,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text(trip['route']!, style: const TextStyle(color: Colors.white, fontSize: 12)),
-                Text(trip['driver']!, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+                Text(trip.routeLabel, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                Text(
+                  '${trip.counterpartName} • ${trip.vehicleClass} (${trip.paymentMethod.toUpperCase()})',
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                ),
               ],
             ),
           );

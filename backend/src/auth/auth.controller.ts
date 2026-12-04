@@ -39,6 +39,9 @@ export class AuthController {
       licenseNumber: dto.licenseNumber,
       vehicleColor: dto.vehicleColor,
       vehicleClass: dto.vehicleClass,
+      profilePhotoUrl: dto.profilePhotoUrl,
+      idDocumentPhotoUrl: dto.idDocumentPhotoUrl,
+      vehiclePhotoUrl: dto.vehiclePhotoUrl,
     });
   }
 

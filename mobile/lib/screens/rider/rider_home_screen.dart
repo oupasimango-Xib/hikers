@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../models/ride.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
 class RiderHomeScreen extends StatefulWidget {
   final HikersAuthUser? currentUser;
+  final AuthService? authService;
   final VoidCallback onTriggerSos;
   final Function(VehicleClass vClass, String paymentMethod) onRequestRide;
   final VoidCallback? onLogout;
@@ -12,6 +14,7 @@ class RiderHomeScreen extends StatefulWidget {
   const RiderHomeScreen({
     super.key,
     this.currentUser,
+    this.authService,
     required this.onTriggerSos,
     required this.onRequestRide,
     this.onLogout,
@@ -22,51 +25,114 @@ class RiderHomeScreen extends StatefulWidget {
 }
 
 class _RiderHomeScreenState extends State<RiderHomeScreen> {
+  late final AuthService _authService;
+  HikersAuthUser? _user;
+
+  int _activeTab = 0; // 0 = Ride, 1 = Trips, 2 = Profile
+  int _selectedRouteIdx = 0;
   VehicleClass _selectedClass = VehicleClass.standard;
   String _paymentMethod = 'cash';
-  String _rideState = 'idle'; // 'idle', 'matching', 'en_route', 'completed'
+  String _rideState = 'idle'; // 'idle', 'matching', 'en_route', 'rating'
   String _statusText = 'Ready to Book (4.2 km)';
+  double? _customOfferFare;
+  int _driverRatingGiven = 5;
+  List<TripRecord> _trips = [];
+
+  final List<Map<String, dynamic>> _routes = [
+    {
+      'origin': 'Sandton Gautrain',
+      'dest': 'Rosebank Mall',
+      'distanceKm': 4.2,
+      'multiplier': 1.0,
+    },
+    {
+      'origin': 'Rosebank Station',
+      'dest': 'O.R. Tambo Airport',
+      'distanceKm': 22.5,
+      'multiplier': 4.4,
+    },
+    {
+      'origin': 'V&A Waterfront',
+      'dest': 'Cape Town CBD',
+      'distanceKm': 3.1,
+      'multiplier': 0.85,
+    },
+  ];
 
   final List<Map<String, dynamic>> _categories = [
     {
       'class': VehicleClass.standard,
       'title': 'Standard',
       'desc': 'Polo, Corolla Quest',
-      'price': 48.0,
+      'basePrice': 48.0,
       'icon': Icons.directions_car,
     },
     {
       'class': VehicleClass.comfort,
       'title': 'Comfort',
       'desc': 'Extra legroom & AC',
-      'price': 65.0,
+      'basePrice': 65.0,
       'icon': Icons.auto_awesome,
+    },
+    {
+      'class': VehicleClass.xl,
+      'title': 'HIKERS XL',
+      'desc': '6-seater group & luggage',
+      'basePrice': 82.0,
+      'icon': Icons.airport_shuttle,
     },
     {
       'class': VehicleClass.bakkie,
       'title': 'HIKERS Bakkie',
       'desc': 'Hilux / D-Max Cargo',
-      'price': 95.0,
+      'basePrice': 95.0,
       'icon': Icons.local_shipping,
     },
   ];
 
-  double get _currentPrice {
+  @override
+  void initState() {
+    super.initState();
+    _authService = widget.authService ?? AuthService();
+    _user = widget.currentUser;
+    _loadTrips();
+  }
+
+  Future<void> _loadTrips() async {
+    final loaded = await TripHistoryStore.loadTrips();
+    if (!mounted) return;
+    setState(() => _trips = loaded);
+  }
+
+  Map<String, dynamic> get _route => _routes[_selectedRouteIdx];
+
+  double _priceForCategory(Map<String, dynamic> cat) {
+    final raw = (cat['basePrice'] as double) * (_route['multiplier'] as double);
+    return raw.roundToDouble();
+  }
+
+  double get _standardPrice {
     final cat = _categories.firstWhere((c) => c['class'] == _selectedClass);
-    return cat['price'] as double;
+    return _priceForCategory(cat);
+  }
+
+  double get _activeFare => _customOfferFare ?? _standardPrice;
+
+  String get _selectedClassTitle {
+    final cat = _categories.firstWhere((c) => c['class'] == _selectedClass);
+    return cat['title'] as String;
   }
 
   void _handleRequestRide() {
     setState(() {
       _rideState = 'matching';
-      _statusText = 'Searching dispatch network...';
+      _statusText = 'Searching verified drivers...';
     });
 
     widget.onRequestRide(_selectedClass, _paymentMethod);
 
-    // Simulate driver matching & acceptance lifecycle
     Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) {
+      if (mounted && _rideState == 'matching') {
         setState(() {
           _rideState = 'en_route';
           _statusText = 'Driver En Route (ETA 3 mins)';
@@ -75,20 +141,145 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     });
   }
 
-  void _handleCompleteRide() {
+  void _handleCancelRide() {
     setState(() {
-      _rideState = 'completed';
-      _statusText = 'Trip Completed. R${_currentPrice.toStringAsFixed(2)} Paid.';
+      _rideState = 'idle';
+      _statusText = 'Ready to Book (${_route['distanceKm']} km)';
     });
+  }
 
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted) {
-        setState(() {
-          _rideState = 'idle';
-          _statusText = 'Ready to Book (4.2 km)';
-        });
-      }
+  void _handleArriveAndPromptRating() {
+    setState(() {
+      _rideState = 'rating';
+      _driverRatingGiven = 5;
+      _statusText = 'Arrived • Rate your trip';
     });
+  }
+
+  Future<void> _submitRatingAndSaveTrip() async {
+    final trip = TripRecord(
+      id: 'HIK-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}',
+      routeLabel: '${_route['origin']} → ${_route['dest']}',
+      vehicleClass: _selectedClassTitle,
+      paymentMethod: _paymentMethod,
+      fareZar: _activeFare,
+      counterpartName: 'Sipho Ndlovu',
+      status: 'COMPLETED',
+      rating: _driverRatingGiven,
+      timestamp: 'Just now',
+    );
+    final updated = await TripHistoryStore.addTrip(trip);
+    if (!mounted) return;
+    setState(() {
+      _trips = updated;
+      _rideState = 'idle';
+      _customOfferFare = null;
+      _statusText = 'Trip Completed • Ready (${_route['distanceKm']} km)';
+    });
+  }
+
+  Future<void> _captureSelfie() async {
+    if (_user == null) return;
+    final photo = await showPhotoVerificationModal(
+      context,
+      title: 'Passenger Selfie Verification',
+      subtitle: 'Verify your identity via live camera photo to unlock trusted rider status.',
+      kind: 'selfie',
+      existingPhoto: _user!.profilePhotoUrl,
+    );
+    if (photo == null || !mounted) return;
+
+    final updated = await _authService.updateProfile(
+      current: _user!,
+      profilePhotoUrl: photo,
+      photoVerified: true,
+    );
+    if (!mounted) return;
+    setState(() => _user = updated);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(
+        backgroundColor: Color(0xFF10B981),
+        content: Text('Selfie verified and saved to your HIKERS profile!'),
+      ),
+    );
+  }
+
+  Future<void> _captureIdDocument() async {
+    if (_user == null) return;
+    final photo = await showPhotoVerificationModal(
+      context,
+      title: 'South African ID Photo',
+      subtitle: 'Take a clear picture of your South African ID book or smart card.',
+      kind: 'id',
+      existingPhoto: _user!.idDocumentPhotoUrl,
+    );
+    if (photo == null || !mounted) return;
+
+    final updated = await _authService.updateProfile(
+      current: _user!,
+      idDocumentPhotoUrl: photo,
+    );
+    if (!mounted) return;
+    setState(() => _user = updated);
+  }
+
+  Future<void> _editEmergencyContact() async {
+    if (_user == null) return;
+    final nameCtrl = TextEditingController(text: _user!.emergencyContactName ?? '');
+    final phoneCtrl = TextEditingController(text: _user!.emergencyContactPhone ?? '');
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        title: const Text('Emergency Safety Contact', style: TextStyle(color: Colors.white, fontSize: 16)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+              decoration: const InputDecoration(
+                labelText: 'Contact Name',
+                labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: phoneCtrl,
+              keyboardType: TextInputType.phone,
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+              decoration: const InputDecoration(
+                labelText: 'Contact Phone (+27...)',
+                labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel', style: TextStyle(color: Color(0xFF94A3B8))),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFF59E0B)),
+            child: const Text('Save', style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (saved == true && mounted) {
+      final updated = await _authService.updateProfile(
+        current: _user!,
+        emergencyContactName: nameCtrl.text.trim(),
+        emergencyContactPhone: phoneCtrl.text.trim(),
+      );
+      if (mounted) setState(() => _user = updated);
+    }
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
   }
 
   @override
@@ -111,14 +302,13 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
       headerLabel: 'HIKERS Passenger Client',
       topActions: topActions,
       child: Container(
-        color: const Color(0xFF0F172A), // bg-slate-900 like simulator
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Top Action Row: Logo + Logout + SOS Beacon
-              Row(
+        color: const Color(0xFF0F172A),
+        child: Column(
+          children: [
+            // Header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
@@ -132,9 +322,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            widget.currentUser != null
-                                ? 'Hi, ${widget.currentUser!.name.split(' ').first}'
-                                : 'HIKERS',
+                            _user != null ? 'Hi, ${_user!.name.split(' ').first}' : 'HIKERS',
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontWeight: FontWeight.w900,
@@ -180,7 +368,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                           ),
                         ),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFE11D48), // rose-600
+                          backgroundColor: const Color(0xFFE11D48),
                           elevation: 4,
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                           minimumSize: Size.zero,
@@ -194,362 +382,945 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+            ),
 
-              // 1. Simulated Map Viewport (matching simulator.html)
-              Container(
-                height: 170,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF020617), // bg-slate-950
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFF1E293B)),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Stack(
-                    children: [
-                      const Positioned.fill(
-                        child: CustomPaint(painter: _DotGridPainter()),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            // Route pill
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF0F172A).withOpacity(0.85),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0xFF334155)),
-                              ),
-                              child: const Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Flexible(
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.location_on, size: 13, color: Color(0xFFF59E0B)),
-                                        SizedBox(width: 3),
-                                        Flexible(
-                                          child: Text(
-                                            'Sandton Gautrain',
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.w600),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: EdgeInsets.symmetric(horizontal: 4),
-                                    child: Text('→', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
-                                  ),
-                                  Flexible(
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.flag, size: 13, color: Color(0xFF10B981)),
-                                        SizedBox(width: 3),
-                                        Flexible(
-                                          child: Text(
-                                            'Rosebank Mall',
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.w600),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+            // Body Tab View
+            Expanded(
+              child: _activeTab == 0
+                  ? _buildRideTab()
+                  : _activeTab == 1
+                      ? _buildTripsTab()
+                      : _buildProfileTab(),
+            ),
 
-                            // Center Map Graphic
-                            Column(
-                              children: [
-                                Image.asset('assets/logo.png', width: 42, height: 42, fit: BoxFit.contain),
-                                const SizedBox(height: 4),
-                                const Text(
-                                  'Gauteng Live Telemetry',
-                                  style: TextStyle(color: Color(0xFF475569), fontSize: 10, fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
+            // Bottom Navigation Bar (Ride | Trips | Profile)
+            Container(
+              decoration: const BoxDecoration(
+                color: Color(0xFF020617),
+                border: Border(top: BorderSide(color: Color(0xFF1E293B))),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  _buildNavItem(0, Icons.local_taxi, 'Ride'),
+                  _buildNavItem(1, Icons.receipt_long, 'Trips'),
+                  _buildNavItem(2, Icons.person, 'Profile'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-                            // Status pill
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF59E0B).withOpacity(0.15),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: const Color(0xFFF59E0B).withOpacity(0.35),
-                                ),
-                              ),
-                              child: Text(
-                                _statusText,
-                                style: const TextStyle(
-                                  color: Color(0xFFFCD34D),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+  Widget _buildNavItem(int index, IconData icon, String label) {
+    final active = _activeTab == index;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _activeTab = index),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 19,
+                color: active ? const Color(0xFFF59E0B) : const Color(0xFF64748B),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                  color: active ? const Color(0xFFF59E0B) : const Color(0xFF64748B),
                 ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
-              const SizedBox(height: 16),
-
-                  // 2. Active Trip Box (when driver is en-route or in progress)
-                  if (_rideState == 'en_route')
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 16),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF3B82F6).withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0xFF3B82F6).withOpacity(0.4)),
+  Widget _buildRideTab() {
+    final isLocked = _rideState == 'matching' || _rideState == 'en_route' || _rideState == 'rating';
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Photo verification reminder banner if not yet selfie-verified
+          if (_user != null && !_user!.photoVerified)
+            GestureDetector(
+              onTap: _captureSelfie,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.45)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.camera_alt, size: 16, color: Color(0xFFF59E0B)),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Tap to take verification selfie for trusted rider status',
+                        style: TextStyle(
+                          color: Color(0xFFFCD34D),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Row(
+                    ),
+                    Icon(Icons.chevron_right, size: 16, color: Color(0xFFF59E0B)),
+                  ],
+                ),
+              ),
+            ),
+
+          // Route Picker
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E293B),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF334155)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.route, size: 16, color: Color(0xFFF59E0B)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButton<int>(
+                    isExpanded: true,
+                    isDense: true,
+                    value: _selectedRouteIdx,
+                    dropdownColor: const Color(0xFF1E293B),
+                    underline: const SizedBox(),
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                    items: List.generate(_routes.length, (i) {
+                      final r = _routes[i];
+                      return DropdownMenuItem(
+                        value: i,
+                        child: Text(
+                          '${r['origin']} → ${r['dest']} (${r['distanceKm']} km)',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }),
+                    onChanged: isLocked
+                        ? null
+                        : (val) {
+                            if (val != null) {
+                              setState(() {
+                                _selectedRouteIdx = val;
+                                _customOfferFare = null;
+                                _statusText = 'Ready to Book (${_routes[val]['distanceKm']} km)';
+                              });
+                            }
+                          },
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // 1. Simulated Map Viewport
+          Container(
+            height: 150,
+            decoration: BoxDecoration(
+              color: const Color(0xFF020617),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFF1E293B)),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Stack(
+                children: [
+                  const Positioned.fill(child: CustomPaint(painter: _DotGridPainter())),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0F172A).withOpacity(0.85),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFF334155)),
+                          ),
+                          child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                'DRIVER ASSIGNED',
-                                style: TextStyle(
-                                  color: Color(0xFF60A5FA),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 11,
+                              Flexible(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.location_on, size: 13, color: Color(0xFFF59E0B)),
+                                    const SizedBox(width: 3),
+                                    Flexible(
+                                      child: Text(
+                                        _route['origin'] as String,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Color(0xFF94A3B8),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              Text(
-                                'ETA 3 mins',
-                                style: TextStyle(
-                                  color: Color(0xFF34D399),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 11,
+                              const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 4),
+                                child: Text('→', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                              ),
+                              Flexible(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.flag, size: 13, color: Color(0xFF10B981)),
+                                    const SizedBox(width: 3),
+                                    Flexible(
+                                      child: Text(
+                                        _route['dest'] as String,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Color(0xFF94A3B8),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Sipho Ndlovu • Toyota Corolla Quest',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                          const Text(
-                            'Plate: GP 849-210 • 4.92 Rating (PrDP Verified)',
-                            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
-                          ),
-                          const SizedBox(height: 10),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF10B981),
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            onPressed: _handleCompleteRide,
-                            child: const Center(
-                              child: Text(
-                                'SIMULATE RIDE ARRIVAL & FINISH',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                  // 3. Choose Ride Category Heading
-                  const Text(
-                    'Choose Ride Category',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFCBD5E1),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Vehicle Category Cards (Standard, Comfort, Bakkie)
-                  ..._categories.map((cat) {
-                    final isSelected = _selectedClass == cat['class'];
-                    final price = cat['price'] as double;
-
-                    return GestureDetector(
-                      onTap: _rideState == 'matching' || _rideState == 'en_route'
-                          ? null
-                          : () => setState(() => _selectedClass = cat['class']),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? const Color(0xFFF59E0B).withOpacity(0.12)
-                              : const Color(0xFF1E293B).withOpacity(0.5),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isSelected ? const Color(0xFFF59E0B) : const Color(0xFF1E293B),
-                            width: isSelected ? 1.5 : 1,
-                          ),
                         ),
-                        child: Row(
+                        Column(
                           children: [
-                            Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? const Color(0xFFF59E0B).withOpacity(0.18)
-                                    : const Color(0xFF0F172A),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                cat['icon'] as IconData,
-                                color: const Color(0xFFF59E0B),
-                                size: 20,
-                              ),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.asset('assets/logo.png', width: 38, height: 38, fit: BoxFit.cover),
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    cat['title'],
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    cat['desc'],
-                                    style: const TextStyle(
-                                      fontSize: 10,
-                                      color: Color(0xFF94A3B8),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Text(
-                              'R${price.toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w900,
-                                color: Color(0xFFF59E0B),
-                                fontFamily: 'monospace',
-                              ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'SA Live Telemetry',
+                              style: TextStyle(color: Color(0xFF475569), fontSize: 10, fontWeight: FontWeight.w600),
                             ),
                           ],
                         ),
-                      ),
-                    );
-                  }),
-
-                  const SizedBox(height: 10),
-
-                  // 4. Payment Mode Row
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF1E293B).withOpacity(0.6),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFF334155)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Text(
-                          'Payment:',
-                          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-                        ),
-                        const SizedBox(width: 8),
-                        const Icon(Icons.payments_outlined, size: 16, color: Color(0xFFF59E0B)),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: DropdownButton<String>(
-                            isExpanded: true,
-                            isDense: true,
-                            alignment: AlignmentDirectional.centerEnd,
-                            value: _paymentMethod,
-                            dropdownColor: const Color(0xFF1E293B),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF59E0B).withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.35)),
+                          ),
+                          child: Text(
+                            _statusText,
                             style: const TextStyle(
-                              color: Color(0xFFF59E0B),
+                              color: Color(0xFFFCD34D),
+                              fontSize: 11,
                               fontWeight: FontWeight.bold,
-                              fontSize: 12,
                             ),
-                            underline: const SizedBox(),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'cash',
-                                child: Text('Cash to Driver', overflow: TextOverflow.ellipsis),
-                              ),
-                              DropdownMenuItem(
-                                value: 'ozow',
-                                child: Text('Ozow Instant EFT', overflow: TextOverflow.ellipsis),
-                              ),
-                              DropdownMenuItem(
-                                value: 'peach',
-                                child: Text('Peach Card', overflow: TextOverflow.ellipsis),
-                              ),
-                            ],
-                            onChanged: (val) {
-                              if (val != null) setState(() => _paymentMethod = val);
-                            },
                           ),
                         ),
                       ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  // 5. Main Action Button
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFF59E0B),
-                      foregroundColor: const Color(0xFF0F172A),
-                      elevation: 6,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                    ),
-                    onPressed: _rideState == 'matching'
-                        ? null
-                        : _rideState == 'en_route'
-                            ? _handleCompleteRide
-                            : _handleRequestRide,
-                    child: Text(
-                      _rideState == 'matching'
-                          ? 'MATCHING NEAREST DRIVER...'
-                          : _rideState == 'en_route'
-                              ? 'DRIVER ARRIVING • VIEW TRIP'
-                              : 'REQUEST HIKERS RIDE',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1,
-                      ),
                     ),
                   ),
                 ],
               ),
             ),
           ),
+
+          const SizedBox(height: 14),
+
+          // Active Matching / En Route / Rating cards
+          if (_rideState == 'matching')
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B).withOpacity(0.12),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFF59E0B)),
+              ),
+              child: Row(
+                children: [
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFF59E0B)),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      'Matching nearest Admin-verified driver...',
+                      style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _handleCancelRide,
+                    child: const Text('Cancel', style: TextStyle(color: Color(0xFFFB7185), fontSize: 12)),
+                  ),
+                ],
+              ),
+            ),
+
+          if (_rideState == 'en_route')
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF3B82F6).withOpacity(0.1),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFF3B82F6).withOpacity(0.4)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'DRIVER ASSIGNED',
+                        style: TextStyle(color: Color(0xFF60A5FA), fontWeight: FontWeight.bold, fontSize: 11),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF59E0B).withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'TRIP PIN: 4829',
+                          style: TextStyle(
+                            color: Color(0xFFF59E0B),
+                            fontWeight: FontWeight.w900,
+                            fontSize: 11,
+                            fontFamily: 'monospace',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Sipho Ndlovu • Toyota Corolla Quest',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  const Text(
+                    'Plate: GP 849-210 • 4.92 Rating (PrDP Verified)',
+                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF10B981),
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          onPressed: _handleArriveAndPromptRating,
+                          child: const Text(
+                            'COMPLETE RIDE',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: _handleCancelRide,
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(color: Color(0xFFE11D48)),
+                          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        child: const Text('Cancel', style: TextStyle(color: Color(0xFFFB7185), fontSize: 11)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+          if (_rideState == 'rating')
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF10B981).withOpacity(0.12),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFF10B981)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Trip Arrived • Fare R${_activeFare.toStringAsFixed(2)}',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(5, (i) {
+                      final star = i + 1;
+                      return IconButton(
+                        onPressed: () => setState(() => _driverRatingGiven = star),
+                        icon: Icon(
+                          star <= _driverRatingGiven ? Icons.star : Icons.star_border,
+                          color: const Color(0xFFF59E0B),
+                          size: 24,
+                        ),
+                      );
+                    }),
+                  ),
+                  ElevatedButton(
+                    onPressed: _submitRatingAndSaveTrip,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFF59E0B),
+                      foregroundColor: const Color(0xFF0F172A),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    child: const Text(
+                      'SUBMIT RATING & SAVE RECEIPT',
+                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          // 3. Choose Ride Category Heading
+          const Text(
+            'Choose Ride Category',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFFCBD5E1)),
+          ),
+          const SizedBox(height: 8),
+
+          ..._categories.map((cat) {
+            final isSelected = _selectedClass == cat['class'];
+            final price = _priceForCategory(cat);
+
+            return GestureDetector(
+              onTap: isLocked
+                  ? null
+                  : () => setState(() {
+                        _selectedClass = cat['class'] as VehicleClass;
+                        _customOfferFare = null;
+                      }),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? const Color(0xFFF59E0B).withOpacity(0.12)
+                      : const Color(0xFF1E293B).withOpacity(0.5),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isSelected ? const Color(0xFFF59E0B) : const Color(0xFF1E293B),
+                    width: isSelected ? 1.5 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? const Color(0xFFF59E0B).withOpacity(0.18)
+                            : const Color(0xFF0F172A),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(cat['icon'] as IconData, color: const Color(0xFFF59E0B), size: 19),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            cat['title'] as String,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
+                          ),
+                          Text(
+                            cat['desc'] as String,
+                            style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      'R${price.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFFF59E0B),
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+
+          // inDrive-style Offer Your Fare stepper
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E293B).withOpacity(0.6),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF334155)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Offer Your Fare:',
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      onPressed: isLocked
+                          ? null
+                          : () => setState(() {
+                                final minFare = (_standardPrice * 0.75).roundToDouble();
+                                _customOfferFare = (_activeFare - 5).clamp(minFare, 9999.0);
+                              }),
+                      icon: const Icon(Icons.remove_circle_outline, size: 18, color: Color(0xFFF59E0B)),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text(
+                        'R${_activeFare.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 13,
+                          fontFamily: 'monospace',
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: isLocked
+                          ? null
+                          : () => setState(() {
+                                _customOfferFare = _activeFare + 5;
+                              }),
+                      icon: const Icon(Icons.add_circle_outline, size: 18, color: Color(0xFFF59E0B)),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          // 4. Payment Mode Row
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E293B).withOpacity(0.6),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF334155)),
+            ),
+            child: Row(
+              children: [
+                const Text('Payment:', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+                const SizedBox(width: 8),
+                const Icon(Icons.payments_outlined, size: 16, color: Color(0xFFF59E0B)),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: DropdownButton<String>(
+                    isExpanded: true,
+                    isDense: true,
+                    alignment: AlignmentDirectional.centerEnd,
+                    value: _paymentMethod,
+                    dropdownColor: const Color(0xFF1E293B),
+                    style: const TextStyle(
+                      color: Color(0xFFF59E0B),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                    ),
+                    underline: const SizedBox(),
+                    items: const [
+                      DropdownMenuItem(value: 'cash', child: Text('Cash to Driver', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'ozow', child: Text('Ozow Instant EFT', overflow: TextOverflow.ellipsis)),
+                      DropdownMenuItem(value: 'peach', child: Text('Peach Card', overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: isLocked
+                        ? null
+                        : (val) {
+                            if (val != null) setState(() => _paymentMethod = val);
+                          },
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // 5. Main Action Button
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFF59E0B),
+              foregroundColor: const Color(0xFF0F172A),
+              elevation: 6,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              padding: const EdgeInsets.symmetric(vertical: 15),
+            ),
+            onPressed: isLocked ? null : _handleRequestRide,
+            child: Text(
+              _rideState == 'matching'
+                  ? 'MATCHING NEAREST DRIVER...'
+                  : 'REQUEST RIDE • R${_activeFare.toStringAsFixed(2)}',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 0.8),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTripsTab() {
+    final totalSpent = _trips.fold<double>(0, (sum, t) => sum + t.fareZar);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(14),
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              Column(
+                children: [
+                  Text(
+                    '${_trips.length}',
+                    style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
+                  ),
+                  const Text('Total Trips', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+                ],
+              ),
+              Column(
+                children: [
+                  Text(
+                    'R ${totalSpent.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      color: Color(0xFFF59E0B),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                  const Text('Total Spent', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const Text(
+          'Your Trip Receipts & History',
+          style: TextStyle(color: Color(0xFFCBD5E1), fontWeight: FontWeight.bold, fontSize: 13),
+        ),
+        const SizedBox(height: 8),
+        ..._trips.map((t) {
+          return Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E293B),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFF334155)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${t.id} • ${t.timestamp}',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'R${t.fareZar.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        color: Color(0xFFF59E0B),
+                        fontWeight: FontWeight.w900,
+                        fontFamily: 'monospace',
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  t.routeLabel,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Driver: ${t.counterpartName} • ${t.vehicleClass} (${t.paymentMethod.toUpperCase()})',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      t.status,
+                      style: const TextStyle(
+                        color: Color(0xFF34D399),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildProfileTab() {
+    final user = _user;
+    final maskedId = (user?.saIdNumber != null && user!.saIdNumber!.length >= 13)
+        ? '${user.saIdNumber!.substring(0, 6)} •••• ${user.saIdNumber!.substring(10)}'
+        : 'Not provided';
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      children: [
+        // Rider Profile Hero Card
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: Row(
+            children: [
+              VerificationPhotoThumbnail(
+                dataUrl: user?.profilePhotoUrl,
+                size: 62,
+                fallbackIcon: Icons.person,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      user?.name ?? 'HIKERS Passenger',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                    ),
+                    Text(
+                      user?.phone ?? '+27 83 123 4567',
+                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(
+                          user?.photoVerified == true ? Icons.verified : Icons.pending_outlined,
+                          size: 13,
+                          color: user?.photoVerified == true
+                              ? const Color(0xFF34D399)
+                              : const Color(0xFFF59E0B),
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            user?.photoVerified == true
+                                ? 'Selfie Verified • ${(user?.rating ?? 5.0).toStringAsFixed(2)} Rating'
+                                : 'Selfie Unverified • ${(user?.rating ?? 5.0).toStringAsFixed(2)} Rating',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: user?.photoVerified == true
+                                  ? const Color(0xFF34D399)
+                                  : const Color(0xFFF59E0B),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Photo Identity Verification Section
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Identity & Photo Verification',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'South African ID: $maskedId',
+                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+              ),
+              const SizedBox(height: 10),
+              ElevatedButton.icon(
+                onPressed: _captureSelfie,
+                icon: const Icon(Icons.camera_alt, size: 16),
+                label: Text(
+                  user?.photoVerified == true
+                      ? 'RETAKE VERIFICATION SELFIE'
+                      : 'TAKE VERIFICATION SELFIE',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFF59E0B),
+                  foregroundColor: const Color(0xFF0F172A),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _captureIdDocument,
+                icon: Icon(
+                  user?.idDocumentPhotoUrl != null ? Icons.check_circle : Icons.credit_card,
+                  size: 16,
+                  color: user?.idDocumentPhotoUrl != null
+                      ? const Color(0xFF34D399)
+                      : const Color(0xFFCBD5E1),
+                ),
+                label: Text(
+                  user?.idDocumentPhotoUrl != null
+                      ? 'SA ID PHOTO VERIFIED (UPDATE)'
+                      : 'CAPTURE SA ID CARD PHOTO',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: user?.idDocumentPhotoUrl != null
+                        ? const Color(0xFF34D399)
+                        : const Color(0xFFCBD5E1),
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: Color(0xFF334155)),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Safety Emergency Contact
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.contact_emergency, color: Color(0xFFE11D48), size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Emergency Contact (SOS)',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                    Text(
+                      (user?.emergencyContactName != null && user!.emergencyContactName!.isNotEmpty)
+                          ? '${user.emergencyContactName} (${user.emergencyContactPhone ?? ''})'
+                          : 'Tap to add trusted contact',
+                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: _editEmergencyContact,
+                child: const Text('Edit', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        if (widget.onLogout != null)
+          OutlinedButton.icon(
+            onPressed: widget.onLogout,
+            icon: const Icon(Icons.logout, size: 16, color: Color(0xFFFB7185)),
+            label: const Text(
+              'SIGN OUT OF HIKERS',
+              style: TextStyle(color: Color(0xFFFB7185), fontWeight: FontWeight.bold, fontSize: 12),
+            ),
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: Color(0xFFE11D48)),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+      ],
     );
   }
 }

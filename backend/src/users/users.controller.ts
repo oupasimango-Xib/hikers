@@ -16,6 +16,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import {
   User,
   UserRole,
+  UserStatus,
   DriverVerificationStatus,
 } from './entities/user.entity';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -55,6 +56,13 @@ export class UsersController {
     return this.usersService.findAllDrivers(status);
   }
 
+  @Get('passengers')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SAFETY_OPS)
+  async getPassengersList() {
+    return this.usersService.findAllPassengers();
+  }
+
   @Patch('drivers/:id/verify')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.SAFETY_OPS)
@@ -63,5 +71,15 @@ export class UsersController {
     @Body() dto: VerifyDriverDto,
   ) {
     return this.usersService.verifyDriver(driverId, dto);
+  }
+
+  @Patch(':id/status')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SAFETY_OPS)
+  async setAccountStatus(
+    @Param('id') targetUserId: string,
+    @Body('status') status: UserStatus,
+  ) {
+    return this.usersService.setAccountStatus(targetUserId, status);
   }
 }

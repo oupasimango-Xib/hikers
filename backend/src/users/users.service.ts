@@ -62,6 +62,28 @@ export class UsersService {
     return this.userRepository.find({ where, order: { createdAt: 'DESC' } });
   }
 
+  async findAllPassengers(): Promise<User[]> {
+    return this.userRepository.find({
+      where: { role: UserRole.PASSENGER },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  async setAccountStatus(id: string, status: UserStatus): Promise<User> {
+    if (!Object.values(UserStatus).includes(status)) {
+      throw new BadRequestException('Invalid account status');
+    }
+    const user = await this.findById(id);
+    if (user.role === UserRole.ADMIN || user.role === UserRole.SAFETY_OPS) {
+      throw new BadRequestException('Cannot change admin account status here');
+    }
+    user.status = status;
+    if (status === UserStatus.SUSPENDED) {
+      user.isOnline = false;
+    }
+    return this.userRepository.save(user);
+  }
+
   async verifyDriver(id: string, dto: VerifyDriverDto): Promise<User> {
     const driver = await this.findById(id);
     if (driver.role !== UserRole.DRIVER) {

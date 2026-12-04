@@ -7,6 +7,7 @@ class HikersAuthUser {
   final String phone;
   final String name;
   final String role; // 'passenger' | 'driver' | 'admin' | 'safety_ops'
+  final String status; // 'active' | 'pending_verification' | 'suspended'
   final String verificationStatus; // 'unverified' | 'submitted' | 'verified' | 'rejected'
   final String? email;
   final String? saIdNumber;
@@ -17,6 +18,13 @@ class HikersAuthUser {
   final String? vehicleColor;
   final String? vehicleClass;
   final String? prdpNumber;
+  final String? profilePhotoUrl;
+  final String? idDocumentPhotoUrl;
+  final String? vehiclePhotoUrl;
+  final bool photoVerified;
+  final String? emergencyContactName;
+  final String? emergencyContactPhone;
+  final double rating;
   final String? accessToken;
   final bool isOnline;
 
@@ -25,6 +33,7 @@ class HikersAuthUser {
     required this.phone,
     required this.name,
     required this.role,
+    this.status = 'active',
     this.verificationStatus = 'verified',
     this.email,
     this.saIdNumber,
@@ -35,6 +44,13 @@ class HikersAuthUser {
     this.vehicleColor,
     this.vehicleClass,
     this.prdpNumber,
+    this.profilePhotoUrl,
+    this.idDocumentPhotoUrl,
+    this.vehiclePhotoUrl,
+    this.photoVerified = false,
+    this.emergencyContactName,
+    this.emergencyContactPhone,
+    this.rating = 5.0,
     this.accessToken,
     this.isOnline = false,
   });
@@ -43,17 +59,27 @@ class HikersAuthUser {
   bool get isDriverVerified => verificationStatus == 'verified';
 
   HikersAuthUser copyWith({
+    String? name,
+    String? email,
+    String? status,
     String? verificationStatus,
+    String? profilePhotoUrl,
+    String? idDocumentPhotoUrl,
+    String? vehiclePhotoUrl,
+    bool? photoVerified,
+    String? emergencyContactName,
+    String? emergencyContactPhone,
     bool? isOnline,
     String? accessToken,
   }) {
     return HikersAuthUser(
       id: id,
       phone: phone,
-      name: name,
+      name: name ?? this.name,
       role: role,
+      status: status ?? this.status,
       verificationStatus: verificationStatus ?? this.verificationStatus,
-      email: email,
+      email: email ?? this.email,
       saIdNumber: saIdNumber,
       licenseNumber: licenseNumber,
       vehicleMake: vehicleMake,
@@ -62,6 +88,13 @@ class HikersAuthUser {
       vehicleColor: vehicleColor,
       vehicleClass: vehicleClass,
       prdpNumber: prdpNumber,
+      profilePhotoUrl: profilePhotoUrl ?? this.profilePhotoUrl,
+      idDocumentPhotoUrl: idDocumentPhotoUrl ?? this.idDocumentPhotoUrl,
+      vehiclePhotoUrl: vehiclePhotoUrl ?? this.vehiclePhotoUrl,
+      photoVerified: photoVerified ?? this.photoVerified,
+      emergencyContactName: emergencyContactName ?? this.emergencyContactName,
+      emergencyContactPhone: emergencyContactPhone ?? this.emergencyContactPhone,
+      rating: rating,
       accessToken: accessToken ?? this.accessToken,
       isOnline: isOnline ?? this.isOnline,
     );
@@ -72,7 +105,10 @@ class HikersAuthUser {
         'phone': phone,
         'name': name,
         'role': role,
+        'status': status,
         'verificationStatus': verificationStatus,
+        'photoVerified': photoVerified,
+        'rating': rating,
         'isOnline': isOnline,
         if (email != null) 'email': email,
         if (saIdNumber != null) 'saIdNumber': saIdNumber,
@@ -83,6 +119,11 @@ class HikersAuthUser {
         if (vehicleColor != null) 'vehicleColor': vehicleColor,
         if (vehicleClass != null) 'vehicleClass': vehicleClass,
         if (prdpNumber != null) 'prdpNumber': prdpNumber,
+        if (profilePhotoUrl != null) 'profilePhotoUrl': profilePhotoUrl,
+        if (idDocumentPhotoUrl != null) 'idDocumentPhotoUrl': idDocumentPhotoUrl,
+        if (vehiclePhotoUrl != null) 'vehiclePhotoUrl': vehiclePhotoUrl,
+        if (emergencyContactName != null) 'emergencyContactName': emergencyContactName,
+        if (emergencyContactPhone != null) 'emergencyContactPhone': emergencyContactPhone,
         if (accessToken != null) 'accessToken': accessToken,
       };
 
@@ -93,6 +134,7 @@ class HikersAuthUser {
       phone: (json['phone'] ?? '').toString(),
       name: (json['name'] ?? 'Hikers User').toString(),
       role: role,
+      status: (json['status'] ?? 'active').toString(),
       verificationStatus: (json['verificationStatus'] ??
               (role == 'driver' ? 'submitted' : 'verified'))
           .toString(),
@@ -106,6 +148,15 @@ class HikersAuthUser {
       vehicleColor: json['vehicleColor'] as String?,
       vehicleClass: json['vehicleClass'] as String?,
       prdpNumber: json['prdpNumber'] as String?,
+      profilePhotoUrl: json['profilePhotoUrl'] as String?,
+      idDocumentPhotoUrl: json['idDocumentPhotoUrl'] as String?,
+      vehiclePhotoUrl: json['vehiclePhotoUrl'] as String?,
+      photoVerified: json['photoVerified'] == true,
+      emergencyContactName: json['emergencyContactName'] as String?,
+      emergencyContactPhone: json['emergencyContactPhone'] as String?,
+      rating: (json['rating'] is num)
+          ? (json['rating'] as num).toDouble()
+          : double.tryParse((json['rating'] ?? '5.0').toString()) ?? 5.0,
       accessToken: json['accessToken'] as String?,
     );
   }
@@ -425,6 +476,9 @@ class AuthService {
     String? vehicleColor,
     String? vehicleClass,
     String? prdpNumber,
+    String? profilePhotoUrl,
+    String? idDocumentPhotoUrl,
+    String? vehiclePhotoUrl,
   }) async {
     final normalized = normalizePhone(phone);
     final trimmedCode = code.trim();
@@ -470,6 +524,9 @@ class AuthService {
             if (vehicleColor != null && vehicleColor.trim().isNotEmpty) 'vehicleColor': vehicleColor.trim(),
             if (vehicleClass != null && vehicleClass.trim().isNotEmpty) 'vehicleClass': vehicleClass.trim(),
             if (prdpNumber != null && prdpNumber.trim().isNotEmpty) 'prdpNumber': prdpNumber.trim(),
+            if (profilePhotoUrl != null && profilePhotoUrl.isNotEmpty) 'profilePhotoUrl': profilePhotoUrl,
+            if (idDocumentPhotoUrl != null && idDocumentPhotoUrl.isNotEmpty) 'idDocumentPhotoUrl': idDocumentPhotoUrl,
+            if (vehiclePhotoUrl != null && vehiclePhotoUrl.isNotEmpty) 'vehiclePhotoUrl': vehiclePhotoUrl,
           },
         );
 
@@ -566,6 +623,10 @@ class AuthService {
       vehicleColor: vehicleColor?.trim(),
       vehicleClass: vehicleClass?.trim() ?? 'standard',
       prdpNumber: prdpNumber?.trim(),
+      profilePhotoUrl: profilePhotoUrl,
+      idDocumentPhotoUrl: idDocumentPhotoUrl,
+      vehiclePhotoUrl: vehiclePhotoUrl,
+      photoVerified: profilePhotoUrl != null && profilePhotoUrl.isNotEmpty,
       isOnline: false,
     );
     await _saveLocalUser(newUser);
@@ -653,6 +714,208 @@ class AuthService {
       isOnline: status == 'rejected' ? false : driver.isOnline,
     );
     await _saveLocalUser(updated);
+    return updated;
+  }
+
+  /// Update user profile (photos, verification badge, emergency contact)
+  Future<HikersAuthUser> updateProfile({
+    required HikersAuthUser current,
+    String? name,
+    String? email,
+    String? profilePhotoUrl,
+    String? idDocumentPhotoUrl,
+    String? vehiclePhotoUrl,
+    bool? photoVerified,
+    String? emergencyContactName,
+    String? emergencyContactPhone,
+  }) async {
+    if (useBackend && current.accessToken != null) {
+      try {
+        final response = await _dio.patch(
+          '/users/me',
+          data: {
+            if (name != null) 'name': name,
+            if (email != null) 'email': email,
+            if (profilePhotoUrl != null) 'profilePhotoUrl': profilePhotoUrl,
+            if (idDocumentPhotoUrl != null) 'idDocumentPhotoUrl': idDocumentPhotoUrl,
+            if (vehiclePhotoUrl != null) 'vehiclePhotoUrl': vehiclePhotoUrl,
+            if (photoVerified != null) 'photoVerified': photoVerified,
+            if (emergencyContactName != null) 'emergencyContactName': emergencyContactName,
+            if (emergencyContactPhone != null) 'emergencyContactPhone': emergencyContactPhone,
+          },
+          options: Options(headers: {'Authorization': 'Bearer ${current.accessToken}'}),
+        );
+        final json = Map<String, dynamic>.from(response.data as Map);
+        json['accessToken'] = current.accessToken;
+        final updated = HikersAuthUser.fromJson(json);
+        await _saveLocalUser(updated);
+        return updated;
+      } catch (_) {}
+    }
+
+    final updated = current.copyWith(
+      name: name,
+      email: email,
+      profilePhotoUrl: profilePhotoUrl,
+      idDocumentPhotoUrl: idDocumentPhotoUrl,
+      vehiclePhotoUrl: vehiclePhotoUrl,
+      photoVerified: photoVerified,
+      emergencyContactName: emergencyContactName,
+      emergencyContactPhone: emergencyContactPhone,
+    );
+    await _saveLocalUser(updated);
+    return updated;
+  }
+
+  /// Admin: List all registered passengers
+  Future<List<HikersAuthUser>> listPassengersForAdmin(HikersAuthUser admin) async {
+    if (useBackend && admin.accessToken != null) {
+      try {
+        final response = await _dio.get(
+          '/users/passengers',
+          options: Options(headers: {'Authorization': 'Bearer ${admin.accessToken}'}),
+        );
+        final list = response.data as List;
+        return list
+            .map((e) => HikersAuthUser.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      } catch (_) {}
+    }
+
+    final localUsers = await _loadLocalUsers();
+    return localUsers.values
+        .where((u) => u['role'] == 'passenger')
+        .map(HikersAuthUser.fromJson)
+        .toList();
+  }
+
+  /// Admin: Suspend or Reactivate a user account
+  Future<HikersAuthUser?> setAccountStatus({
+    required HikersAuthUser admin,
+    required HikersAuthUser target,
+    required String status, // 'active' | 'suspended'
+  }) async {
+    if (useBackend && admin.accessToken != null) {
+      try {
+        final response = await _dio.patch(
+          '/users/${target.id}/status',
+          data: {'status': status},
+          options: Options(headers: {'Authorization': 'Bearer ${admin.accessToken}'}),
+        );
+        final updated = HikersAuthUser.fromJson(Map<String, dynamic>.from(response.data as Map));
+        await _saveLocalUser(updated);
+        return updated;
+      } catch (_) {}
+    }
+
+    final updated = target.copyWith(
+      status: status,
+      isOnline: status == 'suspended' ? false : target.isOnline,
+    );
+    await _saveLocalUser(updated);
+    return updated;
+  }
+}
+
+class TripRecord {
+  final String id;
+  final String routeLabel;
+  final String vehicleClass;
+  final String paymentMethod;
+  final double fareZar;
+  final String counterpartName; // Driver name (for passenger) or Passenger name (for driver)
+  final String status; // 'COMPLETED' | 'CANCELLED'
+  final int? rating;
+  final String timestamp;
+
+  const TripRecord({
+    required this.id,
+    required this.routeLabel,
+    required this.vehicleClass,
+    required this.paymentMethod,
+    required this.fareZar,
+    required this.counterpartName,
+    required this.status,
+    this.rating,
+    required this.timestamp,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'routeLabel': routeLabel,
+        'vehicleClass': vehicleClass,
+        'paymentMethod': paymentMethod,
+        'fareZar': fareZar,
+        'counterpartName': counterpartName,
+        'status': status,
+        if (rating != null) 'rating': rating,
+        'timestamp': timestamp,
+      };
+
+  factory TripRecord.fromJson(Map<String, dynamic> json) {
+    return TripRecord(
+      id: (json['id'] ?? '').toString(),
+      routeLabel: (json['routeLabel'] ?? '').toString(),
+      vehicleClass: (json['vehicleClass'] ?? 'Standard').toString(),
+      paymentMethod: (json['paymentMethod'] ?? 'cash').toString(),
+      fareZar: (json['fareZar'] as num?)?.toDouble() ?? 0.0,
+      counterpartName: (json['counterpartName'] ?? '').toString(),
+      status: (json['status'] ?? 'COMPLETED').toString(),
+      rating: json['rating'] as int?,
+      timestamp: (json['timestamp'] ?? '').toString(),
+    );
+  }
+}
+
+class TripHistoryStore {
+  static const String _key = 'hikers_trip_history_v1';
+
+  static final List<TripRecord> _defaultTrips = [
+    const TripRecord(
+      id: 'HIK-8410',
+      routeLabel: 'Sandton Gautrain → Rosebank Mall',
+      vehicleClass: 'Standard',
+      paymentMethod: 'ozow',
+      fareZar: 48.0,
+      counterpartName: 'Sipho Ndlovu',
+      status: 'COMPLETED',
+      rating: 5,
+      timestamp: 'Yesterday, 17:40',
+    ),
+    const TripRecord(
+      id: 'HIK-8392',
+      routeLabel: 'Rosebank → O.R. Tambo Airport',
+      vehicleClass: 'Comfort',
+      paymentMethod: 'peach',
+      fareZar: 245.0,
+      counterpartName: 'Nomsa Khumalo',
+      status: 'COMPLETED',
+      rating: 5,
+      timestamp: 'Mon, 08:15',
+    ),
+  ];
+
+  static Future<List<TripRecord>> loadTrips() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_key);
+      if (raw != null && raw.isNotEmpty) {
+        final list = jsonDecode(raw) as List;
+        return list
+            .map((e) => TripRecord.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      }
+    } catch (_) {}
+    return List<TripRecord>.from(_defaultTrips);
+  }
+
+  static Future<List<TripRecord>> addTrip(TripRecord trip) async {
+    final current = await loadTrips();
+    final updated = [trip, ...current];
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_key, jsonEncode(updated.map((t) => t.toJson()).toList()));
+    } catch (_) {}
     return updated;
   }
 }

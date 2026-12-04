@@ -123,6 +123,9 @@ export class AuthService {
       licenseNumber?: string;
       vehicleColor?: string;
       vehicleClass?: string;
+      profilePhotoUrl?: string;
+      idDocumentPhotoUrl?: string;
+      vehiclePhotoUrl?: string;
     },
   ): Promise<{
     user: User;
@@ -189,6 +192,10 @@ export class AuthService {
         licenseNumber: profileData?.licenseNumber,
         vehicleColor: profileData?.vehicleColor,
         vehicleClass: profileData?.vehicleClass || 'standard',
+        profilePhotoUrl: profileData?.profilePhotoUrl,
+        idDocumentPhotoUrl: profileData?.idDocumentPhotoUrl,
+        vehiclePhotoUrl: profileData?.vehiclePhotoUrl,
+        photoVerified: Boolean(profileData?.profilePhotoUrl),
       });
       await this.userRepository.save(user);
     } else if (name && !user.name) {

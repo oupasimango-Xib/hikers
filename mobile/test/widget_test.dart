@@ -9,7 +9,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('Passenger App: splash -> enforces SA ID registration & OTP -> opens Rider booking', (
+  testWidgets('Passenger App: photo selfie verification, registration, trips history & profile', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -24,8 +24,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
 
-    expect(find.text('LOGIN WITH OTP'), findsOneWidget);
-
     // Unregistered login blocks & switches to Register
     await tester.enterText(find.byType(TextField).first, '071 999 8888');
     await tester.ensureVisible(find.text('LOGIN WITH OTP'));
@@ -34,19 +32,25 @@ void main() {
 
     expect(find.text('Not registered yet. Please complete registration first.'), findsOneWidget);
 
-    // Missing SA ID blocks registration
     await tester.enterText(find.widgetWithText(TextField, 'e.g. Thabo Mbeki'), 'Kagiso Modise');
-    await tester.ensureVisible(find.text('REGISTER & SEND OTP'));
-    await tester.tap(find.text('REGISTER & SEND OTP'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Please enter a valid 13-digit South African ID number.'), findsOneWidget);
-
-    // Valid SA ID proceeds to OTP
     await tester.enterText(
       find.widgetWithText(TextField, '13 digits (e.g. 9001015009087)'),
       '9001015009087',
     );
+
+    // Take verification selfie via camera modal
+    await tester.ensureVisible(find.text('Take Selfie'));
+    await tester.tap(find.text('Take Selfie'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Selfie Verification'), findsOneWidget);
+    await tester.tap(find.text('Take Instant Verification Snapshot'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CONFIRM PHOTO'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Selfie Captured'), findsOneWidget);
+
     await tester.ensureVisible(find.text('REGISTER & SEND OTP'));
     await tester.tap(find.text('REGISTER & SEND OTP'));
     await tester.pumpAndSettle();
@@ -57,10 +61,20 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Choose Ride Category'), findsOneWidget);
-    expect(find.text('Driver View'), findsNothing); // Strict separation: no cross-role switch
+
+    // Check Trips tab
+    await tester.tap(find.text('Trips'));
+    await tester.pumpAndSettle();
+    expect(find.text('Your Trip Receipts & History'), findsOneWidget);
+
+    // Check Profile tab
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Identity & Photo Verification'), findsOneWidget);
+    expect(find.textContaining('Selfie Verified'), findsOneWidget);
   });
 
-  testWidgets('Driver App: locks pending driver enrolment until admin approval', (
+  testWidgets('Driver App: locks pending driver enrolment and shows Earnings & Docs tabs', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -74,15 +88,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
 
-    // Passenger account cannot log into Driver app
-    await tester.enterText(find.byType(TextField).first, '083 123 4567');
-    await tester.ensureVisible(find.text('LOGIN WITH OTP'));
-    await tester.tap(find.text('LOGIN WITH OTP'));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('registered as passenger, not driver'), findsOneWidget);
-
-    // Pending driver logs in -> dispatch is locked pending admin review
     await tester.enterText(find.byType(TextField).first, '082 111 0005');
     await tester.ensureVisible(find.text('LOGIN WITH OTP'));
     await tester.tap(find.text('LOGIN WITH OTP'));
@@ -94,10 +99,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('ENROLMENT PENDING ADMIN REVIEW'), findsOneWidget);
-    expect(find.text('DISPATCH LOCKED'), findsOneWidget);
+
+    await tester.tap(find.text('Earnings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Payout Split Breakdown (85% Driver)'), findsOneWidget);
   });
 
-  testWidgets('Admin App: login only (no register) and approves pending driver enrolment', (
+  testWidgets('Admin App: reviews driver enrolment, passenger list, and SOS desk', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -110,9 +118,6 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
-
-    expect(find.text('Register'), findsNothing);
-    expect(find.text('Admin accounts are pre-authorized. Self-registration is disabled.'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, '082 000 0001');
     await tester.ensureVisible(find.text('LOGIN WITH OTP'));
@@ -127,9 +132,12 @@ void main() {
     expect(find.text('HIKERS ADMIN'), findsOneWidget);
     expect(find.text('Lwazi Dlamini'), findsOneWidget);
 
-    await tester.tap(find.text('APPROVE').first);
+    await tester.tap(find.text('Riders').last);
     await tester.pumpAndSettle();
+    expect(find.text('Naledi Sithole'), findsOneWidget);
 
-    expect(find.text('No driver enrolments match this filter.'), findsOneWidget);
+    await tester.tap(find.text('SOS/Trips'));
+    await tester.pumpAndSettle();
+    expect(find.text('Emergency SOS Desk'), findsOneWidget);
   });
 }

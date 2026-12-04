@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Phone, User, CreditCard, Mail, KeyRound, ArrowLeft, ShieldCheck } from 'lucide-react';
+import { Phone, User, CreditCard, Mail, KeyRound, ArrowLeft, ShieldCheck, Camera } from 'lucide-react';
 
 export interface PassengerSession {
   id: string;
@@ -7,6 +7,11 @@ export interface PassengerSession {
   phone: string;
   saIdNumber?: string;
   email?: string;
+  profilePhotoUrl?: string;
+  idDocumentPhotoUrl?: string;
+  photoVerified?: boolean;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
   role: string;
   accessToken?: string;
 }
@@ -80,6 +85,7 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({ onAuthSucc
   const [name, setName] = useState('');
   const [saIdNumber, setSaIdNumber] = useState('');
   const [email, setEmail] = useState('');
+  const [selfiePhoto, setSelfiePhoto] = useState<string>('');
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ text: string; type: 'error' | 'info' } | null>(null);
@@ -179,6 +185,7 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({ onAuthSucc
                 name: name.trim(),
                 saIdNumber: saIdNumber.replace(/\s+/g, '').trim(),
                 ...(email.trim() ? { email: email.trim() } : {}),
+                ...(selfiePhoto ? { profilePhotoUrl: selfiePhoto } : {}),
               }
             : {}),
         }),
@@ -200,6 +207,8 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({ onAuthSucc
           phone: data.user.phone,
           saIdNumber: data.user.saIdNumber,
           email: data.user.email,
+          profilePhotoUrl: data.user.profilePhotoUrl || selfiePhoto || undefined,
+          photoVerified: Boolean(data.user.photoVerified || selfiePhoto),
           role: 'passenger',
           accessToken: data.accessToken,
         };
@@ -238,6 +247,8 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({ onAuthSucc
         phone: normalizedPhone,
         saIdNumber: saIdNumber.replace(/\s+/g, '').trim(),
         email: email.trim() || undefined,
+        profilePhotoUrl: selfiePhoto || undefined,
+        photoVerified: Boolean(selfiePhoto),
         role: 'passenger',
       };
       saveLocalPassenger(newUser);
@@ -348,6 +359,45 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({ onAuthSucc
                       placeholder="you@example.co.za"
                       className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-10 pr-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
                     />
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-800/70 border border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-200 flex items-center gap-1.5">
+                      <Camera className="w-4 h-4 text-amber-400" />
+                      Selfie Picture Verification
+                    </span>
+                    {selfiePhoto && (
+                      <span className="text-emerald-400 font-bold">Captured</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {selfiePhoto && (
+                      <img
+                        src={selfiePhoto}
+                        alt="Selfie Preview"
+                        className="w-11 h-11 rounded-lg object-cover border border-emerald-500"
+                      />
+                    )}
+                    <label className="flex-1 cursor-pointer text-center py-2 px-3 rounded-lg border border-amber-500/40 text-amber-400 text-xs font-bold hover:bg-amber-500/10 transition">
+                      {selfiePhoto ? 'Retake / Upload Photo' : 'Take Selfie / Upload Picture'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="user"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === 'string') setSelfiePhoto(reader.result);
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
                   </div>
                 </div>
               </>
