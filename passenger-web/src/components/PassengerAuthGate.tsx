@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Phone, User, CreditCard, Mail, KeyRound, ArrowLeft, ShieldCheck, Camera, X } from 'lucide-react';
+import { LiveCameraModal } from './LiveCameraModal';
 
 export interface PassengerSession {
   id: string;
@@ -92,6 +93,7 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
   const [saIdNumber, setSaIdNumber] = useState('');
   const [email, setEmail] = useState('');
   const [selfiePhoto, setSelfiePhoto] = useState<string>('');
+  const [showCameraModal, setShowCameraModal] = useState(false);
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ text: string; type: 'error' | 'info' } | null>(null);
@@ -402,24 +404,14 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
                         className="w-11 h-11 rounded-lg object-cover border border-emerald-500"
                       />
                     )}
-                    <label className="flex-1 cursor-pointer text-center py-2 px-3 rounded-lg border border-amber-500/40 text-amber-400 text-xs font-bold hover:bg-amber-500/10 transition">
-                      {selfiePhoto ? 'Retake / Upload Photo' : 'Take Selfie / Upload Picture'}
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="user"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          const reader = new FileReader();
-                          reader.onload = () => {
-                            if (typeof reader.result === 'string') setSelfiePhoto(reader.result);
-                          };
-                          reader.readAsDataURL(file);
-                        }}
-                      />
-                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowCameraModal(true)}
+                      className="flex-1 text-center py-2 px-3 rounded-lg border border-amber-500/40 text-amber-400 text-xs font-bold hover:bg-amber-500/10 transition flex items-center justify-center gap-1.5"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>{selfiePhoto ? 'Retake Live Selfie' : 'Open Camera & Take Selfie'}</span>
+                    </button>
                   </div>
                 </div>
               </>
@@ -509,6 +501,19 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
           </form>
         )}
       </div>
+
+      {showCameraModal && (
+        <LiveCameraModal
+          title="Registration Live Selfie"
+          subtitle="Take a live selfie with your camera so drivers can verify your identity."
+          facing="user"
+          onCapture={(url) => {
+            setSelfiePhoto(url);
+            setShowCameraModal(false);
+          }}
+          onClose={() => setShowCameraModal(false)}
+        />
+      )}
     </div>
   );
 };

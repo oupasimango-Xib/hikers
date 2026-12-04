@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { PassengerAuthGate, PassengerSession } from './components/PassengerAuthGate';
 import { PassengerMap } from './components/PassengerMap';
+import { LiveCameraModal } from './components/LiveCameraModal';
 
 const API_BASE = 'http://localhost:4000';
 const TRIPS_STORAGE_KEY = 'hikers_web_trips_v1';
@@ -259,6 +260,10 @@ export default function App() {
   const [ratingGiven, setRatingGiven] = useState<number>(5);
   const [notice, setNotice] = useState<string | null>(null);
   const [appDownloadPlatform, setAppDownloadPlatform] = useState<'android' | 'apple' | null>(null);
+  const [liveCameraPurpose, setLiveCameraPurpose] = useState<
+    'ride_pickup' | 'profile_selfie' | 'profile_id' | null
+  >(null);
+  const [pickupSelfieUrl, setPickupSelfieUrl] = useState<string | null>(null);
   const [emergencyName, setEmergencyName] = useState('');
   const [emergencyPhone, setEmergencyPhone] = useState('');
   const [tripHistory, setTripHistory] = useState<TripHistoryItem[]>(() => {
@@ -388,7 +393,7 @@ export default function App() {
       setAuthModalMode('login');
       return;
     }
-    await dispatchRideWithSession(session);
+    setLiveCameraPurpose('ride_pickup');
   };
 
   const handleAuthSuccess = async (user: PassengerSession) => {
@@ -396,7 +401,50 @@ export default function App() {
     setAuthModalMode(null);
     if (pendingDispatchAfterAuth) {
       setPendingDispatchAfterAuth(false);
-      await dispatchRideWithSession(user);
+      setLiveCameraPurpose('ride_pickup');
+    }
+  };
+
+  const handleLiveCameraCapture = async (dataUrl: string) => {
+    const purpose = liveCameraPurpose;
+    setLiveCameraPurpose(null);
+    if (!session || !purpose) return;
+
+    const field: 'profilePhotoUrl' | 'idDocumentPhotoUrl' =
+      purpose === 'profile_id' ? 'idDocumentPhotoUrl' : 'profilePhotoUrl';
+
+    const updated: PassengerSession = {
+      ...session,
+      [field]: dataUrl,
+      ...(field === 'profilePhotoUrl' ? { photoVerified: true } : {}),
+    };
+    persistSession(updated);
+
+    if (session.accessToken) {
+      try {
+        await fetch(`${API_BASE}/users/me`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.accessToken}`,
+          },
+          body: JSON.stringify({
+            [field]: dataUrl,
+            ...(field === 'profilePhotoUrl' ? { photoVerified: true } : {}),
+          }),
+        });
+      } catch {}
+    }
+
+    if (purpose === 'ride_pickup') {
+      setPickupSelfieUrl(dataUrl);
+      await dispatchRideWithSession(updated);
+    } else {
+      setNotice(
+        purpose === 'profile_selfie'
+          ? 'Live camera selfie verified and saved!'
+          : 'Live South African ID photo captured and saved!',
+      );
     }
   };
 
@@ -422,42 +470,6 @@ export default function App() {
     setRideStatus('idle');
     setCustomFare(null);
     setNotice(`Trip completed & rated ${ratingGiven}/5! Receipt saved to My Trips.`);
-  };
-
-  const handlePhotoUpload = async (field: 'profilePhotoUrl' | 'idDocumentPhotoUrl', file?: File) => {
-    if (!file || !session) return;
-    const reader = new FileReader();
-    reader.onload = async () => {
-      if (typeof reader.result !== 'string') return;
-      const dataUrl = reader.result;
-      const updated: PassengerSession = {
-        ...session,
-        [field]: dataUrl,
-        ...(field === 'profilePhotoUrl' ? { photoVerified: true } : {}),
-      };
-      persistSession(updated);
-      setNotice(
-        field === 'profilePhotoUrl'
-          ? 'Selfie verified and saved to your profile!'
-          : 'South African ID photo uploaded!',
-      );
-      if (session.accessToken) {
-        try {
-          await fetch(`${API_BASE}/users/me`, {
-            method: 'PATCH',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${session.accessToken}`,
-            },
-            body: JSON.stringify({
-              [field]: dataUrl,
-              ...(field === 'profilePhotoUrl' ? { photoVerified: true } : {}),
-            }),
-          });
-        } catch {}
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   const handleSaveEmergencyContact = async () => {
@@ -874,9 +886,23 @@ export default function App() {
                       PIN: 4829
                     </span>
                   </div>
-                  <p className="text-xs font-bold text-slate-950">
-                    {matchedDriver.name} • {matchedDriver.car} ({matchedDriver.plate})
-                  </p>
+                  <div className="flex items-center gap-3">
+                    {(pickupSelfieUrl || session.profilePhotoUrl) && (
+                      <img
+                        src={pickupSelfieUrl || session.profilePhotoUrl}
+                        alt="Passenger Pickup Selfie"
+                        className="w-11 h-11 rounded-xl object-cover border-2 border-emerald-500"
+                      />
+                    )}
+                    <div>
+                      <p className="text-xs font-bold text-slate-950">
+                        {matchedDriver.name} • {matchedDriver.car} ({matchedDriver.plate})
+                      </p>
+                      <p className="text-[11px] text-emerald-700 font-semibold">
+                        Your live pickup selfie is shared so the driver can identify you easily
+                      </p>
+                    </div>
+                  </div>
                   <div className="flex gap-2">
                     <button
                       onClick={() => setRideStatus('rating')}
@@ -1062,29 +1088,23 @@ export default function App() {
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <label className="cursor-pointer p-3 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLiveCameraPurpose('profile_selfie')}
+                  className="p-3 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                >
                   <Camera className="w-4 h-4 text-amber-400" />
-                  <span>Take Selfie</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="user"
-                    className="hidden"
-                    onChange={(e) => handlePhotoUpload('profilePhotoUrl', e.target.files?.[0])}
-                  />
-                </label>
+                  <span>Open Camera &amp; Take Selfie</span>
+                </button>
 
-                <label className="cursor-pointer p-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-bold border border-slate-300 flex items-center justify-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLiveCameraPurpose('profile_id')}
+                  className="p-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-bold border border-slate-300 flex items-center justify-center gap-1.5"
+                >
                   <Camera className="w-4 h-4 text-slate-700" />
-                  <span>SA ID Photo</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    className="hidden"
-                    onChange={(e) => handlePhotoUpload('idDocumentPhotoUrl', e.target.files?.[0])}
-                  />
-                </label>
+                  <span>Camera: SA ID Photo</span>
+                </button>
               </div>
             </div>
 
@@ -1127,6 +1147,25 @@ export default function App() {
               )}
             </div>
           </main>
+        )}
+        {liveCameraPurpose && (
+          <LiveCameraModal
+            title={
+              liveCameraPurpose === 'ride_pickup'
+                ? 'Live Ride Verification Selfie'
+                : liveCameraPurpose === 'profile_selfie'
+                ? 'Passenger Live Camera Selfie'
+                : 'Capture SA ID With Camera'
+            }
+            subtitle={
+              liveCameraPurpose === 'ride_pickup'
+                ? 'Open your camera and take a live selfie so your driver can easily identify you at pickup.'
+                : 'Camera capture only — saved gallery uploads are disabled for passenger safety.'
+            }
+            facing={liveCameraPurpose === 'profile_id' ? 'environment' : 'user'}
+            onCapture={handleLiveCameraCapture}
+            onClose={() => setLiveCameraPurpose(null)}
+          />
         )}
       </div>
     );

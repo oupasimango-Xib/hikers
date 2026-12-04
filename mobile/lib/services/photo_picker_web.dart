@@ -1,8 +1,6 @@
 // ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
 import 'dart:async';
-import 'dart:convert';
 import 'dart:html' as html;
-import 'dart:typed_data';
 
 String buildVerifiedSnapshotDataUrl({required String kind}) {
   final canvas = html.CanvasElement(width: 160, height: 160);
@@ -49,37 +47,145 @@ String buildVerifiedSnapshotDataUrl({required String kind}) {
 }
 
 Future<String?> pickDevicePhotoDataUrl({bool preferFrontCamera = true}) async {
-  final completer = Completer<String?>();
-  final input = html.FileUploadInputElement()
-    ..accept = 'image/*'
-    ..setAttribute('capture', preferFrontCamera ? 'user' : 'environment');
+  final mediaDevices = html.window.navigator.mediaDevices;
+  if (mediaDevices == null) return null;
 
-  late StreamSubscription<html.Event> changeSub;
-  changeSub = input.onChange.listen((_) {
-    changeSub.cancel();
-    final files = input.files;
-    if (files == null || files.isEmpty) {
-      if (!completer.isCompleted) completer.complete(null);
-      return;
-    }
-    final reader = html.FileReader();
-    reader.onLoadEnd.listen((_) {
-      final result = reader.result;
-      if (result is String) {
-        if (!completer.isCompleted) completer.complete(result);
-      } else if (result is Uint8List) {
-        final encoded = 'data:image/jpeg;base64,${base64Encode(result)}';
-        if (!completer.isCompleted) completer.complete(encoded);
-      } else {
-        if (!completer.isCompleted) completer.complete(null);
-      }
+  html.MediaStream? stream;
+  try {
+    stream = await mediaDevices.getUserMedia({
+      'video': {'facingMode': preferFrontCamera ? 'user' : 'environment'},
+      'audio': false,
     });
-    reader.readAsDataUrl(files.first);
+  } catch (_) {
+    return null;
+  }
+
+  final completer = Completer<String?>();
+  final overlay = html.DivElement()
+    ..style.position = 'fixed'
+    ..style.top = '0'
+    ..style.right = '0'
+    ..style.bottom = '0'
+    ..style.left = '0'
+    ..style.backgroundColor = 'rgba(2, 6, 23, 0.94)'
+    ..style.zIndex = '99999'
+    ..style.display = 'flex'
+    ..style.flexDirection = 'column'
+    ..style.alignItems = 'center'
+    ..style.justifyContent = 'center'
+    ..style.padding = '20px'
+    ..style.fontFamily = 'sans-serif';
+
+  final badge = html.DivElement()
+    ..text = 'LIVE CAMERA ONLY • NO GALLERY UPLOADS'
+    ..style.color = '#34D399'
+    ..style.fontSize = '11px'
+    ..style.fontWeight = '800'
+    ..style.letterSpacing = '0.08em'
+    ..style.marginBottom = '12px';
+
+  final frameBox = html.DivElement()
+    ..style.position = 'relative'
+    ..style.width = 'min(92vw, 380px)'
+    ..style.aspectRatio = '4 / 3'
+    ..style.borderRadius = '16px'
+    ..style.overflow = 'hidden'
+    ..style.border = '2px solid #F59E0B'
+    ..style.backgroundColor = '#0F172A';
+
+  final video = html.VideoElement()
+    ..autoplay = true
+    ..muted = true
+    ..setAttribute('playsinline', 'true')
+    ..srcObject = stream
+    ..style.width = '100%'
+    ..style.height = '100%'
+    ..style.objectFit = 'cover';
+
+  if (preferFrontCamera) {
+    video.style.transform = 'scaleX(-1)';
+  }
+
+  final guideRing = html.DivElement()
+    ..style.position = 'absolute'
+    ..style.top = '14%'
+    ..style.right = '26%'
+    ..style.bottom = '14%'
+    ..style.left = '26%'
+    ..style.border = '2px dashed rgba(245, 158, 11, 0.85)'
+    ..style.borderRadius = '999px'
+    ..style.pointerEvents = 'none';
+
+  frameBox.children.addAll([video, guideRing]);
+
+  final hint = html.DivElement()
+    ..text = 'Center your face inside the ring and take a live photo.'
+    ..style.color = '#CBD5E1'
+    ..style.fontSize = '12px'
+    ..style.marginTop = '10px'
+    ..style.textAlign = 'center';
+
+  final btnRow = html.DivElement()
+    ..style.display = 'flex'
+    ..style.gap = '10px'
+    ..style.marginTop = '16px';
+
+  final captureBtn = html.ButtonElement()
+    ..text = 'TAKE LIVE PHOTO'
+    ..style.backgroundColor = '#F59E0B'
+    ..style.color = '#0F172A'
+    ..style.border = 'none'
+    ..style.borderRadius = '10px'
+    ..style.padding = '11px 18px'
+    ..style.fontWeight = '900'
+    ..style.fontSize = '12px'
+    ..style.cursor = 'pointer';
+
+  final cancelBtn = html.ButtonElement()
+    ..text = 'CANCEL'
+    ..style.backgroundColor = '#1E293B'
+    ..style.color = '#CBD5E1'
+    ..style.border = '1px solid #334155'
+    ..style.borderRadius = '10px'
+    ..style.padding = '11px 16px'
+    ..style.fontWeight = '700'
+    ..style.fontSize = '12px'
+    ..style.cursor = 'pointer';
+
+  btnRow.children.addAll([captureBtn, cancelBtn]);
+  overlay.children.addAll([badge, frameBox, hint, btnRow]);
+  html.document.body?.append(overlay);
+
+  void cleanup([String? dataUrl]) {
+    try {
+      for (final track in stream?.getTracks() ?? const <html.MediaStreamTrack>[]) {
+        track.stop();
+      }
+    } catch (_) {}
+    overlay.remove();
+    if (!completer.isCompleted) completer.complete(dataUrl);
+  }
+
+  captureBtn.onClick.listen((_) {
+    final width = video.videoWidth > 0 ? video.videoWidth : 640;
+    final height = video.videoHeight > 0 ? video.videoHeight : 480;
+    final canvas = html.CanvasElement(width: width, height: height);
+    final ctx = canvas.context2D;
+    ctx.drawImageScaled(video, 0, 0, width, height);
+    cleanup(canvas.toDataUrl('image/jpeg', 0.85));
   });
 
-  input.click();
+  cancelBtn.onClick.listen((_) => cleanup(null));
+
+  try {
+    await video.play();
+  } catch (_) {}
+
   return completer.future.timeout(
-    const Duration(seconds: 60),
-    onTimeout: () => null,
+    const Duration(seconds: 90),
+    onTimeout: () {
+      cleanup(null);
+      return null;
+    },
   );
 }

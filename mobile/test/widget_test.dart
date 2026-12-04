@@ -69,6 +69,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Polokwane CBD'), findsWidgets);
 
+    // Requesting a ride requires taking a live verification selfie
+    await tester.ensureVisible(find.textContaining('REQUEST RIDE'));
+    await tester.tap(find.textContaining('REQUEST RIDE'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Live Ride Verification Selfie'), findsOneWidget);
+    await tester.ensureVisible(find.text('Take Instant Verification Snapshot'));
+    await tester.tap(find.text('Take Instant Verification Snapshot'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('CONFIRM PHOTO'));
+    await tester.tap(find.text('CONFIRM PHOTO'));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(find.text('DRIVER ASSIGNED'), findsOneWidget);
+    expect(find.text('Pickup Selfie Shared With Driver'), findsOneWidget);
+
     // Check Trips tab
     await tester.tap(find.text('Trips'));
     await tester.pumpAndSettle();

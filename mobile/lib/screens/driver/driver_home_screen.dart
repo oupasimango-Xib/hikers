@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
+import '../../services/photo_picker.dart';
 import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
@@ -719,10 +720,31 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     '[${_activeDispatchRoute.region}] ${_activeDispatchRoute.label}',
                     style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
                   ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Passenger: Naledi Sithole • Selfie Verified • 4.95 Rating',
-                    style: TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.w600),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      VerificationPhotoThumbnail(
+                        dataUrl: buildVerifiedSnapshotDataUrl(kind: 'selfie'),
+                        size: 42,
+                        fallbackIcon: Icons.person,
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Passenger: Naledi Sithole • 4.95 Rating',
+                              style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              'Live Pickup Selfie Shared • Easy Pickup ID',
+                              style: TextStyle(color: Color(0xFF34D399), fontSize: 10, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -807,10 +829,31 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Passenger: Naledi Sithole (+27 83 123 4567) • Pickup PIN: 4829',
-                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      VerificationPhotoThumbnail(
+                        dataUrl: buildVerifiedSnapshotDataUrl(kind: 'selfie'),
+                        size: 40,
+                        fallbackIcon: Icons.person,
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Naledi Sithole (+27 83 123 4567) • PIN: 4829',
+                              style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              'Verify Passenger Face via Live Selfie at Pickup',
+                              style: TextStyle(color: Color(0xFF34D399), fontSize: 10, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   ElevatedButton(

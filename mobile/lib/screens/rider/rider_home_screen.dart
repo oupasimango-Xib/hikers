@@ -42,6 +42,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   String _paymentMethod = 'cash';
   String _rideState = 'idle'; // 'idle', 'matching', 'en_route', 'rating'
   String _statusText = 'All SA • Limpopo, JHB & PTA';
+  String? _pickupSelfieUrl;
   double? _customOfferFare;
   int _driverRatingGiven = 5;
   List<TripRecord> _trips = [];
@@ -152,11 +153,31 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     return cat['title'] as String;
   }
 
-  void _handleRequestRide() {
+  Future<void> _handleRequestRide() async {
+    final photo = await showPhotoVerificationModal(
+      context,
+      title: 'Live Ride Verification Selfie',
+      subtitle: 'Open your camera to take a live selfie so your driver can easily identify you at pickup.',
+      kind: 'selfie',
+    );
+    if (photo == null || !mounted) return;
+
     setState(() {
+      _pickupSelfieUrl = photo;
       _rideState = 'matching';
       _statusText = 'Searching verified drivers...';
     });
+
+    if (_user != null) {
+      final updated = await _authService.updateProfile(
+        current: _user!,
+        profilePhotoUrl: photo,
+        photoVerified: true,
+      );
+      if (mounted) {
+        setState(() => _user = updated);
+      }
+    }
 
     widget.onRequestRide(_selectedClass, _paymentMethod);
 
@@ -1023,10 +1044,14 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'DRIVER ASSIGNED',
-                        style: TextStyle(color: Color(0xFF60A5FA), fontWeight: FontWeight.bold, fontSize: 11),
+                      const Expanded(
+                        child: Text(
+                          'DRIVER ASSIGNED',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Color(0xFF60A5FA), fontWeight: FontWeight.bold, fontSize: 11),
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(
@@ -1053,6 +1078,40 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                   Text(
                     'Plate: ${_matchedDriver['plate']} • ${_matchedDriver['hub']} (PrDP Verified)',
                     style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0F172A),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF10B981).withOpacity(0.4)),
+                    ),
+                    child: Row(
+                      children: [
+                        VerificationPhotoThumbnail(
+                          dataUrl: _pickupSelfieUrl ?? _user?.profilePhotoUrl,
+                          size: 38,
+                          fallbackIcon: Icons.face,
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Pickup Selfie Shared With Driver',
+                                style: TextStyle(color: Color(0xFF34D399), fontWeight: FontWeight.bold, fontSize: 11),
+                              ),
+                              Text(
+                                'Your driver uses this live photo to identify you at pickup.',
+                                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Row(

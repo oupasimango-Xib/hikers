@@ -132,10 +132,11 @@ class _PhotoVerificationDialogState extends State<_PhotoVerificationDialog> {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 340),
         child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          padding: const EdgeInsets.all(16),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
@@ -219,7 +220,7 @@ class _PhotoVerificationDialogState extends State<_PhotoVerificationDialog> {
                 onPressed: _isBusy ? null : _openDeviceCameraOrPicker,
                 icon: const Icon(Icons.photo_camera, size: 16, color: Color(0xFFF59E0B)),
                 label: Text(
-                  _isBusy ? 'Opening Camera...' : 'Open Camera / Upload Picture',
+                  _isBusy ? 'Opening Live Camera...' : 'Open Live Camera',
                   style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 12, fontWeight: FontWeight.bold),
                 ),
                 style: OutlinedButton.styleFrom(
@@ -227,6 +228,12 @@ class _PhotoVerificationDialogState extends State<_PhotoVerificationDialog> {
                   padding: const EdgeInsets.symmetric(vertical: 11),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Live camera capture only — gallery picture uploads are disabled',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFF64748B), fontSize: 10),
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
@@ -272,6 +279,7 @@ class _PhotoVerificationDialogState extends State<_PhotoVerificationDialog> {
                 ],
               ),
             ],
+          ),
           ),
         ),
       ),
