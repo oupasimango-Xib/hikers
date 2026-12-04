@@ -160,6 +160,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
   const leafletContainerRef = useRef<HTMLDivElement | null>(null);
   const leafletMapRef = useRef<L.Map | null>(null);
   const leafletTileLayerRef = useRef<L.TileLayer | null>(null);
+  const leafletRefLayerRef = useRef<L.TileLayer | null>(null);
   const leafletDriversLayerRef = useRef<L.LayerGroup | null>(null);
   const leafletRidesLayerRef = useRef<L.LayerGroup | null>(null);
   const leafletSosLayerRef = useRef<L.LayerGroup | null>(null);
@@ -229,36 +230,56 @@ export const FleetMap: React.FC<FleetMapProps> = ({
       leafletRidesLayerRef.current = null;
       leafletSosLayerRef.current = null;
       leafletTileLayerRef.current = null;
+      leafletRefLayerRef.current = null;
       map.remove();
       leafletMapRef.current = null;
     };
   }, [usingGoogleSdk]);
 
-  // Switch Leaflet Base Tile Layer (Dark Ops vs Street Map)
+  // Switch Leaflet Base Tile Layer (Keyless Esri Dark Ops vs Street Map — zero API key required)
   useEffect(() => {
     const map = leafletMapRef.current;
     if (!map || usingGoogleSdk) return;
 
     if (leafletTileLayerRef.current) {
       map.removeLayer(leafletTileLayerRef.current);
+      leafletTileLayerRef.current = null;
+    }
+    if (leafletRefLayerRef.current) {
+      map.removeLayer(leafletRefLayerRef.current);
+      leafletRefLayerRef.current = null;
     }
 
-    const tileUrl =
-      tileStyle === 'dark'
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-    const attribution =
-      tileStyle === 'dark'
-        ? '&copy; OpenStreetMap &copy; CARTO'
-        : '&copy; OpenStreetMap contributors';
-
-    const layer = L.tileLayer(tileUrl, {
-      attribution,
-      maxZoom: 19,
-      subdomains: tileStyle === 'dark' ? 'abcd' : 'abc',
-    });
-    layer.addTo(map);
-    leafletTileLayerRef.current = layer;
+    if (tileStyle === 'dark') {
+      const darkBase = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 16,
+        },
+      );
+      const darkLabels = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Labels &copy; Esri',
+          maxZoom: 16,
+        },
+      );
+      darkBase.addTo(map);
+      darkLabels.addTo(map);
+      leafletTileLayerRef.current = darkBase;
+      leafletRefLayerRef.current = darkLabels;
+    } else {
+      const streetLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 18,
+        },
+      );
+      streetLayer.addTo(map);
+      leafletTileLayerRef.current = streetLayer;
+    }
   }, [tileStyle, usingGoogleSdk]);
 
   // Load Google Maps SDK if an API key exists
@@ -864,7 +885,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
             >
               <p className="font-bold text-amber-400">Optional Google Maps JS SDK Key</p>
               <p className="text-[11px] text-slate-300">
-                Real-time interactive map works automatically via Leaflet/OpenStreetMap. Add a key here (or <code className="text-amber-300">VITE_GOOGLE_MAPS_API_KEY</code>) to switch to Google Maps JS SDK.
+                Live Leaflet map uses keyless Esri tiles automatically. Add a key here (or <code className="text-amber-300">VITE_GOOGLE_MAPS_API_KEY</code>) only if you want Google Maps JS SDK.
               </p>
               {mapsSdkError && <p className="text-[11px] text-rose-400">{mapsSdkError}</p>}
               <input
@@ -898,7 +919,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
             <span>{currentRegion.name}</span>
             <span className="text-slate-600">|</span>
             <span className="text-emerald-400 font-mono">
-              {usingGoogleSdk ? 'Google Maps SDK' : tileStyle === 'dark' ? 'Leaflet Dark Ops' : 'OpenStreetMap'}
+              {usingGoogleSdk ? 'Google Maps SDK' : tileStyle === 'dark' ? 'Dark Ops Live' : 'Street Map Live'}
             </span>
             {lastTelemetryAt && (
               <>
