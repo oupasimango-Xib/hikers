@@ -73,8 +73,10 @@ export class DriversGateway
       data.speed,
     );
 
-    // Broadcast to dispatch ops & admin
+    // Broadcast to dispatch ops, admin, live passenger maps, and ride rooms
     this.server.to('admin:dashboard').emit('driver:location_changed', updated);
+    this.server.to('drivers:live').emit('driver:location_changed', updated);
+    this.server.emit('driver:location_changed', updated);
 
     // If driver is currently carrying a passenger in a ride, stream directly to ride room
     if (data.rideId) {

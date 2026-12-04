@@ -1300,6 +1300,130 @@ class SaRouteOption {
   String get label => '$origin -> $dest (${distanceKm.toStringAsFixed(1)} km)';
 
   double get fareMultiplier => distanceKm <= 4.2 ? 1.0 : (0.35 + distanceKm * 0.175);
+
+  double get originLat {
+    switch (id) {
+      case 'lp-polokwane-mall':
+        return -23.9045;
+      case 'lp-mankweng-plk':
+        return -23.8889;
+      case 'lp-thohoyandou':
+        return -22.9456;
+      case 'lp-tzaneen':
+        return -23.8332;
+      case 'jhb-sandton-rosebank':
+        return -26.1076;
+      case 'jhb-rosebank-ortambo':
+        return -26.1450;
+      case 'jhb-soweto-cbd':
+        return -26.2667;
+      case 'pta-hatfield-menlyn':
+        return -25.7479;
+      case 'pta-cbd-centurion':
+        return -25.7461;
+      case 'pta-soshanguve':
+        return -25.5177;
+      case 'sa-cpt-waterfront':
+        return -33.9036;
+      case 'sa-dbn-umhlanga':
+        return -29.7276;
+      default:
+        return -26.1952;
+    }
+  }
+
+  double get originLng {
+    switch (id) {
+      case 'lp-polokwane-mall':
+        return 29.4689;
+      case 'lp-mankweng-plk':
+        return 29.7386;
+      case 'lp-thohoyandou':
+        return 30.4850;
+      case 'lp-tzaneen':
+        return 30.1635;
+      case 'jhb-sandton-rosebank':
+        return 28.0567;
+      case 'jhb-rosebank-ortambo':
+        return 28.0410;
+      case 'jhb-soweto-cbd':
+        return 27.9016;
+      case 'pta-hatfield-menlyn':
+        return 28.2381;
+      case 'pta-cbd-centurion':
+        return 28.1881;
+      case 'pta-soshanguve':
+        return 28.1003;
+      case 'sa-cpt-waterfront':
+        return 18.4205;
+      case 'sa-dbn-umhlanga':
+        return 31.0825;
+      default:
+        return 28.0345;
+    }
+  }
+
+  double get destLat {
+    switch (id) {
+      case 'lp-polokwane-mall':
+        return -23.8768;
+      case 'lp-mankweng-plk':
+        return -23.9245;
+      case 'lp-thohoyandou':
+        return -22.9765;
+      case 'lp-tzaneen':
+        return -23.8891;
+      case 'jhb-sandton-rosebank':
+        return -26.1450;
+      case 'jhb-rosebank-ortambo':
+        return -26.1367;
+      case 'jhb-soweto-cbd':
+        return -26.2041;
+      case 'pta-hatfield-menlyn':
+        return -25.7824;
+      case 'pta-cbd-centurion':
+        return -25.8603;
+      case 'pta-soshanguve':
+        return -25.6730;
+      case 'sa-cpt-waterfront':
+        return -33.9249;
+      case 'sa-dbn-umhlanga':
+        return -29.6144;
+      default:
+        return originLat + 0.035;
+    }
+  }
+
+  double get destLng {
+    switch (id) {
+      case 'lp-polokwane-mall':
+        return 29.4962;
+      case 'lp-mankweng-plk':
+        return 29.4682;
+      case 'lp-thohoyandou':
+        return 30.4436;
+      case 'lp-tzaneen':
+        return 30.2966;
+      case 'jhb-sandton-rosebank':
+        return 28.0410;
+      case 'jhb-rosebank-ortambo':
+        return 28.2411;
+      case 'jhb-soweto-cbd':
+        return 28.0473;
+      case 'pta-hatfield-menlyn':
+        return 28.2753;
+      case 'pta-cbd-centurion':
+        return 28.1894;
+      case 'pta-soshanguve':
+        return 28.1112;
+      case 'sa-cpt-waterfront':
+        return 18.4241;
+      case 'sa-dbn-umhlanga':
+        return 31.1197;
+      default:
+        return originLng + 0.035;
+    }
+  }
 }
 
 class SaServiceRegions {

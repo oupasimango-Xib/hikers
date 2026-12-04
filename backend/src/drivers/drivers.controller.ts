@@ -64,6 +64,6 @@ export class DriversController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.SAFETY_OPS)
   async getFleet() {
-    return this.driversService.getLiveFleet();
+    return this.driversService.ensureOnlineFleetLoaded();
   }
 }

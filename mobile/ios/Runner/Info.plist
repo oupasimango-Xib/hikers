@@ -45,5 +45,9 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>HIKERS uses your location to match nearby verified drivers and show live pickup tracking on Google Maps.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>HIKERS uses continuous GPS while a trip or driver duty shift is active for real-time tracking and SOS safety.</string>
 </dict>
 </plist>

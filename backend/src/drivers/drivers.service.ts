@@ -147,6 +147,13 @@ export class DriversService {
     return Array.from(this.liveLocations.values());
   }
 
+  async ensureOnlineFleetLoaded(): Promise<DriverLiveLocation[]> {
+    if (this.liveLocations.size === 0) {
+      await this.findNearbyDrivers(-26.1952, 28.0345, 5000);
+    }
+    return this.getLiveFleet();
+  }
+
   private calculateHaversineDistance(
     lat1: number,
     lon1: number,

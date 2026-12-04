@@ -244,6 +244,7 @@ export default function App() {
   const [activeView, setActiveView] = useState<'home' | 'trips' | 'profile'>('home');
   const [zoneFilter, setZoneFilter] = useState<'All' | ServiceRegion | 'Custom'>('All');
   const [selectedRoute, setSelectedRoute] = useState<RouteOption>(SA_ROUTES[0]);
+  const [customGpsOrigin, setCustomGpsOrigin] = useState<{ lat: number; lng: number } | null>(null);
   const [pickupInput, setPickupInput] = useState(SA_ROUTES[0].originAddress);
   const [dropoffInput, setDropoffInput] = useState(SA_ROUTES[0].destAddress);
   const [tripKm, setTripKm] = useState(SA_ROUTES[0].distanceKm);
@@ -320,10 +321,19 @@ export default function App() {
 
   const applyRoutePreset = (route: RouteOption) => {
     setSelectedRoute(route);
+    setCustomGpsOrigin(null);
     setPickupInput(route.originAddress);
     setDropoffInput(route.destAddress);
     setTripKm(route.distanceKm);
     setCustomFare(null);
+  };
+
+  const activeOriginLat = customGpsOrigin?.lat ?? selectedRoute.originLat;
+  const activeOriginLng = customGpsOrigin?.lng ?? selectedRoute.originLng;
+  const handleUseCurrentLocation = (lat: number, lng: number) => {
+    setCustomGpsOrigin({ lat, lng });
+    setPickupInput(`My Current GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+    setNotice('Pickup location synced to your live device GPS.');
   };
 
   const persistSession = (updated: PassengerSession) => {
@@ -383,8 +393,8 @@ export default function App() {
             Authorization: `Bearer ${activeSession.accessToken}`,
           },
           body: JSON.stringify({
-            originLat: selectedRoute.originLat,
-            originLng: selectedRoute.originLng,
+            originLat: activeOriginLat,
+            originLng: activeOriginLng,
             originAddress: activeOriginAddress,
             destLat: selectedRoute.destLat,
             destLng: selectedRoute.destLng,
@@ -1062,8 +1072,8 @@ export default function App() {
                 region={selectedRoute.region}
                 originLabel={activeOriginAddress}
                 destLabel={activeDestAddress}
-                originLat={selectedRoute.originLat}
-                originLng={selectedRoute.originLng}
+                originLat={activeOriginLat}
+                originLng={activeOriginLng}
                 destLat={selectedRoute.destLat}
                 destLng={selectedRoute.destLng}
                 distanceKm={tripKm}
@@ -1071,6 +1081,7 @@ export default function App() {
                 driverName={matchedDriver.name}
                 driverPlate={matchedDriver.plate}
                 rideStatus={rideStatus}
+                onUseCurrentLocation={handleUseCurrentLocation}
               />
             </section>
           </main>
@@ -1641,8 +1652,8 @@ export default function App() {
                   region={selectedRoute.region}
                   originLabel={activeOriginAddress}
                   destLabel={activeDestAddress}
-                  originLat={selectedRoute.originLat}
-                  originLng={selectedRoute.originLng}
+                  originLat={activeOriginLat}
+                  originLng={activeOriginLng}
                   destLat={selectedRoute.destLat}
                   destLng={selectedRoute.destLng}
                   distanceKm={tripKm}
@@ -1650,6 +1661,7 @@ export default function App() {
                   driverName={matchedDriver.name}
                   driverPlate={matchedDriver.plate}
                   rideStatus={rideStatus}
+                  onUseCurrentLocation={handleUseCurrentLocation}
                 />
               </div>
             </div>

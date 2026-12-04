@@ -509,6 +509,30 @@ export default function App() {
     });
     socket.on('admin:new_signup', handleIncomingNotification);
     socket.on('admin:notification', handleIncomingNotification);
+    socket.on('driver:location_changed', (loc: any) => {
+      if (typeof loc?.lat !== 'number' || typeof loc?.lng !== 'number') return;
+      setDrivers((prev) => {
+        const idx = prev.findIndex((d) => d.id === loc.driverId);
+        const updatedMarker: DriverMarker = {
+          id: loc.driverId,
+          name: loc.driverName || 'Driver',
+          vehicleMake: loc.vehicleMake || 'Vehicle',
+          vehicleModel: loc.vehicleModel || 'Standard',
+          vehiclePlate: loc.vehiclePlate || 'N/A',
+          vehicleClass: loc.vehicleClass || 'standard',
+          lat: Number(loc.lat),
+          lng: Number(loc.lng),
+          isOnline: Boolean(loc.isOnline ?? true),
+          status: 'idle',
+        };
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = updatedMarker;
+          return next;
+        }
+        return [updatedMarker, ...prev];
+      });
+    });
 
     const pollTimer = window.setInterval(() => {
       syncFromBackend();

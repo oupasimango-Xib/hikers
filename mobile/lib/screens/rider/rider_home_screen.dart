@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../models/ride.dart';
 import '../../services/auth_service.dart';
+import '../../services/live_location_service.dart';
+import '../../widgets/hikers_live_google_map.dart';
 import '../../widgets/hikers_text_input.dart';
 import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
@@ -46,6 +48,9 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   double? _customOfferFare;
   int _driverRatingGiven = 5;
   List<TripRecord> _trips = [];
+  final LiveLocationService _liveLocationService = LiveLocationService();
+  double? _gpsOriginLat;
+  double? _gpsOriginLng;
 
   final List<Map<String, dynamic>> _categories = [
     {
@@ -87,16 +92,51 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     _customDestCtrl.text = _selectedPresetRoute.dest;
     _customDistanceKm = _selectedPresetRoute.distanceKm;
     _loadTrips();
+    _syncLiveDrivers();
+  }
+
+  void _syncLiveDrivers() {
+    final drv = _matchedDriver;
+    _liveLocationService.startTrackingNearby(
+      originLat: _gpsOriginLat ?? _selectedPresetRoute.originLat,
+      originLng: _gpsOriginLng ?? _selectedPresetRoute.originLng,
+      driverName: drv['name'] ?? 'Sipho Ndlovu',
+      driverPlate: drv['plate'] ?? 'GP 849-210',
+    );
   }
 
   void _syncInputsFromPreset() {
+    _gpsOriginLat = null;
+    _gpsOriginLng = null;
     _customOriginCtrl.text = _selectedPresetRoute.origin;
     _customDestCtrl.text = _selectedPresetRoute.dest;
     _customDistanceKm = _selectedPresetRoute.distanceKm;
+    _syncLiveDrivers();
+  }
+
+  Future<void> _handleUseMyGps() async {
+    final gps = await _liveLocationService.getCurrentGps();
+    if (!mounted) return;
+    if (gps == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('Location permission unavailable — using selected SA route coordinates.'),
+        ),
+      );
+      return;
+    }
+    setState(() {
+      _gpsOriginLat = gps.$1;
+      _gpsOriginLng = gps.$2;
+      _useCustomRoute = true;
+      _customOriginCtrl.text = 'My Live GPS (${gps.$1.toStringAsFixed(4)}, ${gps.$2.toStringAsFixed(4)})';
+    });
+    _syncLiveDrivers();
   }
 
   @override
   void dispose() {
+    _liveLocationService.dispose();
     _customOriginCtrl.dispose();
     _stopCtrl.dispose();
     _customDestCtrl.dispose();
@@ -872,142 +912,21 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
             ),
           ),
 
-          // 1. Simulated Map Viewport
-          Container(
-            constraints: const BoxConstraints(minHeight: 166),
-            decoration: BoxDecoration(
-              color: const Color(0xFF020617),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFF1E293B)),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: Stack(
-                children: [
-                  const Positioned.fill(child: CustomPaint(painter: _DotGridPainter())),
-                  Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0F172A).withOpacity(0.85),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: const Color(0xFF334155)),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(Icons.location_on, size: 13, color: Color(0xFFF59E0B)),
-                                    const SizedBox(width: 3),
-                                    Flexible(
-                                      child: Text(
-                                        _activeOrigin,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Color(0xFF94A3B8),
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 4),
-                                child: Text('->', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
-                              ),
-                              Flexible(
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(Icons.flag, size: 13, color: Color(0xFF10B981)),
-                                    const SizedBox(width: 3),
-                                    Flexible(
-                                      child: Text(
-                                        _activeDest,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Color(0xFF94A3B8),
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Column(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: Image.asset('assets/logo.png', width: 38, height: 38, fit: BoxFit.cover),
-                            ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              'All SA Coverage • LP / JHB / PTA',
-                              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF59E0B).withOpacity(0.15),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.35)),
-                                ),
-                                child: Text(
-                                  _statusText,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Color(0xFFFCD34D),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF10B981).withOpacity(0.16),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0xFF10B981).withOpacity(0.35)),
-                              ),
-                              child: const Text(
-                                '32 Nearby',
-                                style: TextStyle(
-                                  color: Color(0xFF34D399),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+          // 1. Live Real-Time Google Map Viewport
+          ValueListenableBuilder<List<LiveDriverPin>>(
+            valueListenable: _liveLocationService.liveDrivers,
+            builder: (context, drivers, _) => HikersLiveGoogleMap(
+              originLat: _gpsOriginLat ?? _selectedPresetRoute.originLat,
+              originLng: _gpsOriginLng ?? _selectedPresetRoute.originLng,
+              destLat: _selectedPresetRoute.destLat,
+              destLng: _selectedPresetRoute.destLng,
+              originLabel: _activeOrigin,
+              destLabel: _activeDest,
+              statusText: _statusText,
+              liveDrivers: drivers,
+              socketConnected: _liveLocationService.socketConnected.value,
+              isEnRoute: _rideState == 'en_route',
+              onUseMyGps: _handleUseMyGps,
             ),
           ),
 
@@ -1797,64 +1716,4 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
       ],
     );
   }
-}
-
-class _DotGridPainter extends CustomPainter {
-  const _DotGridPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final dotPaint = Paint()
-      ..color = const Color(0xFF334155).withOpacity(0.42)
-      ..style = PaintingStyle.fill;
-
-    const spacing = 16.0;
-    for (double x = 8; x < size.width; x += spacing) {
-      for (double y = 8; y < size.height; y += spacing) {
-        canvas.drawCircle(Offset(x, y), 1.0, dotPaint);
-      }
-    }
-
-    // Subtle street corridors + Bro/Uber-style route polyline
-    final roadPaint = Paint()
-      ..color = const Color(0xFF1E293B)
-      ..strokeWidth = 2.0
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(0, size.height * 0.35), Offset(size.width, size.height * 0.72), roadPaint);
-    canvas.drawLine(Offset(size.width * 0.25, 0), Offset(size.width * 0.78, size.height), roadPaint);
-
-    final routePaint = Paint()
-      ..color = const Color(0xFFF59E0B).withOpacity(0.75)
-      ..strokeWidth = 2.6
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final routePath = Path()
-      ..moveTo(size.width * 0.16, size.height * 0.65)
-      ..lineTo(size.width * 0.42, size.height * 0.42)
-      ..lineTo(size.width * 0.66, size.height * 0.56)
-      ..lineTo(size.width * 0.85, size.height * 0.36);
-    canvas.drawPath(routePath, routePaint);
-
-    // Pickup & Dropoff pins + nearby vehicle beacons
-    canvas.drawCircle(
-      Offset(size.width * 0.16, size.height * 0.65),
-      4.5,
-      Paint()..color = const Color(0xFFF59E0B),
-    );
-    canvas.drawCircle(
-      Offset(size.width * 0.85, size.height * 0.36),
-      4.5,
-      Paint()..color = const Color(0xFF10B981),
-    );
-    for (final pt in [
-      Offset(size.width * 0.30, size.height * 0.55),
-      Offset(size.width * 0.54, size.height * 0.74),
-      Offset(size.width * 0.72, size.height * 0.26),
-    ]) {
-      canvas.drawCircle(pt, 3.0, Paint()..color = const Color(0xFF60A5FA).withOpacity(0.8));
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

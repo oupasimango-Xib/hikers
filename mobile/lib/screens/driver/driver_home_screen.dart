@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
+import '../../services/live_location_service.dart';
 import '../../services/photo_picker.dart';
+import '../../widgets/hikers_live_google_map.dart';
 import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
@@ -37,6 +39,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   double _offeredFare = 74.00;
   int _completedTrips = 5;
   List<TripRecord> _trips = [];
+  final LiveLocationService _liveLocationService = LiveLocationService();
 
   bool get _isVerified => (_driver?.verificationStatus ?? 'verified') == 'verified';
 
@@ -58,6 +61,25 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     _offeredFare = _baseDispatchFare;
     _isOnline = _isVerified;
     _loadTrips();
+    if (_isOnline) {
+      _startGpsBroadcast();
+    }
+  }
+
+  void _startGpsBroadcast() {
+    _liveLocationService.startDriverBroadcast(
+      driverId: _driver?.id ?? 'seed-driver-sipho',
+      driverName: _driver?.name ?? 'Sipho Ndlovu',
+      vehiclePlate: _driver?.vehiclePlate ?? 'GP 849-210',
+      initialLat: _activeDispatchRoute.originLat,
+      initialLng: _activeDispatchRoute.originLng,
+    );
+  }
+
+  @override
+  void dispose() {
+    _liveLocationService.dispose();
+    super.dispose();
   }
 
   Future<void> _loadTrips() async {
@@ -552,7 +574,14 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
-                  onPressed: _isVerified ? () => setState(() => _isOnline = !_isOnline) : null,
+                  onPressed: _isVerified
+                      ? () {
+                          setState(() => _isOnline = !_isOnline);
+                          if (_isOnline) {
+                            _startGpsBroadcast();
+                          }
+                        }
+                      : null,
                   child: Text(
                     _isOnline ? 'DUTY ON' : 'DUTY OFF',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
@@ -636,6 +665,30 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   ),
                 );
               }).toList(),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          ValueListenableBuilder<List<LiveDriverPin>>(
+            valueListenable: _liveLocationService.liveDrivers,
+            builder: (context, drivers, _) => HikersLiveGoogleMap(
+              height: 158,
+              originLat: _activeDispatchRoute.originLat,
+              originLng: _activeDispatchRoute.originLng,
+              destLat: _activeDispatchRoute.destLat,
+              destLng: _activeDispatchRoute.destLng,
+              originLabel: _activeDispatchRoute.origin,
+              destLabel: _activeDispatchRoute.dest,
+              statusText: _tripStage != 'idle'
+                  ? 'Active Route Navigation'
+                  : _isOnline
+                      ? 'Live GPS Broadcasting'
+                      : 'GPS Standby (Offline)',
+              regionLabel: 'Driver Live GPS • $_selectedZone',
+              liveDrivers: drivers,
+              socketConnected: _liveLocationService.socketConnected.value,
+              isEnRoute: _tripStage != 'idle',
             ),
           ),
 
