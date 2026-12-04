@@ -15,6 +15,7 @@ import {
   Sparkles,
   Globe2,
   Package,
+  Smartphone,
 } from 'lucide-react';
 import { PassengerAuthGate, PassengerSession } from './components/PassengerAuthGate';
 import { PassengerMap } from './components/PassengerMap';
@@ -242,11 +243,11 @@ export default function App() {
   const [activeView, setActiveView] = useState<'home' | 'trips' | 'profile'>('home');
   const [zoneFilter, setZoneFilter] = useState<'All' | ServiceRegion | 'Custom'>('All');
   const [selectedRoute, setSelectedRoute] = useState<RouteOption>(SA_ROUTES[0]);
+  const [pickupInput, setPickupInput] = useState(SA_ROUTES[0].originAddress);
+  const [dropoffInput, setDropoffInput] = useState(SA_ROUTES[0].destAddress);
+  const [tripKm, setTripKm] = useState(SA_ROUTES[0].distanceKm);
   const [showStop, setShowStop] = useState(false);
   const [stopAddress, setStopAddress] = useState('');
-  const [customOrigin, setCustomOrigin] = useState('Polokwane / Tzaneen Pickup');
-  const [customDest, setCustomDest] = useState('Pretoria / JHB Dropoff');
-  const [customKm, setCustomKm] = useState(8);
   const [selectedKmPkg, setSelectedKmPkg] = useState('6,000 Kms / month');
   const [pickupTiming, setPickupTiming] = useState<'now' | '15min' | 'schedule'>('now');
   const [riderFor, setRiderFor] = useState<'me' | 'guest'>('me');
@@ -257,6 +258,7 @@ export default function App() {
   const [rideStatus, setRideStatus] = useState<'idle' | 'matching' | 'en_route' | 'rating'>('idle');
   const [ratingGiven, setRatingGiven] = useState<number>(5);
   const [notice, setNotice] = useState<string | null>(null);
+  const [appDownloadPlatform, setAppDownloadPlatform] = useState<'android' | 'apple' | null>(null);
   const [emergencyName, setEmergencyName] = useState('');
   const [emergencyPhone, setEmergencyPhone] = useState('');
   const [tripHistory, setTripHistory] = useState<TripHistoryItem[]>(() => {
@@ -277,8 +279,8 @@ export default function App() {
 
   useEffect(() => {
     const loadEstimates = async () => {
-      const distanceKm = zoneFilter === 'Custom' ? customKm : selectedRoute.distanceKm;
-      if (zoneFilter !== 'Custom') {
+      const distanceKm = tripKm;
+      if (pickupInput === selectedRoute.originAddress && dropoffInput === selectedRoute.destAddress) {
         try {
           const res = await fetch(`${API_BASE}/rides/estimate`, {
             method: 'POST',
@@ -309,7 +311,15 @@ export default function App() {
       );
     };
     loadEstimates();
-  }, [selectedRoute, zoneFilter, customKm]);
+  }, [selectedRoute, pickupInput, dropoffInput, tripKm]);
+
+  const applyRoutePreset = (route: RouteOption) => {
+    setSelectedRoute(route);
+    setPickupInput(route.originAddress);
+    setDropoffInput(route.destAddress);
+    setTripKm(route.distanceKm);
+    setCustomFare(null);
+  };
 
   const persistSession = (updated: PassengerSession) => {
     try {
@@ -330,14 +340,9 @@ export default function App() {
     zoneFilter === 'All' || zoneFilter === 'Custom'
       ? SA_ROUTES
       : SA_ROUTES.filter((r) => r.region === zoneFilter);
-  const activeRouteLabel =
-    zoneFilter === 'Custom'
-      ? `[Custom SA] ${customOrigin || 'Pickup'} → ${customDest || 'Dropoff'} (${customKm} km)`
-      : selectedRoute.label;
-  const activeOriginAddress =
-    zoneFilter === 'Custom' ? customOrigin || 'Any SA Pickup' : selectedRoute.originAddress;
-  const activeDestAddress =
-    zoneFilter === 'Custom' ? customDest || 'Any SA Dropoff' : selectedRoute.destAddress;
+  const activeOriginAddress = pickupInput.trim() || 'Pickup address';
+  const activeDestAddress = dropoffInput.trim() || 'Dropoff address';
+  const activeRouteLabel = `${activeOriginAddress} → ${activeDestAddress} (${tripKm.toFixed(1)} km)`;
   const matchedDriver = REGION_DRIVERS[selectedRoute.region];
 
   const activeEstimate = estimates.find((e) => e.vehicleClass === selectedClass) || estimates[0];
@@ -631,7 +636,7 @@ export default function App() {
 
               {/* Region Filter */}
               <div className="flex flex-wrap gap-1.5">
-                {(['All', 'Limpopo', 'Johannesburg', 'Pretoria', 'Other SA', 'Custom'] as const).map(
+                {(['All', 'Limpopo', 'Johannesburg', 'Pretoria', 'Other SA'] as const).map(
                   (zone) => (
                     <button
                       key={zone}
@@ -639,10 +644,9 @@ export default function App() {
                       disabled={rideStatus !== 'idle'}
                       onClick={() => {
                         setZoneFilter(zone);
-                        setCustomFare(null);
-                        if (zone !== 'All' && zone !== 'Custom') {
+                        if (zone !== 'All') {
                           const match = SA_ROUTES.find((r) => r.region === zone);
-                          if (match) setSelectedRoute(match);
+                          if (match) applyRoutePreset(match);
                         }
                       }}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
@@ -651,110 +655,100 @@ export default function App() {
                           : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
                       }`}
                     >
-                      {zone === 'Custom' ? 'Any Area' : zone}
+                      {zone}
                     </button>
                   ),
                 )}
               </div>
 
-              {/* Pickup, Stop & Dropoff Controls */}
-              {zoneFilter !== 'Custom' ? (
-                <div className="space-y-2">
-                  <div className="relative flex items-center">
-                    <MapPin className="w-4 h-4 text-slate-900 absolute left-3" />
-                    <select
-                      value={selectedRoute.id}
-                      disabled={rideStatus !== 'idle'}
-                      onChange={(e) => {
-                        const found = SA_ROUTES.find((r) => r.id === e.target.value);
-                        if (found) {
-                          setSelectedRoute(found);
-                          setCustomFare(null);
-                        }
-                      }}
-                      className="w-full bg-slate-100 border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-950"
-                    >
-                      {visibleRoutes.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+              {/* Type Any Address OR Choose Quick Preset */}
+              <div className="space-y-2">
+                <div className="relative flex items-center">
+                  <MapPin className="w-4 h-4 text-slate-900 absolute left-3" />
+                  <input
+                    type="text"
+                    disabled={rideStatus !== 'idle'}
+                    value={pickupInput}
+                    onChange={(e) => setPickupInput(e.target.value)}
+                    placeholder="Type pickup street address (e.g. 12 Kerk St, Polokwane)"
+                    className="w-full bg-slate-100 border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-950"
+                  />
+                </div>
 
-                  <div className="flex items-center justify-between gap-2">
+                <div className="relative flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    disabled={rideStatus !== 'idle'}
+                    value={dropoffInput}
+                    onChange={(e) => setDropoffInput(e.target.value)}
+                    placeholder="Type dropoff address (e.g. Sandton City, Hatfield)"
+                    className="flex-1 bg-slate-100 border border-slate-200 rounded-xl py-2.5 px-3 text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-950"
+                  />
+                  <button
+                    type="button"
+                    disabled={rideStatus !== 'idle'}
+                    onClick={() => setShowStop((v) => !v)}
+                    title={showStop ? 'Remove stop' : 'Add stop'}
+                    className="p-2.5 rounded-xl bg-slate-950 text-white hover:bg-slate-800"
+                  >
+                    <Plus className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {showStop && (
+                  <input
+                    type="text"
+                    disabled={rideStatus !== 'idle'}
+                    value={stopAddress}
+                    onChange={(e) => setStopAddress(e.target.value)}
+                    placeholder="Add mid-trip stop address..."
+                    className="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
+                  />
+                )}
+
+                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                  <select
+                    value={selectedRoute.id}
+                    disabled={rideStatus !== 'idle'}
+                    onChange={(e) => {
+                      const found = SA_ROUTES.find((r) => r.id === e.target.value);
+                      if (found) applyRoutePreset(found);
+                    }}
+                    className="flex-1 bg-white border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-700"
+                  >
+                    {visibleRoutes.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        Preset: {r.label}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={rideStatus !== 'idle' || tripKm <= 3}
+                      onClick={() => {
+                        setTripKm((k) => Math.max(3, Number((k - 3).toFixed(1))));
+                        setCustomFare(null);
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-bold"
+                    >
+                      -3
+                    </button>
+                    <span className="font-mono font-bold">{tripKm.toFixed(0)} km</span>
                     <button
                       type="button"
                       disabled={rideStatus !== 'idle'}
-                      onClick={() => setShowStop((v) => !v)}
-                      className="text-[11px] font-bold text-slate-700 hover:text-slate-950 flex items-center gap-1"
+                      onClick={() => {
+                        setTripKm((k) => Number((k + 3).toFixed(1)));
+                        setCustomFare(null);
+                      }}
+                      className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-bold"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      {showStop ? 'Remove stop' : 'Add stop'}
+                      +3
                     </button>
-                    <span className="text-[11px] text-slate-500 font-mono">
-                      {selectedRoute.distanceKm} km
-                    </span>
-                  </div>
-
-                  {showStop && (
-                    <input
-                      type="text"
-                      disabled={rideStatus !== 'idle'}
-                      value={stopAddress}
-                      onChange={(e) => setStopAddress(e.target.value)}
-                      placeholder="Add stop location..."
-                      className="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
-                    />
-                  )}
-                </div>
-              ) : (
-                <div className="p-3 bg-slate-100 border border-slate-200 rounded-xl space-y-2">
-                  <input
-                    type="text"
-                    disabled={rideStatus !== 'idle'}
-                    value={customOrigin}
-                    onChange={(e) => setCustomOrigin(e.target.value)}
-                    placeholder="Pickup location (any SA area)"
-                    className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
-                  />
-                  <input
-                    type="text"
-                    disabled={rideStatus !== 'idle'}
-                    value={customDest}
-                    onChange={(e) => setCustomDest(e.target.value)}
-                    placeholder="Dropoff location"
-                    className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
-                  />
-                  <div className="flex items-center justify-between text-xs text-slate-700">
-                    <span>Distance: {customKm} km</span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={rideStatus !== 'idle' || customKm <= 3}
-                        onClick={() => {
-                          setCustomKm((km) => Math.max(3, km - 3));
-                          setCustomFare(null);
-                        }}
-                        className="px-2 py-0.5 rounded bg-white border border-slate-300 font-bold"
-                      >
-                        -3 km
-                      </button>
-                      <button
-                        type="button"
-                        disabled={rideStatus !== 'idle'}
-                        onClick={() => {
-                          setCustomKm((km) => km + 3);
-                          setCustomFare(null);
-                        }}
-                        className="px-2 py-0.5 rounded bg-slate-950 text-white font-bold"
-                      >
-                        +3 km
-                      </button>
-                    </div>
                   </div>
                 </div>
-              )}
+              </div>
 
               {/* Pickup Timing + For Me Selectors (exact Uber screenshot controls) */}
               <div className="grid grid-cols-2 gap-2">
@@ -930,6 +924,47 @@ export default function App() {
                     : `Request ${activeEstimate.displayName} • R${activeFare.toFixed(0)}`}
                 </button>
               )}
+
+              {/* Download HIKERS Mobile App (Android & Apple iOS) */}
+              <div className="pt-3 border-t border-slate-200 space-y-2">
+                <p className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                  <Smartphone className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Get the HIKERS Mobile App (Android &amp; Apple iOS)</span>
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAppDownloadPlatform('android')}
+                    className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold text-left transition ${
+                      appDownloadPlatform === 'android'
+                        ? 'bg-slate-950 text-white border-slate-950'
+                        : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className="block text-[9px] uppercase opacity-75">Google Play</span>
+                    Android App
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAppDownloadPlatform('apple')}
+                    className={`py-2 px-2.5 rounded-xl border text-[11px] font-bold text-left transition ${
+                      appDownloadPlatform === 'apple'
+                        ? 'bg-slate-950 text-white border-slate-950'
+                        : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span className="block text-[9px] uppercase opacity-75">App Store</span>
+                    Apple iOS App
+                  </button>
+                </div>
+                {appDownloadPlatform && (
+                  <p className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                    {appDownloadPlatform === 'android'
+                      ? 'Android Passenger App ready: install via Google Play or APK across Limpopo, JHB & PTA.'
+                      : 'Apple iOS Passenger App ready: download from the iPhone App Store for iOS 15+ devices.'}
+                  </p>
+                )}
+              </div>
             </section>
 
             {/* Right Column: Full Live Interactive South Africa Map */}
@@ -942,7 +977,7 @@ export default function App() {
                 originLng={selectedRoute.originLng}
                 destLat={selectedRoute.destLat}
                 destLng={selectedRoute.destLng}
-                distanceKm={zoneFilter === 'Custom' ? customKm : selectedRoute.distanceKm}
+                distanceKm={tripKm}
                 nearbyCount={matchedDriver.nearby}
                 driverName={matchedDriver.name}
                 driverPlate={matchedDriver.plate}
@@ -1141,6 +1176,13 @@ export default function App() {
               >
                 SA Coverage
               </a>
+              <a
+                href="#download"
+                onClick={() => setActiveView('home')}
+                className="hover:text-amber-400 transition"
+              >
+                Download App
+              </a>
               <button
                 type="button"
                 onClick={() => setAuthModalMode('login')}
@@ -1217,7 +1259,7 @@ export default function App() {
                 {/* Live Ride Booking Box (Open without login wall!) */}
                 <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-2xl">
                   <div className="flex flex-wrap gap-1.5">
-                    {(['All', 'Limpopo', 'Johannesburg', 'Pretoria', 'Other SA', 'Custom'] as const).map(
+                    {(['All', 'Limpopo', 'Johannesburg', 'Pretoria', 'Other SA'] as const).map(
                       (zone) => (
                         <button
                           key={zone}
@@ -1225,10 +1267,9 @@ export default function App() {
                           disabled={rideStatus !== 'idle'}
                           onClick={() => {
                             setZoneFilter(zone);
-                            setCustomFare(null);
-                            if (zone !== 'All' && zone !== 'Custom') {
+                            if (zone !== 'All') {
                               const match = SA_ROUTES.find((r) => r.region === zone);
-                              if (match) setSelectedRoute(match);
+                              if (match) applyRoutePreset(match);
                             }
                           }}
                           className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
@@ -1237,110 +1278,100 @@ export default function App() {
                               : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
                           }`}
                         >
-                          {zone === 'Custom' ? 'Any SA Area (Custom)' : zone}
+                          {zone}
                         </button>
                       ),
                     )}
                   </div>
 
-                  {zoneFilter !== 'Custom' ? (
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold text-slate-400">
-                          Pickup &amp; Destination ({zoneFilter === 'All' ? 'All South Africa' : zoneFilter})
-                        </label>
+                  {/* Type Pickup & Dropoff Address OR Choose Quick Preset */}
+                  <div className="space-y-2.5">
+                    <div className="relative flex items-center">
+                      <MapPin className="w-4 h-4 text-amber-400 absolute left-3" />
+                      <input
+                        type="text"
+                        disabled={rideStatus !== 'idle'}
+                        value={pickupInput}
+                        onChange={(e) => setPickupInput(e.target.value)}
+                        placeholder="Type pickup street address (Limpopo, JHB, Pretoria, or any SA area)"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-10 pr-3 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        disabled={rideStatus !== 'idle'}
+                        value={dropoffInput}
+                        onChange={(e) => setDropoffInput(e.target.value)}
+                        placeholder="Type dropoff destination address..."
+                        className="flex-1 bg-slate-950 border border-slate-800 rounded-xl py-3 px-3.5 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={rideStatus !== 'idle'}
+                        onClick={() => setShowStop((v) => !v)}
+                        className="px-3 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-bold flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{showStop ? 'Stop' : 'Add Stop'}</span>
+                      </button>
+                    </div>
+
+                    {showStop && (
+                      <input
+                        type="text"
+                        disabled={rideStatus !== 'idle'}
+                        value={stopAddress}
+                        onChange={(e) => setStopAddress(e.target.value)}
+                        placeholder="Optional mid-trip stop (e.g. Mall / Station / ATM)"
+                        className="w-full bg-slate-950 border border-emerald-500/40 rounded-xl px-3.5 py-2.5 text-xs text-white"
+                      />
+                    )}
+
+                    <div className="flex items-center justify-between gap-3 text-xs">
+                      <select
+                        value={selectedRoute.id}
+                        disabled={rideStatus !== 'idle'}
+                        onChange={(e) => {
+                          const found = SA_ROUTES.find((r) => r.id === e.target.value);
+                          if (found) applyRoutePreset(found);
+                        }}
+                        className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-300"
+                      >
+                        {visibleRoutes.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            Quick Preset: {r.label}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex items-center gap-1.5 text-slate-300">
+                        <button
+                          type="button"
+                          disabled={rideStatus !== 'idle' || tripKm <= 3}
+                          onClick={() => {
+                            setTripKm((k) => Math.max(3, Number((k - 3).toFixed(1))));
+                            setCustomFare(null);
+                          }}
+                          className="px-2 py-1 rounded bg-slate-800 font-bold"
+                        >
+                          -3 km
+                        </button>
+                        <span className="font-mono font-bold text-amber-400">{tripKm.toFixed(0)} km</span>
                         <button
                           type="button"
                           disabled={rideStatus !== 'idle'}
-                          onClick={() => setShowStop((v) => !v)}
-                          className="text-xs font-bold text-amber-400 hover:underline flex items-center gap-1"
+                          onClick={() => {
+                            setTripKm((k) => Number((k + 3).toFixed(1)));
+                            setCustomFare(null);
+                          }}
+                          className="px-2 py-1 rounded bg-slate-800 font-bold"
                         >
-                          <Plus className="w-3.5 h-3.5" />
-                          {showStop ? 'Remove Stop' : 'Add Stop'}
+                          +3 km
                         </button>
                       </div>
-                      <div className="relative flex items-center">
-                        <MapPin className="w-4 h-4 text-amber-400 absolute left-3" />
-                        <select
-                          value={selectedRoute.id}
-                          disabled={rideStatus !== 'idle'}
-                          onChange={(e) => {
-                            const found = SA_ROUTES.find((r) => r.id === e.target.value);
-                            if (found) {
-                              setSelectedRoute(found);
-                              setCustomFare(null);
-                            }
-                          }}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-10 pr-3 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
-                        >
-                          {visibleRoutes.map((r) => (
-                            <option key={r.id} value={r.id}>
-                              {r.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      {showStop && (
-                        <input
-                          type="text"
-                          disabled={rideStatus !== 'idle'}
-                          value={stopAddress}
-                          onChange={(e) => setStopAddress(e.target.value)}
-                          placeholder="Optional mid-trip stop (e.g. Mall / Station / ATM)"
-                          className="w-full bg-slate-950 border border-emerald-500/40 rounded-xl px-3.5 py-2.5 text-xs text-white"
-                        />
-                      )}
                     </div>
-                  ) : (
-                    <div className="p-3.5 bg-slate-950 border border-emerald-500/30 rounded-xl space-y-2.5">
-                      <p className="text-xs font-bold text-emerald-400">
-                        Enter Any Town, Township or Suburb Across South Africa
-                      </p>
-                      <input
-                        type="text"
-                        disabled={rideStatus !== 'idle'}
-                        value={customOrigin}
-                        onChange={(e) => setCustomOrigin(e.target.value)}
-                        placeholder="Pickup location (e.g. Giyani, Mankweng, Midrand)"
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
-                      />
-                      <input
-                        type="text"
-                        disabled={rideStatus !== 'idle'}
-                        value={customDest}
-                        onChange={(e) => setCustomDest(e.target.value)}
-                        placeholder="Destination (e.g. Polokwane CBD, Pretoria CBD)"
-                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
-                      />
-                      <div className="flex items-center justify-between text-xs text-slate-300">
-                        <span>Estimated Distance: {customKm} km</span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            disabled={rideStatus !== 'idle' || customKm <= 3}
-                            onClick={() => {
-                              setCustomKm((km) => Math.max(3, km - 3));
-                              setCustomFare(null);
-                            }}
-                            className="px-2.5 py-1 rounded bg-slate-800 text-slate-200 font-bold"
-                          >
-                            -3 km
-                          </button>
-                          <button
-                            type="button"
-                            disabled={rideStatus !== 'idle'}
-                            onClick={() => {
-                              setCustomKm((km) => km + 3);
-                              setCustomFare(null);
-                            }}
-                            className="px-2.5 py-1 rounded bg-slate-800 text-amber-400 font-bold"
-                          >
-                            +3 km
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                  </div>
 
                   {/* Vehicle Class Selector */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1510,7 +1541,7 @@ export default function App() {
                   originLng={selectedRoute.originLng}
                   destLat={selectedRoute.destLat}
                   destLng={selectedRoute.destLng}
-                  distanceKm={zoneFilter === 'Custom' ? customKm : selectedRoute.distanceKm}
+                  distanceKm={tripKm}
                   nearbyCount={matchedDriver.nearby}
                   driverName={matchedDriver.name}
                   driverPlate={matchedDriver.plate}
@@ -1652,6 +1683,62 @@ export default function App() {
                 </div>
               </div>
             </div>
+          </section>
+
+          {/* DOWNLOAD MOBILE APP (ANDROID & APPLE iOS) SECTION */}
+          <section id="download" className="py-16 px-6 bg-slate-950 text-white border-b border-slate-900">
+            <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-7 space-y-4">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+                  <Smartphone className="w-3.5 h-3.5" />
+                  Android &amp; Apple iOS Mobile Apps
+                </span>
+                <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
+                  It&apos;s easier in the HIKERS apps.
+                </h2>
+                <p className="text-sm text-slate-300 max-w-xl">
+                  Download the HIKERS mobile app on <strong className="text-white">Android (Google Play)</strong> or{' '}
+                  <strong className="text-white">Apple iPhone / iPad (App Store)</strong> for instant GPS pickup, camera selfie safety, trip receipts, and SOS protection across Limpopo, Johannesburg &amp; Pretoria.
+                </p>
+              </div>
+
+              <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  onClick={() => setAppDownloadPlatform('android')}
+                  className="p-5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-amber-500 text-left space-y-2 transition shadow-xl"
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                    Google Play • Android
+                  </p>
+                  <p className="text-lg font-black text-white">Download Android App</p>
+                  <p className="text-xs text-slate-400">
+                    For Samsung, Huawei, Xiaomi &amp; all Android 8+ phones
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAppDownloadPlatform('apple')}
+                  className="p-5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-amber-500 text-left space-y-2 transition shadow-xl"
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                    App Store • Apple iOS
+                  </p>
+                  <p className="text-lg font-black text-white">Download Apple App</p>
+                  <p className="text-xs text-slate-400">
+                    For iPhone &amp; iPad running iOS 15 or newer
+                  </p>
+                </button>
+              </div>
+            </div>
+            {appDownloadPlatform && (
+              <div className="max-w-6xl mx-auto mt-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200">
+                {appDownloadPlatform === 'android'
+                  ? 'Android Mobile Build: Ready for Google Play & Android APK deployment (`Passenger`, `Driver`, and `Admin` apps).'
+                  : 'Apple iOS Mobile Build: Ready for Apple App Store deployment on iPhone & iPad (`Passenger`, `Driver`, and `Admin` apps).'}
+              </div>
+            )}
           </section>
 
           {/* SOUTH AFRICA COVERAGE SECTION */}
