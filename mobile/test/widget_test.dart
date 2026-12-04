@@ -254,4 +254,72 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Live Pickup Identification Photo'), findsOneWidget);
   });
+
+  testWidgets('Driver App: requires live picture and subscription plan selection on registration', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      HikersApp(
+        appRole: 'driver',
+        authService: AuthService(useBackend: false),
+        splashDuration: const Duration(milliseconds: 200),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Enrol'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(HikersTextInput, 'e.g. Thabo Mbeki'), 'Bongani Dube');
+    await tester.enterText(
+      find.widgetWithText(HikersTextInput, '13 digits (e.g. 9001015009087)'),
+      '8901015009081',
+    );
+    await tester.enterText(find.widgetWithText(HikersTextInput, 'ZA-DL-8902'), 'ZA-DL-4455');
+    await tester.enterText(find.widgetWithText(HikersTextInput, 'PRDP-2026'), 'PRDP-GP-77');
+    await tester.enterText(find.widgetWithText(HikersTextInput, 'Toyota Corolla'), 'Toyota Hilux');
+    await tester.enterText(find.widgetWithText(HikersTextInput, 'GP 849'), 'GP 777');
+    await tester.enterText(find.widgetWithText(HikersTextInput, '82 123 4567'), '082 555 4433');
+
+    // Selecting Fleet Unlimited subscription plan
+    await tester.ensureVisible(find.text('Fleet Unlimited'));
+    await tester.tap(find.text('Fleet Unlimited'));
+    await tester.pumpAndSettle();
+
+    // Blocking driver registration before taking a picture
+    await tester.ensureVisible(find.text('SUBMIT ENROLMENT & OTP'));
+    await tester.tap(find.text('SUBMIT ENROLMENT & OTP'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Driver enrolment requires taking a live verification picture.'),
+      findsOneWidget,
+    );
+
+    // Capturing live picture
+    await tester.ensureVisible(find.text('Take Picture'));
+    await tester.tap(find.text('Take Picture'));
+    await tester.pumpAndSettle();
+    expect(find.text('Driver Live Picture Verification'), findsOneWidget);
+    await tester.ensureVisible(find.text('Take Instant Verification Snapshot'));
+    await tester.tap(find.text('Take Instant Verification Snapshot'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('CONFIRM PHOTO'));
+    await tester.tap(find.text('CONFIRM PHOTO'));
+    await tester.pumpAndSettle();
+    expect(find.text('Picture Captured'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('SUBMIT ENROLMENT & OTP'));
+    await tester.tap(find.text('SUBMIT ENROLMENT & OTP'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(HikersTextInput, '123456'), '123456');
+    await tester.ensureVisible(find.text('VERIFY & COMPLETE REGISTRATION'));
+    await tester.tap(find.text('VERIFY & COMPLETE REGISTRATION'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ENROLMENT PENDING ADMIN REVIEW'), findsOneWidget);
+    expect(find.textContaining('Fleet Unlimited (R1499/mo)'), findsOneWidget);
+  });
 }

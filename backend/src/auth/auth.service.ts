@@ -126,6 +126,9 @@ export class AuthService {
       profilePhotoUrl?: string;
       idDocumentPhotoUrl?: string;
       vehiclePhotoUrl?: string;
+      subscriptionPlan?: string;
+      vehiclePlanType?: string;
+      monthlyKmPackage?: number;
     },
   ): Promise<{
     user: User;
@@ -165,6 +168,13 @@ export class AuthService {
     if (profileData?.mode === 'register' && !this.isValidSaId(profileData.saIdNumber)) {
       throw new BadRequestException('Valid 13-digit South African ID number is required for registration');
     }
+    if (
+      profileData?.mode === 'register' &&
+      entry.role === UserRole.DRIVER &&
+      !profileData.profilePhotoUrl
+    ) {
+      throw new BadRequestException('Driver enrolment requires taking a live verification picture');
+    }
 
     // Code verified! Remove from store
     this.otpStore.delete(phone);
@@ -173,6 +183,14 @@ export class AuthService {
 
     if (!user) {
       isNewUser = true;
+      const chosenPlan = profileData?.subscriptionPlan || 'monthly_pro';
+      const feeByPlan: Record<string, number> = {
+        weekly_starter: 299,
+        monthly_pro: 999,
+        fleet_unlimited: 1499,
+      };
+      const planFeeZar = feeByPlan[chosenPlan] ?? 999;
+
       user = this.userRepository.create({
         phone,
         name: name || (entry.role === UserRole.DRIVER ? 'Driver Partner' : 'Hikers Rider'),
@@ -198,6 +216,11 @@ export class AuthService {
         idDocumentPhotoUrl: profileData?.idDocumentPhotoUrl,
         vehiclePhotoUrl: profileData?.vehiclePhotoUrl,
         photoVerified: Boolean(profileData?.profilePhotoUrl),
+        subscriptionPlan: chosenPlan,
+        subscriptionFeeZar: planFeeZar,
+        subscriptionStatus: entry.role === UserRole.DRIVER ? 'trial' : 'active',
+        vehiclePlanType: profileData?.vehiclePlanType || 'own_car',
+        monthlyKmPackage: profileData?.monthlyKmPackage,
       });
       await this.userRepository.save(user);
     } else if (name && !user.name) {

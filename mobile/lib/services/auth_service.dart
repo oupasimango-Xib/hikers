@@ -641,6 +641,10 @@ class AuthService {
     String? profilePhotoUrl,
     String? idDocumentPhotoUrl,
     String? vehiclePhotoUrl,
+    String? subscriptionPlan,
+    double? subscriptionFeeZar,
+    String? vehiclePlanType,
+    int? monthlyKmPackage,
   }) async {
     final normalized = normalizePhone(phone);
     final trimmedCode = code.trim();
@@ -689,6 +693,9 @@ class AuthService {
             if (profilePhotoUrl != null && profilePhotoUrl.isNotEmpty) 'profilePhotoUrl': profilePhotoUrl,
             if (idDocumentPhotoUrl != null && idDocumentPhotoUrl.isNotEmpty) 'idDocumentPhotoUrl': idDocumentPhotoUrl,
             if (vehiclePhotoUrl != null && vehiclePhotoUrl.isNotEmpty) 'vehiclePhotoUrl': vehiclePhotoUrl,
+            if (subscriptionPlan != null && subscriptionPlan.isNotEmpty) 'subscriptionPlan': subscriptionPlan,
+            if (vehiclePlanType != null && vehiclePlanType.isNotEmpty) 'vehiclePlanType': vehiclePlanType,
+            if (monthlyKmPackage != null) 'monthlyKmPackage': monthlyKmPackage,
           },
         );
 
@@ -768,6 +775,14 @@ class AuthService {
       );
     }
 
+    final chosenSubPlan = subscriptionPlan ?? 'monthly_pro';
+    final computedSubFee = subscriptionFeeZar ??
+        (chosenSubPlan == 'weekly_starter'
+            ? 299.0
+            : chosenSubPlan == 'fleet_unlimited'
+                ? 1499.0
+                : 999.0);
+
     final newUser = HikersAuthUser(
       id: 'local-${DateTime.now().millisecondsSinceEpoch}',
       phone: normalized,
@@ -792,6 +807,11 @@ class AuthService {
       vehiclePhotoUrl: vehiclePhotoUrl,
       photoVerified: profilePhotoUrl != null && profilePhotoUrl.isNotEmpty,
       isOnline: false,
+      subscriptionPlan: chosenSubPlan,
+      subscriptionStatus: role == 'driver' ? 'trial' : 'active',
+      subscriptionFeeZar: computedSubFee,
+      vehiclePlanType: vehiclePlanType ?? 'own_car',
+      monthlyKmPackage: monthlyKmPackage,
     );
     await _saveLocalUser(newUser);
 

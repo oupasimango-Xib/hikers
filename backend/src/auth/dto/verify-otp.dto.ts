@@ -2,6 +2,7 @@ import {
   IsEmail,
   IsIn,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   Length,
@@ -75,4 +76,16 @@ export class VerifyOtpDto {
   @IsOptional()
   @IsString()
   vehiclePhotoUrl?: string;
+
+  @IsOptional()
+  @IsIn(['weekly_starter', 'monthly_pro', 'fleet_unlimited'])
+  subscriptionPlan?: 'weekly_starter' | 'monthly_pro' | 'fleet_unlimited';
+
+  @IsOptional()
+  @IsIn(['own_car', 'vehicle_finance', 'long_term_rental'])
+  vehiclePlanType?: 'own_car' | 'vehicle_finance' | 'long_term_rental';
+
+  @IsOptional()
+  @IsNumber()
+  monthlyKmPackage?: number;
 }

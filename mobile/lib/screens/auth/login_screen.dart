@@ -35,7 +35,21 @@ class _LoginScreenState extends State<LoginScreen> {
 
   String _authMode = 'login'; // 'login' or 'register'
   String _vehicleClass = 'standard';
+  String _subscriptionPlan = 'monthly_pro'; // 'weekly_starter' | 'monthly_pro' | 'fleet_unlimited'
+  String _vehiclePlanType = 'own_car'; // 'own_car' | 'vehicle_finance' | 'long_term_rental'
+  int _monthlyKmPackage = 5000;
   bool _isOtpStep = false;
+
+  double get _selectedSubscriptionFee {
+    switch (_subscriptionPlan) {
+      case 'weekly_starter':
+        return 299.0;
+      case 'fleet_unlimited':
+        return 1499.0;
+      default:
+        return 999.0;
+    }
+  }
   bool _isLoading = false;
   String? _statusMessage;
   bool _isError = false;
@@ -132,6 +146,13 @@ class _LoginScreenState extends State<LoginScreen> {
           setState(() {
             _statusMessage =
                 'Driver enrolment requires License No., PrDP No., Vehicle, and Number Plate.';
+            _isError = true;
+          });
+          return;
+        }
+        if (_selfiePhotoUrl == null || _selfiePhotoUrl!.isEmpty) {
+          setState(() {
+            _statusMessage = 'Driver enrolment requires taking a live verification picture.';
             _isError = true;
           });
           return;
@@ -237,6 +258,17 @@ class _LoginScreenState extends State<LoginScreen> {
       profilePhotoUrl: _authMode == 'register' ? _selfiePhotoUrl : null,
       idDocumentPhotoUrl: _authMode == 'register' ? _idPhotoUrl : null,
       vehiclePhotoUrl: _authMode == 'register' ? _vehiclePhotoUrl : null,
+      subscriptionPlan:
+          _authMode == 'register' && widget.appRole == 'driver' ? _subscriptionPlan : null,
+      subscriptionFeeZar:
+          _authMode == 'register' && widget.appRole == 'driver' ? _selectedSubscriptionFee : null,
+      vehiclePlanType:
+          _authMode == 'register' && widget.appRole == 'driver' ? _vehiclePlanType : null,
+      monthlyKmPackage: _authMode == 'register' &&
+              widget.appRole == 'driver' &&
+              _vehiclePlanType == 'long_term_rental'
+          ? _monthlyKmPackage
+          : null,
     );
 
     if (!mounted) return;
@@ -577,31 +609,220 @@ class _LoginScreenState extends State<LoginScreen> {
                           border: Border.all(color: const Color(0xFF334155)),
                         ),
                         child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text(
                               'Vehicle Class:',
                               style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                             ),
-                            DropdownButton<String>(
-                              value: _vehicleClass,
-                              dropdownColor: const Color(0xFF1E293B),
-                              style: const TextStyle(
-                                color: Color(0xFFF59E0B),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: DropdownButton<String>(
+                                isExpanded: true,
+                                isDense: true,
+                                alignment: AlignmentDirectional.centerEnd,
+                                value: _vehicleClass,
+                                dropdownColor: const Color(0xFF1E293B),
+                                style: const TextStyle(
+                                  color: Color(0xFFF59E0B),
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                ),
+                                underline: const SizedBox(),
+                                items: const [
+                                  DropdownMenuItem(value: 'standard', child: Text('Standard', overflow: TextOverflow.ellipsis)),
+                                  DropdownMenuItem(value: 'comfort', child: Text('Comfort', overflow: TextOverflow.ellipsis)),
+                                  DropdownMenuItem(value: 'xl', child: Text('XL 7-Seater', overflow: TextOverflow.ellipsis)),
+                                  DropdownMenuItem(value: 'bakkie', child: Text('HIKERS Bakkie', overflow: TextOverflow.ellipsis)),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) setState(() => _vehicleClass = v);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1E293B),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.45)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const Text(
+                              'Choose Subscription Plan (0% Commission)',
+                              style: TextStyle(
+                                color: Colors.white,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12,
                               ),
-                              underline: const SizedBox(),
-                              items: const [
-                                DropdownMenuItem(value: 'standard', child: Text('Standard')),
-                                DropdownMenuItem(value: 'comfort', child: Text('Comfort')),
-                                DropdownMenuItem(value: 'xl', child: Text('XL 7-Seater')),
-                                DropdownMenuItem(value: 'bakkie', child: Text('HIKERS Bakkie')),
-                              ],
-                              onChanged: (v) {
-                                if (v != null) setState(() => _vehicleClass = v);
-                              },
                             ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Keep 100% of passenger fares — pick your weekly or monthly plan.',
+                              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+                            ),
+                            const SizedBox(height: 8),
+                            ...[
+                              {
+                                'id': 'weekly_starter',
+                                'title': 'Starter Weekly',
+                                'price': 'R299/wk',
+                                'desc': '0% Commission • Flexible Weekly',
+                              },
+                              {
+                                'id': 'monthly_pro',
+                                'title': 'Pro Monthly',
+                                'price': 'R999/mo',
+                                'desc': '0% Commission • Full Dispatch',
+                              },
+                              {
+                                'id': 'fleet_unlimited',
+                                'title': 'Fleet Unlimited',
+                                'price': 'R1,499/mo',
+                                'desc': 'Priority Dispatch & Rental Perks',
+                              },
+                            ].map((plan) {
+                              final isSelected = _subscriptionPlan == plan['id'];
+                              return GestureDetector(
+                                onTap: () => setState(() => _subscriptionPlan = plan['id']!),
+                                child: Container(
+                                  margin: const EdgeInsets.only(bottom: 6),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? const Color(0xFFF59E0B).withOpacity(0.16)
+                                        : const Color(0xFF0F172A),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? const Color(0xFFF59E0B)
+                                          : const Color(0xFF334155),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        isSelected
+                                            ? Icons.radio_button_checked
+                                            : Icons.radio_button_off,
+                                        size: 16,
+                                        color: isSelected
+                                            ? const Color(0xFFF59E0B)
+                                            : const Color(0xFF64748B),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              plan['title']!,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                            Text(
+                                              plan['desc']!,
+                                              style: const TextStyle(
+                                                color: Color(0xFF94A3B8),
+                                                fontSize: 10,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        plan['price']!,
+                                        style: TextStyle(
+                                          color: isSelected
+                                              ? const Color(0xFFF59E0B)
+                                              : const Color(0xFF34D399),
+                                          fontWeight: FontWeight.w900,
+                                          fontFamily: 'monospace',
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                const Text(
+                                  'Vehicle Plan:',
+                                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: DropdownButton<String>(
+                                    isExpanded: true,
+                                    isDense: true,
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    value: _vehiclePlanType,
+                                    dropdownColor: const Color(0xFF1E293B),
+                                    style: const TextStyle(
+                                      color: Color(0xFFF59E0B),
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 11,
+                                    ),
+                                    underline: const SizedBox(),
+                                    items: const [
+                                      DropdownMenuItem(value: 'own_car', child: Text('Own Car (0% Comm)', overflow: TextOverflow.ellipsis)),
+                                      DropdownMenuItem(value: 'vehicle_finance', child: Text('Vehicle Finance', overflow: TextOverflow.ellipsis)),
+                                      DropdownMenuItem(value: 'long_term_rental', child: Text('Long-Term Rental', overflow: TextOverflow.ellipsis)),
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null) setState(() => _vehiclePlanType = v);
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (_vehiclePlanType == 'long_term_rental') ...[
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  const Text(
+                                    'Monthly KM:',
+                                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: DropdownButton<int>(
+                                      isExpanded: true,
+                                      isDense: true,
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      value: _monthlyKmPackage,
+                                      dropdownColor: const Color(0xFF1E293B),
+                                      style: const TextStyle(
+                                        color: Color(0xFF34D399),
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 11,
+                                      ),
+                                      underline: const SizedBox(),
+                                      items: const [
+                                        DropdownMenuItem(value: 3000, child: Text('3,000 km/mo')),
+                                        DropdownMenuItem(value: 5000, child: Text('5,000 km/mo')),
+                                        DropdownMenuItem(value: 8000, child: Text('8,000 km/mo')),
+                                      ],
+                                      onChanged: (v) {
+                                        if (v != null) setState(() => _monthlyKmPackage = v);
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -623,18 +844,22 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
-                            'Camera Identity Verification',
-                            style: TextStyle(
+                          Text(
+                            widget.appRole == 'driver'
+                                ? 'Driver Picture & Doc Capture (Picture Required)'
+                                : 'Camera Identity Verification',
+                            style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
                             ),
                           ),
                           const SizedBox(height: 4),
-                          const Text(
-                            'Take a live selfie (or capture ID/Vehicle) for faster security clearance.',
-                            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                          Text(
+                            widget.appRole == 'driver'
+                                ? 'Take a live picture of yourself (used as your driver profile photo), plus ID/PrDP.'
+                                : 'Take a live selfie (saved as your profile picture) for verified ride requests.',
+                            style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                           ),
                           const SizedBox(height: 10),
                           Row(
@@ -650,8 +875,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                   onPressed: () async {
                                     final res = await showPhotoVerificationModal(
                                       context,
-                                      title: 'Registration Profile Selfie',
-                                      subtitle: 'Take a live selfie with your front camera. This becomes your verified HIKERS profile picture.',
+                                      title: widget.appRole == 'driver'
+                                          ? 'Driver Live Picture Verification'
+                                          : 'Registration Profile Selfie',
+                                      subtitle: widget.appRole == 'driver'
+                                          ? 'Take a clear live picture of yourself for Admin approval and passenger pickup verification.'
+                                          : 'Take a live selfie with your front camera. This becomes your verified HIKERS profile picture.',
                                       kind: 'selfie',
                                       existingPhoto: _selfiePhotoUrl,
                                     );
@@ -669,7 +898,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                   label: FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(
-                                      _selfiePhotoUrl != null ? 'Selfie Captured' : 'Take Selfie',
+                                      widget.appRole == 'driver'
+                                          ? (_selfiePhotoUrl != null
+                                              ? 'Picture Captured'
+                                              : 'Take Picture')
+                                          : (_selfiePhotoUrl != null
+                                              ? 'Selfie Captured'
+                                              : 'Take Selfie'),
                                       style: TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,

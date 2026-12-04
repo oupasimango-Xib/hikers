@@ -42,6 +42,9 @@ export class AuthController {
       profilePhotoUrl: dto.profilePhotoUrl,
       idDocumentPhotoUrl: dto.idDocumentPhotoUrl,
       vehiclePhotoUrl: dto.vehiclePhotoUrl,
+      subscriptionPlan: dto.subscriptionPlan,
+      vehiclePlanType: dto.vehiclePlanType,
+      monthlyKmPackage: dto.monthlyKmPackage,
     });
   }
 

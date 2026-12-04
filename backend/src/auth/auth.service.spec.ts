@@ -151,4 +151,31 @@ describe('AuthService', () => {
     expect(result.user.photoVerified).toBe(true);
     expect(result.user.verificationStatus).toBe('verified');
   });
+
+  it('should require driver photo on registration and persist selected subscription plan', async () => {
+    await service.requestOtp('+27821119999', UserRole.DRIVER, 'register');
+    await expect(
+      service.verifyOtp('+27821119999', '123456', 'Bongani Dube', {
+        mode: 'register',
+        saIdNumber: '8901015009081',
+        subscriptionPlan: 'fleet_unlimited',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await service.requestOtp('+27821119999', UserRole.DRIVER, 'register');
+    const result = await service.verifyOtp('+27821119999', '123456', 'Bongani Dube', {
+      mode: 'register',
+      saIdNumber: '8901015009081',
+      profilePhotoUrl: 'data:image/jpeg;base64,driverpic',
+      subscriptionPlan: 'fleet_unlimited',
+      vehiclePlanType: 'long_term_rental',
+      monthlyKmPackage: 5000,
+    });
+    expect(result.user.profilePhotoUrl).toBe('data:image/jpeg;base64,driverpic');
+    expect(result.user.photoVerified).toBe(true);
+    expect(result.user.subscriptionPlan).toBe('fleet_unlimited');
+    expect(result.user.subscriptionFeeZar).toBe(1499);
+    expect(result.user.vehiclePlanType).toBe('long_term_rental');
+    expect(result.user.monthlyKmPackage).toBe(5000);
+  });
 });
