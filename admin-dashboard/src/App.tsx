@@ -7,6 +7,8 @@ import { RideMonitor, RideMonitorItem } from './components/RideMonitor';
 import { SosIncidentDesk, SosAlertItem } from './components/SosIncidentDesk';
 import { MetricsCards } from './components/MetricsCards';
 import { AdminLoginGate, AdminSession } from './components/AdminLoginGate';
+import { PassengerDirectory, PassengerRecord } from './components/PassengerDirectory';
+import { RefreshCw, Download } from 'lucide-react';
 
 const API_BASE = 'http://localhost:4000';
 
@@ -222,6 +224,45 @@ const initialSosAlerts: SosAlertItem[] = [
   },
 ];
 
+const initialPassengers: PassengerRecord[] = [
+  {
+    id: 'pax-1',
+    name: 'Naledi Sithole',
+    phone: '+27831234567',
+    email: 'naledi.sithole@wits.ac.za',
+    saIdNumber: '9405120184083',
+    status: 'active',
+    photoVerified: true,
+    emergencyContactName: 'Sipho Sithole',
+    emergencyContactPhone: '+27824441100',
+    rating: 4.95,
+  },
+  {
+    id: 'pax-2',
+    name: 'Tshepo Ramaphosa',
+    phone: '+27725550192',
+    email: 'tshepo.polokwane@gmail.com',
+    saIdNumber: '9208145109081',
+    status: 'active',
+    photoVerified: true,
+    emergencyContactName: 'Mmapula Ramaphosa',
+    emergencyContactPhone: '+27829012233',
+    rating: 4.90,
+  },
+  {
+    id: 'pax-3',
+    name: 'Karabo Molefe',
+    phone: '+27849123344',
+    email: 'karabo.hatfield@tuks.co.za',
+    saIdNumber: '9803210234085',
+    status: 'active',
+    photoVerified: false,
+    emergencyContactName: 'Thandi Molefe',
+    emergencyContactPhone: '+27837771234',
+    rating: 4.88,
+  },
+];
+
 export default function App() {
   const [adminSession, setAdminSession] = useState<AdminSession | null>(() => {
     try {
@@ -234,111 +275,146 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState<DashboardTab>('fleet');
   const [drivers, setDrivers] = useState<DriverMarker[]>(initialDrivers);
   const [applicants, setApplicants] = useState<DriverApplicant[]>(initialApplicants);
+  const [passengers, setPassengers] = useState<PassengerRecord[]>(initialPassengers);
   const [rides, setRides] = useState<RideMonitorItem[]>(initialRides);
   const [sosAlerts, setSosAlerts] = useState<SosAlertItem[]>(initialSosAlerts);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('Live Demo Seed');
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const syncFromBackend = async () => {
+    if (!adminSession?.accessToken) {
+      setLastSyncedAt(`Local Refresh • ${new Date().toLocaleTimeString()}`);
+      return;
+    }
+    setIsSyncing(true);
+    const headers = { Authorization: `Bearer ${adminSession.accessToken}` };
+    try {
+      const [drvRes, paxRes, fleetRes, ridesRes, alertsRes] = await Promise.all([
+        fetch(`${API_BASE}/users/drivers`, { headers }),
+        fetch(`${API_BASE}/users/passengers`, { headers }),
+        fetch(`${API_BASE}/drivers/fleet`, { headers }),
+        fetch(`${API_BASE}/rides`, { headers }),
+        fetch(`${API_BASE}/safety/alerts`, { headers }),
+      ]);
+
+      if (fleetRes.ok) {
+        const fleet = await fleetRes.json();
+        if (Array.isArray(fleet) && fleet.length > 0) {
+          setDrivers(
+            fleet.map((f: any) => ({
+              id: f.driverId,
+              name: f.driverName || 'Driver',
+              vehicleMake: f.vehicleMake || 'Vehicle',
+              vehicleModel: f.vehicleModel || 'Standard',
+              vehiclePlate: f.vehiclePlate || 'N/A',
+              vehicleClass: f.vehicleClass || 'standard',
+              lat: Number(f.lat || -26.1952),
+              lng: Number(f.lng || 28.0345),
+              isOnline: Boolean(f.isOnline),
+              status: 'idle' as const,
+            })),
+          );
+        }
+      }
+
+      if (drvRes.ok) {
+        const list = await drvRes.json();
+        if (Array.isArray(list) && list.length > 0) {
+          setApplicants(
+            list.map((d: any) => ({
+              id: d.id,
+              name: d.name || 'Driver Applicant',
+              phone: d.phone,
+              saIdNumber: d.saIdNumber,
+              status: d.status || 'active',
+              profilePhotoUrl: d.profilePhotoUrl,
+              idDocumentPhotoUrl: d.idDocumentPhotoUrl,
+              vehiclePhotoUrl: d.vehiclePhotoUrl,
+              licenseNumber: d.licenseNumber || 'PENDING',
+              prdpNumber: d.prdpNumber || 'PENDING',
+              vehicleMake: d.vehicleMake || 'Vehicle',
+              vehicleModel: d.vehicleModel || 'Pending',
+              vehiclePlate: d.vehiclePlate || 'N/A',
+              vehicleColor: d.vehicleColor || 'Standard',
+              vehicleClass: d.vehicleClass || 'standard',
+              verificationStatus: d.verificationStatus || 'submitted',
+              submittedAt: d.createdAt || new Date().toISOString(),
+            })),
+          );
+        }
+      }
+
+      if (paxRes.ok) {
+        const paxList = await paxRes.json();
+        if (Array.isArray(paxList) && paxList.length > 0) {
+          setPassengers(
+            paxList.map((p: any) => ({
+              id: p.id,
+              name: p.name || 'Passenger',
+              phone: p.phone,
+              email: p.email,
+              saIdNumber: p.saIdNumber,
+              status: p.status || 'active',
+              photoVerified: Boolean(p.photoVerified),
+              profilePhotoUrl: p.profilePhotoUrl,
+              idDocumentPhotoUrl: p.idDocumentPhotoUrl,
+              emergencyContactName: p.emergencyContactName,
+              emergencyContactPhone: p.emergencyContactPhone,
+              rating: Number(p.rating || 5.0),
+              createdAt: p.createdAt,
+            })),
+          );
+        }
+      }
+
+      if (ridesRes.ok) {
+        const rideList = await ridesRes.json();
+        if (Array.isArray(rideList) && rideList.length > 0) {
+          setRides(
+            rideList.map((r: any) => ({
+              id: r.id,
+              passengerName: r.passenger?.name || 'Passenger',
+              driverName: r.driver?.name,
+              originAddress: r.originAddress,
+              destAddress: r.destAddress,
+              fareZar: Number(r.fare || 0),
+              vehicleClass: r.vehicleClass || 'standard',
+              status: r.status,
+              paymentMethod: r.paymentMethod || 'cash',
+              createdAt: r.createdAt || new Date().toISOString(),
+            })),
+          );
+        }
+      }
+
+      if (alertsRes.ok) {
+        const alertList = await alertsRes.json();
+        if (Array.isArray(alertList) && alertList.length > 0) {
+          setSosAlerts(
+            alertList.map((a: any) => ({
+              id: a.id,
+              userName: a.user?.name || 'HIKERS User',
+              userPhone: a.user?.phone || '',
+              userRole: a.user?.role || 'passenger',
+              latitude: Number(a.latitude || -26.1989),
+              longitude: Number(a.longitude || 28.0289),
+              incidentDetails: a.notes || 'Emergency SOS triggered',
+              status: a.status || 'triggered',
+              createdAt: a.createdAt || new Date().toISOString(),
+            })),
+          );
+        }
+      }
+      setLastSyncedAt(`Backend Synced • ${new Date().toLocaleTimeString()}`);
+    } catch {
+      setLastSyncedAt(`Cached Ops • ${new Date().toLocaleTimeString()}`);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   useEffect(() => {
     if (!adminSession?.accessToken) return;
-    const headers = { Authorization: `Bearer ${adminSession.accessToken}` };
-
-    const syncFromBackend = async () => {
-      try {
-        const [drvRes, fleetRes, ridesRes, alertsRes] = await Promise.all([
-          fetch(`${API_BASE}/users/drivers`, { headers }),
-          fetch(`${API_BASE}/drivers/fleet`, { headers }),
-          fetch(`${API_BASE}/rides`, { headers }),
-          fetch(`${API_BASE}/safety/alerts`, { headers }),
-        ]);
-
-        if (fleetRes.ok) {
-          const fleet = await fleetRes.json();
-          if (Array.isArray(fleet) && fleet.length > 0) {
-            setDrivers(
-              fleet.map((f: any) => ({
-                id: f.driverId,
-                name: f.driverName || 'Driver',
-                vehicleMake: f.vehicleMake || 'Vehicle',
-                vehicleModel: f.vehicleModel || 'Standard',
-                vehiclePlate: f.vehiclePlate || 'N/A',
-                vehicleClass: f.vehicleClass || 'standard',
-                lat: Number(f.lat || -26.1952),
-                lng: Number(f.lng || 28.0345),
-                isOnline: Boolean(f.isOnline),
-                status: 'idle' as const,
-              })),
-            );
-          }
-        }
-
-        if (drvRes.ok) {
-          const list = await drvRes.json();
-          if (Array.isArray(list) && list.length > 0) {
-            setApplicants(
-              list.map((d: any) => ({
-                id: d.id,
-                name: d.name || 'Driver Applicant',
-                phone: d.phone,
-                saIdNumber: d.saIdNumber,
-                profilePhotoUrl: d.profilePhotoUrl,
-                idDocumentPhotoUrl: d.idDocumentPhotoUrl,
-                vehiclePhotoUrl: d.vehiclePhotoUrl,
-                licenseNumber: d.licenseNumber || 'PENDING',
-                prdpNumber: d.prdpNumber || 'PENDING',
-                vehicleMake: d.vehicleMake || 'Vehicle',
-                vehicleModel: d.vehicleModel || 'Pending',
-                vehiclePlate: d.vehiclePlate || 'N/A',
-                vehicleColor: d.vehicleColor || 'Standard',
-                vehicleClass: d.vehicleClass || 'standard',
-                verificationStatus: d.verificationStatus || 'submitted',
-                submittedAt: d.createdAt || new Date().toISOString(),
-              })),
-            );
-          }
-        }
-
-        if (ridesRes.ok) {
-          const rideList = await ridesRes.json();
-          if (Array.isArray(rideList) && rideList.length > 0) {
-            setRides(
-              rideList.map((r: any) => ({
-                id: r.id,
-                passengerName: r.passenger?.name || 'Passenger',
-                driverName: r.driver?.name,
-                originAddress: r.originAddress,
-                destAddress: r.destAddress,
-                fareZar: Number(r.fare || 0),
-                vehicleClass: r.vehicleClass || 'standard',
-                status: r.status,
-                paymentMethod: r.paymentMethod || 'cash',
-                createdAt: r.createdAt || new Date().toISOString(),
-              })),
-            );
-          }
-        }
-
-        if (alertsRes.ok) {
-          const alertList = await alertsRes.json();
-          if (Array.isArray(alertList) && alertList.length > 0) {
-            setSosAlerts(
-              alertList.map((a: any) => ({
-                id: a.id,
-                userName: a.user?.name || 'HIKERS User',
-                userPhone: a.user?.phone || '',
-                userRole: a.user?.role || 'passenger',
-                latitude: Number(a.latitude || -26.1989),
-                longitude: Number(a.longitude || 28.0289),
-                incidentDetails: a.notes || 'Emergency SOS triggered',
-                status: a.status || 'triggered',
-                createdAt: a.createdAt || new Date().toISOString(),
-              })),
-            );
-          }
-        }
-      } catch {
-        // Keep seeded operational preview if backend is unreachable
-      }
-    };
-
     syncFromBackend();
   }, [adminSession]);
 
@@ -398,6 +474,43 @@ export default function App() {
     }
   };
 
+  // Account suspend / activate handler (drivers & passengers)
+  const handleToggleAccountStatus = async (id: string, nextStatus: 'active' | 'suspended') => {
+    setApplicants((prev) =>
+      prev.map((app) => (app.id === id ? { ...app, status: nextStatus } : app)),
+    );
+    setPassengers((prev) =>
+      prev.map((pax) => (pax.id === id ? { ...pax, status: nextStatus } : pax)),
+    );
+    if (adminSession.accessToken) {
+      try {
+        await fetch(`${API_BASE}/users/${id}/status`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminSession.accessToken}`,
+          },
+          body: JSON.stringify({ status: nextStatus }),
+        });
+      } catch {}
+    }
+  };
+
+  const handleExportCsv = () => {
+    const header = 'ID,Passenger,Driver,Origin,Destination,Class,FareZAR,Payment,Status';
+    const rows = rides.map(
+      (r) =>
+        `"${r.id}","${r.passengerName}","${r.driverName || 'Pending'}","${r.originAddress}","${r.destAddress}","${r.vehicleClass}",${r.fareZar},"${r.paymentMethod}","${r.status}"`,
+    );
+    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `hikers-ops-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const pendingVerificationsCount = applicants.filter(
     (a) => a.verificationStatus === 'submitted',
   ).length;
@@ -420,14 +533,32 @@ export default function App() {
           currentTab={currentTab}
           onSelectTab={setCurrentTab}
           pendingVerificationsCount={pendingVerificationsCount}
+          passengersCount={passengers.length}
           activeSosCount={activeSosCount}
         />
 
         <main className="flex-1 p-6 overflow-y-auto space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-200 uppercase tracking-wider">
+                SA National Operations Command
+              </h2>
+              <p className="text-xs text-slate-500">Sync Status: {lastSyncedAt}</p>
+            </div>
+            <button
+              onClick={syncFromBackend}
+              disabled={isSyncing}
+              className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-amber-400 flex items-center gap-2 transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>{isSyncing ? 'Syncing Telemetry...' : 'Sync Live Ops'}</span>
+            </button>
+          </div>
+
           {/* Top KPI Metrics */}
           <MetricsCards
             totalRevenueZar={142850.0}
-            activeRidersCount={384}
+            activeRidersCount={Math.max(384, passengers.length)}
             onlineDriversCount={drivers.filter((d) => d.isOnline).length}
             safetyScorePercent={99.8}
           />
@@ -435,7 +566,7 @@ export default function App() {
           {/* Tab Views */}
           {currentTab === 'fleet' && (
             <div className="space-y-4">
-              <FleetMap drivers={drivers} />
+              <FleetMap drivers={drivers} onRefresh={syncFromBackend} />
             </div>
           )}
 
@@ -443,6 +574,14 @@ export default function App() {
             <DriverVerificationQueue
               applicants={applicants}
               onVerify={handleVerifyDriver}
+              onToggleStatus={handleToggleAccountStatus}
+            />
+          )}
+
+          {currentTab === 'passengers' && (
+            <PassengerDirectory
+              passengers={passengers}
+              onToggleStatus={handleToggleAccountStatus}
             />
           )}
 
@@ -453,26 +592,85 @@ export default function App() {
           )}
 
           {currentTab === 'analytics' && (
-            <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-4">
-              <h3 className="font-bold text-slate-100 text-lg">South Africa Ride Volumes & Payouts</h3>
-              <p className="text-xs text-slate-400">
-                Detailed breakdowns across Standard, Comfort, XL, and Bakkie categories.
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
-                <div className="p-4 bg-slate-950 rounded-lg border border-slate-800">
-                  <p className="text-xs text-slate-400">Total Bakkie Utility Bookings</p>
-                  <p className="text-xl font-bold text-amber-400 font-mono mt-1">R48,320.00</p>
-                  <p className="text-[11px] text-slate-500 mt-1">Popular for furniture & hardware moving</p>
+            <div className="space-y-6">
+              <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold text-slate-100 text-lg">South Africa Ride Volumes & Regional Payouts</h3>
+                    <p className="text-xs text-slate-400">
+                      Performance across Limpopo, Johannesburg, Pretoria & Coastal SA (85% Driver / 15% Platform)
+                    </p>
+                  </div>
+                  <button
+                    onClick={handleExportCsv}
+                    className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export Ops Report CSV</span>
+                  </button>
                 </div>
-                <div className="p-4 bg-slate-950 rounded-lg border border-slate-800">
-                  <p className="text-xs text-slate-400">Standard & Comfort Commutes</p>
-                  <p className="text-xl font-bold text-emerald-400 font-mono mt-1">R76,190.00</p>
-                  <p className="text-[11px] text-slate-500 mt-1">Daily peak: Gautrain & Cape Town CBD</p>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="p-4 bg-slate-950 rounded-lg border border-slate-800">
+                    <p className="text-xs text-slate-400">Total Bakkie Utility Bookings</p>
+                    <p className="text-xl font-bold text-amber-400 font-mono mt-1">R48,320.00</p>
+                    <p className="text-[11px] text-slate-500 mt-1">Furniture, hardware & farm/township loads</p>
+                  </div>
+                  <div className="p-4 bg-slate-950 rounded-lg border border-slate-800">
+                    <p className="text-xs text-slate-400">Standard, Comfort & XL Commutes</p>
+                    <p className="text-xl font-bold text-emerald-400 font-mono mt-1">R94,530.00</p>
+                    <p className="text-[11px] text-slate-500 mt-1">Limpopo, Gautrain JHB/PTA & campus corridors</p>
+                  </div>
+                  <div className="p-4 bg-slate-950 rounded-lg border border-slate-800">
+                    <p className="text-xs text-slate-400">Platform Commission Split (15%)</p>
+                    <p className="text-xl font-bold text-blue-400 font-mono mt-1">R21,427.50</p>
+                    <p className="text-[11px] text-slate-500 mt-1">R121,422.50 disbursed directly to drivers</p>
+                  </div>
                 </div>
-                <div className="p-4 bg-slate-950 rounded-lg border border-slate-800">
-                  <p className="text-xs text-slate-400">Platform Commission Split (15%)</p>
-                  <p className="text-xl font-bold text-blue-400 font-mono mt-1">R21,427.50</p>
-                  <p className="text-[11px] text-slate-500 mt-1">85% disbursed directly to drivers</p>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+                  <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      Regional Demand Share
+                    </h4>
+                    {[
+                      { label: 'Johannesburg Metro (GP)', pct: 42, zar: 'R59,997', color: 'bg-amber-500' },
+                      { label: 'Limpopo (Polokwane / Turfloop / Vhembe)', pct: 28, zar: 'R39,998', color: 'bg-emerald-500' },
+                      { label: 'Pretoria / Tshwane (PTA)', pct: 21, zar: 'R29,998', color: 'bg-blue-500' },
+                      { label: 'Other SA (CPT / DBN / National)', pct: 9, zar: 'R12,857', color: 'bg-purple-500' },
+                    ].map((row) => (
+                      <div key={row.label} className="space-y-1">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-slate-300 font-medium">{row.label}</span>
+                          <span className="font-mono text-slate-200">{row.zar} ({row.pct}%)</span>
+                        </div>
+                        <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+                          <div className={`h-full ${row.color}`} style={{ width: `${row.pct}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      Payment Channel Split
+                    </h4>
+                    {[
+                      { label: 'Ozow Instant EFT', pct: 46, color: 'bg-emerald-400' },
+                      { label: 'Cash to Verified Driver', pct: 38, color: 'bg-amber-400' },
+                      { label: 'Peach Card Checkout', pct: 16, color: 'bg-blue-400' },
+                    ].map((pay) => (
+                      <div key={pay.label} className="space-y-1">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-slate-300 font-medium">{pay.label}</span>
+                          <span className="font-mono text-slate-200">{pay.pct}%</span>
+                        </div>
+                        <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+                          <div className={`h-full ${pay.color}`} style={{ width: `${pay.pct}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>

@@ -32,7 +32,7 @@ export const MetricsCards: React.FC<MetricsProps> = ({
     {
       title: 'Active Riders Today',
       value: `${activeRidersCount} Riders`,
-      subtitle: 'In Gauteng & Western Cape',
+      subtitle: 'Limpopo • JHB • PTA • All SA',
       icon: Users,
       color: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
     },

@@ -5,14 +5,16 @@ import {
   Navigation,
   ShieldAlert,
   BarChart3,
+  Users,
 } from 'lucide-react';
 
-export type DashboardTab = 'fleet' | 'verification' | 'rides' | 'sos' | 'analytics';
+export type DashboardTab = 'fleet' | 'verification' | 'passengers' | 'rides' | 'sos' | 'analytics';
 
 interface SidebarProps {
   currentTab: DashboardTab;
   onSelectTab: (tab: DashboardTab) => void;
   pendingVerificationsCount: number;
+  passengersCount?: number;
   activeSosCount: number;
 }
 
@@ -20,6 +22,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentTab,
   onSelectTab,
   pendingVerificationsCount,
+  passengersCount = 0,
   activeSosCount,
 }) => {
   const navItems = [
@@ -35,6 +38,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: FileCheck2,
       badge: pendingVerificationsCount > 0 ? pendingVerificationsCount : null,
       badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+    },
+    {
+      id: 'passengers' as DashboardTab,
+      label: 'Passenger KYC Vault',
+      icon: Users,
+      badge: passengersCount > 0 ? passengersCount : null,
+      badgeColor: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
     },
     {
       id: 'rides' as DashboardTab,

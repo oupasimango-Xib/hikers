@@ -137,10 +137,20 @@ void main() {
 
     expect(find.text('HIKERS ADMIN'), findsOneWidget);
     expect(find.text('Lwazi Dlamini'), findsOneWidget);
+    await tester.tap(find.text('Inspect Docs').first);
+    await tester.pumpAndSettle();
+    expect(find.text('VERIFICATION DOCUMENTS'), findsOneWidget);
+    await tester.tap(find.text('CLOSE'));
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Rendani Netshivhazwaulu'),
       200,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     expect(find.text('Rendani Netshivhazwaulu'), findsOneWidget);
 
@@ -151,5 +161,6 @@ void main() {
     await tester.tap(find.text('SOS/Trips'));
     await tester.pumpAndSettle();
     expect(find.text('Emergency SOS Desk'), findsOneWidget);
+    expect(find.text('DISPATCH RESPONSE'), findsOneWidget);
   });
 }

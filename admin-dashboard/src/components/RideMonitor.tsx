@@ -1,5 +1,5 @@
-import React from 'react';
-import { Navigation, Clock, ArrowRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { Navigation, Clock, ArrowRight, Search } from 'lucide-react';
 
 export interface RideMonitorItem {
   id: string;
@@ -19,6 +19,20 @@ interface RideMonitorProps {
 }
 
 export const RideMonitor: React.FC<RideMonitorProps> = ({ rides }) => {
+  const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'driver_arriving' | 'pending' | 'completed'>('all');
+  const [query, setQuery] = useState('');
+
+  const filteredRides = rides.filter((ride) => {
+    if (statusFilter !== 'all' && ride.status !== statusFilter) return false;
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      ride.passengerName.toLowerCase().includes(q) ||
+      (ride.driverName || '').toLowerCase().includes(q) ||
+      ride.originAddress.toLowerCase().includes(q) ||
+      ride.destAddress.toLowerCase().includes(q)
+    );
+  });
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'in_progress':
@@ -69,26 +83,58 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({ rides }) => {
 
   return (
     <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden shadow-xl">
-      <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+      <div className="p-5 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h3 className="font-bold text-slate-100 text-base flex items-center gap-2">
             <Navigation className="w-5 h-5 text-amber-400" />
             <span>Real-time Trip Dispatch Stream</span>
           </h3>
-          <p className="text-xs text-slate-400 mt-0.5">Live monitoring of customer booking requests & active rides</p>
+          <p className="text-xs text-slate-400 mt-0.5">Live monitoring across Limpopo, Johannesburg, Pretoria & National SA</p>
         </div>
-        <span className="text-xs text-slate-400 bg-slate-800 px-3 py-1 rounded-lg border border-slate-700">
-          {rides.length} Recent Trips
-        </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter route, rider, driver..."
+              className="bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 w-48"
+            />
+          </div>
+          <div className="flex bg-slate-800 p-1 rounded-lg border border-slate-700 text-[11px]">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'in_progress', label: 'Active' },
+                { id: 'driver_arriving', label: 'Arriving' },
+                { id: 'pending', label: 'Pending' },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                onClick={() => setStatusFilter(f.id)}
+                className={`px-2.5 py-1 rounded font-semibold ${
+                  statusFilter === f.id ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <span className="text-xs text-slate-400 bg-slate-800 px-3 py-1 rounded-lg border border-slate-700 font-mono">
+            {filteredRides.length}/{rides.length}
+          </span>
+        </div>
       </div>
 
       <div className="divide-y divide-slate-800/70">
-        {rides.length === 0 ? (
+        {filteredRides.length === 0 ? (
           <div className="p-8 text-center text-slate-500 text-sm">
-            No active rides in the dispatch queue.
+            No trips match your current filter.
           </div>
         ) : (
-          rides.map((ride) => (
+          filteredRides.map((ride) => (
             <div key={ride.id} className="p-4 hover:bg-slate-800/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex-1 space-y-1.5">
                 <div className="flex items-center gap-2">

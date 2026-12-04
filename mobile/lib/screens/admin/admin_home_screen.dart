@@ -23,6 +23,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   late final AuthService _authService;
   int _activeTab = 0; // 0 = Enrolment, 1 = Drivers, 2 = Passengers, 3 = Trips & SOS
   String _enrolmentFilter = 'submitted'; // 'submitted' | 'verified' | 'rejected' | 'all'
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
   bool _isLoading = true;
   List<HikersAuthUser> _drivers = [];
   List<HikersAuthUser> _passengers = [];
@@ -52,6 +54,176 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     super.initState();
     _authService = widget.authService ?? AuthService();
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  bool _matchesQuery(HikersAuthUser user) {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return user.name.toLowerCase().contains(q) ||
+        user.phone.toLowerCase().contains(q) ||
+        (user.saIdNumber ?? '').toLowerCase().contains(q) ||
+        (user.vehiclePlate ?? '').toLowerCase().contains(q) ||
+        (user.prdpNumber ?? '').toLowerCase().contains(q);
+  }
+
+  Future<void> _inspectUserDialog(HikersAuthUser target) async {
+    final isDriver = target.role == 'driver';
+    final suspended = target.status == 'suspended';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0F172A),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFF334155)),
+        ),
+        title: Row(
+          children: [
+            VerificationPhotoThumbnail(
+              dataUrl: target.profilePhotoUrl,
+              size: 42,
+              fallbackIcon: isDriver ? Icons.local_taxi : Icons.person,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    target.name,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    '${target.role.toUpperCase()} • ${target.phone}',
+                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'SA ID: ${target.saIdNumber ?? 'Not provided'}',
+                style: const TextStyle(color: Color(0xFFFCD34D), fontSize: 11, fontFamily: 'monospace'),
+              ),
+              if (target.email != null)
+                Text('Email: ${target.email}', style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11)),
+              if (isDriver) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'License: ${target.licenseNumber ?? 'N/A'} • PrDP: ${target.prdpNumber ?? 'N/A'}',
+                  style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11),
+                ),
+                Text(
+                  'Vehicle: ${target.vehicleColor ?? ''} ${target.vehicleMake ?? ''} ${target.vehicleModel ?? ''} (${target.vehiclePlate ?? 'N/A'})',
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                ),
+              ] else ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Emergency Contact: ${target.emergencyContactName ?? 'Not set'} ${target.emergencyContactPhone ?? ''}',
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                ),
+              ],
+              const SizedBox(height: 12),
+              const Text(
+                'VERIFICATION DOCUMENTS',
+                style: TextStyle(color: Color(0xFF64748B), fontSize: 10, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      children: [
+                        VerificationPhotoThumbnail(
+                          dataUrl: target.profilePhotoUrl,
+                          size: 62,
+                          fallbackIcon: Icons.face,
+                        ),
+                        const SizedBox(height: 4),
+                        const Text('Selfie', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        VerificationPhotoThumbnail(
+                          dataUrl: target.idDocumentPhotoUrl,
+                          size: 62,
+                          fallbackIcon: Icons.badge,
+                        ),
+                        const SizedBox(height: 4),
+                        const Text('SA ID / PrDP', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                      ],
+                    ),
+                  ),
+                  if (isDriver)
+                    Expanded(
+                      child: Column(
+                        children: [
+                          VerificationPhotoThumbnail(
+                            dataUrl: target.vehiclePhotoUrl,
+                            size: 62,
+                            fallbackIcon: Icons.directions_car,
+                          ),
+                          const SizedBox(height: 4),
+                          const Text('Vehicle', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          if (isDriver && target.verificationStatus != 'verified')
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _handleVerify(target, 'verified');
+              },
+              child: const Text('APPROVE', style: TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold)),
+            ),
+          if (isDriver && target.verificationStatus == 'submitted')
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _handleVerify(target, 'rejected');
+              },
+              child: const Text('REJECT', style: TextStyle(color: Color(0xFFFB7185))),
+            ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _toggleSuspend(target);
+            },
+            child: Text(
+              suspended ? 'ACTIVATE' : 'SUSPEND',
+              style: TextStyle(color: suspended ? const Color(0xFF34D399) : const Color(0xFFF59E0B)),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('CLOSE', style: TextStyle(color: Color(0xFF94A3B8))),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _loadData() async {
@@ -239,7 +411,45 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
+
+            if (_activeTab != 3)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1E293B),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFF334155)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.search, size: 15, color: Color(0xFF94A3B8)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _searchCtrl,
+                          style: const TextStyle(color: Colors.white, fontSize: 12),
+                          decoration: const InputDecoration.collapsed(
+                            hintText: 'Search name, SA ID, phone or plate...',
+                            hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                          ),
+                          onChanged: (v) => setState(() => _searchQuery = v),
+                        ),
+                      ),
+                      if (_searchQuery.isNotEmpty)
+                        GestureDetector(
+                          onTap: () {
+                            _searchCtrl.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                          child: const Icon(Icons.close, size: 14, color: Color(0xFF94A3B8)),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
 
             // Active Tab Content
             Expanded(
@@ -321,6 +531,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
 
   Widget _buildEnrolmentQueue() {
     final filtered = _drivers.where((d) {
+      if (!_matchesQuery(d)) return false;
       if (_enrolmentFilter == 'all') return true;
       return d.verificationStatus == _enrolmentFilter;
     }).toList();
@@ -442,9 +653,28 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                       style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11)),
                   Text('DL: ${driver.licenseNumber ?? 'N/A'} • PrDP: ${driver.prdpNumber ?? 'N/A'}',
                       style: const TextStyle(color: Color(0xFFFCD34D), fontSize: 11)),
-                  Text(
-                    'Vehicle: ${driver.vehicleMake ?? ''} ${driver.vehicleModel ?? ''} (${driver.vehiclePlate ?? 'N/A'})',
-                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Vehicle: ${driver.vehicleMake ?? ''} ${driver.vehicleModel ?? ''} (${driver.vehiclePlate ?? 'N/A'})',
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => _inspectUserDialog(driver),
+                        child: const Text(
+                          'Inspect Docs',
+                          style: TextStyle(
+                            color: Color(0xFF60A5FA),
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   if (driver.idDocumentPhotoUrl != null || driver.vehiclePhotoUrl != null) ...[
                     const SizedBox(height: 8),
@@ -508,14 +738,18 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   }
 
   Widget _buildFleetMonitor() {
+    final visibleDrivers = _drivers.where(_matchesQuery).toList();
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      itemCount: _drivers.length,
+      itemCount: visibleDrivers.length,
       itemBuilder: (context, index) {
-        final d = _drivers[index];
+        final d = visibleDrivers[index];
         final suspended = d.status == 'suspended';
         final online = d.isOnline && d.isDriverVerified && !suspended;
-        return Container(
+        return InkWell(
+          onTap: () => _inspectUserDialog(d),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -578,19 +812,24 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               ),
             ],
           ),
+          ),
         );
       },
     );
   }
 
   Widget _buildPassengersMonitor() {
+    final visiblePassengers = _passengers.where(_matchesQuery).toList();
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      itemCount: _passengers.length,
+      itemCount: visiblePassengers.length,
       itemBuilder: (context, index) {
-        final p = _passengers[index];
+        final p = visiblePassengers[index];
         final suspended = p.status == 'suspended';
-        return Container(
+        return InkWell(
+          onTap: () => _inspectUserDialog(p),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -633,29 +872,101 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               ),
             ],
           ),
+          ),
         );
       },
     );
   }
 
   Widget _buildTripsAndSos() {
+    final grossZar = _trips.fold<double>(0, (s, t) => s + t.fareZar);
+    final commissionZar = grossZar * 0.15;
+    final payoutZar = grossZar * 0.85;
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.35)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Gross ZAR', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                  Text(
+                    'R${grossZar.toStringAsFixed(0)}',
+                    style: const TextStyle(
+                      color: Color(0xFFF59E0B),
+                      fontWeight: FontWeight.w900,
+                      fontSize: 14,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Driver 85%', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                  Text(
+                    'R${payoutZar.toStringAsFixed(0)}',
+                    style: const TextStyle(
+                      color: Color(0xFF34D399),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Fee 15%', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                  Text(
+                    'R${commissionZar.toStringAsFixed(0)}',
+                    style: const TextStyle(
+                      color: Color(0xFF60A5FA),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
         const Text(
           'Emergency SOS Desk',
           style: TextStyle(color: Color(0xFFFB7185), fontWeight: FontWeight.bold, fontSize: 12),
         ),
         const SizedBox(height: 8),
         ..._sosAlerts.map((alert) {
-          final isActive = alert['status'] == 'active';
+          final status = alert['status'] as String;
+          final isActive = status == 'active';
+          final isDispatched = status == 'dispatched';
           return Container(
             margin: const EdgeInsets.only(bottom: 10),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: isActive ? const Color(0xFFE11D48).withOpacity(0.14) : const Color(0xFF1E293B),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: isActive ? const Color(0xFFE11D48) : const Color(0xFF334155)),
+              border: Border.all(
+                color: isActive
+                    ? const Color(0xFFE11D48)
+                    : isDispatched
+                        ? const Color(0xFFF59E0B)
+                        : const Color(0xFF334155),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -672,9 +983,13 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      (alert['status'] as String).toUpperCase(),
+                      status.toUpperCase(),
                       style: TextStyle(
-                        color: isActive ? const Color(0xFFFB7185) : const Color(0xFF34D399),
+                        color: isActive
+                            ? const Color(0xFFFB7185)
+                            : isDispatched
+                                ? const Color(0xFFF59E0B)
+                                : const Color(0xFF34D399),
                         fontWeight: FontWeight.bold,
                         fontSize: 10,
                       ),
@@ -686,23 +1001,44 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                   'Location: ${alert['location']} • ${alert['time']}',
                   style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11),
                 ),
-                if (isActive) ...[
+                if (status != 'resolved') ...[
                   const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () => setState(() => alert['status'] = 'resolved'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF10B981),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  Row(
+                    children: [
+                      if (isActive) ...[
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => setState(() => alert['status'] = 'dispatched'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFF59E0B),
+                              side: const BorderSide(color: Color(0xFFF59E0B)),
+                              padding: const EdgeInsets.symmetric(vertical: 7),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                            child: const Text(
+                              'DISPATCH RESPONSE',
+                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () => setState(() => alert['status'] = 'resolved'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF10B981),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          child: const Text(
+                            'MARK RESOLVED',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+                          ),
+                        ),
                       ),
-                      child: const Text(
-                        'MARK INCIDENT RESOLVED',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                      ),
-                    ),
+                    ],
                   ),
                 ],
               ],
