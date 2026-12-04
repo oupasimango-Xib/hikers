@@ -5,8 +5,6 @@ import {
   Car,
   CreditCard,
   LogOut,
-  CheckCircle2,
-  Clock,
   User as UserIcon,
   Camera,
   Receipt,
@@ -16,8 +14,10 @@ import {
   ShieldCheck,
   Sparkles,
   Globe2,
+  Package,
 } from 'lucide-react';
 import { PassengerAuthGate, PassengerSession } from './components/PassengerAuthGate';
+import { PassengerMap } from './components/PassengerMap';
 
 const API_BASE = 'http://localhost:4000';
 const TRIPS_STORAGE_KEY = 'hikers_web_trips_v1';
@@ -248,6 +248,8 @@ export default function App() {
   const [customDest, setCustomDest] = useState('Pretoria / JHB Dropoff');
   const [customKm, setCustomKm] = useState(8);
   const [selectedKmPkg, setSelectedKmPkg] = useState('6,000 Kms / month');
+  const [pickupTiming, setPickupTiming] = useState<'now' | '15min' | 'schedule'>('now');
+  const [riderFor, setRiderFor] = useState<'me' | 'guest'>('me');
   const [estimates, setEstimates] = useState<FareEstimate[]>(DEFAULT_ESTIMATES);
   const [selectedClass, setSelectedClass] = useState<FareEstimate['vehicleClass']>('standard');
   const [customFare, setCustomFare] = useState<number | null>(null);
@@ -503,6 +505,598 @@ export default function App() {
     }
   };
 
+  // Signed-in Passenger App View (Uber Web style: passenger-only Ride + Map, Activity, Profile)
+  if (session) {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+        <header className="sticky top-0 z-40 bg-white border-b border-slate-200 px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-6">
+            <button
+              type="button"
+              onClick={() => setActiveView('home')}
+              className="flex items-center gap-2 text-left"
+            >
+              <img src="/logo.png" alt="HIKERS" className="w-8 h-8 rounded-lg object-cover" />
+              <span className="font-black text-xl tracking-tight text-slate-950">
+                HIKERS<span className="text-amber-500">.</span>
+              </span>
+            </button>
+
+            <nav className="flex items-center gap-1 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveView('home');
+                  if (selectedClass === 'bakkie') setSelectedClass('standard');
+                }}
+                className={`px-3 py-2 text-xs font-bold flex items-center gap-1.5 border-b-2 transition ${
+                  activeView === 'home' && selectedClass !== 'bakkie'
+                    ? 'border-slate-950 text-slate-950'
+                    : 'border-transparent text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <Car className="w-4 h-4" />
+                <span>Ride</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveView('home');
+                  setSelectedClass('bakkie');
+                  setCustomFare(null);
+                }}
+                className={`px-3 py-2 text-xs font-bold flex items-center gap-1.5 border-b-2 transition ${
+                  activeView === 'home' && selectedClass === 'bakkie'
+                    ? 'border-slate-950 text-slate-950'
+                    : 'border-transparent text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <Package className="w-4 h-4" />
+                <span>Bakkie</span>
+              </button>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setActiveView('trips')}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border transition ${
+                activeView === 'trips'
+                  ? 'bg-slate-950 text-white border-slate-950'
+                  : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+              }`}
+            >
+              <Receipt className="w-3.5 h-3.5" />
+              <span>Activity</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView('profile')}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border transition ${
+                activeView === 'profile'
+                  ? 'bg-slate-950 text-white border-slate-950'
+                  : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
+              }`}
+            >
+              {session.profilePhotoUrl ? (
+                <img
+                  src={session.profilePhotoUrl}
+                  alt={session.name}
+                  className="w-4 h-4 rounded-full object-cover"
+                />
+              ) : (
+                <UserIcon className="w-3.5 h-3.5" />
+              )}
+              <span className="hidden sm:inline">{session.name.split(' ')[0]}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleTriggerSos}
+              className="px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1 shadow"
+            >
+              <ShieldAlert className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">SOS</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sign out"
+              className="p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </header>
+
+        {notice && (
+          <div className="bg-amber-50 border-b border-amber-200 px-6 py-2 text-center text-xs font-semibold text-amber-900">
+            {notice}
+          </div>
+        )}
+
+        {activeView === 'home' && (
+          <main className="flex-1 max-w-[1400px] w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left Column: Uber-style "Get a ride" Passenger Panel */}
+            <section className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-sm">
+              <div className="flex items-center justify-between">
+                <h1 className="text-xl font-black text-slate-950">Get a ride</h1>
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  {session.photoVerified ? 'Selfie Verified' : 'SA ID Active'}
+                </span>
+              </div>
+
+              {/* Region Filter */}
+              <div className="flex flex-wrap gap-1.5">
+                {(['All', 'Limpopo', 'Johannesburg', 'Pretoria', 'Other SA', 'Custom'] as const).map(
+                  (zone) => (
+                    <button
+                      key={zone}
+                      type="button"
+                      disabled={rideStatus !== 'idle'}
+                      onClick={() => {
+                        setZoneFilter(zone);
+                        setCustomFare(null);
+                        if (zone !== 'All' && zone !== 'Custom') {
+                          const match = SA_ROUTES.find((r) => r.region === zone);
+                          if (match) setSelectedRoute(match);
+                        }
+                      }}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${
+                        zoneFilter === zone
+                          ? 'bg-slate-950 text-white border-slate-950'
+                          : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                      }`}
+                    >
+                      {zone === 'Custom' ? 'Any Area' : zone}
+                    </button>
+                  ),
+                )}
+              </div>
+
+              {/* Pickup, Stop & Dropoff Controls */}
+              {zoneFilter !== 'Custom' ? (
+                <div className="space-y-2">
+                  <div className="relative flex items-center">
+                    <MapPin className="w-4 h-4 text-slate-900 absolute left-3" />
+                    <select
+                      value={selectedRoute.id}
+                      disabled={rideStatus !== 'idle'}
+                      onChange={(e) => {
+                        const found = SA_ROUTES.find((r) => r.id === e.target.value);
+                        if (found) {
+                          setSelectedRoute(found);
+                          setCustomFare(null);
+                        }
+                      }}
+                      className="w-full bg-slate-100 border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-xs font-semibold text-slate-900 focus:outline-none focus:border-slate-950"
+                    >
+                      {visibleRoutes.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={rideStatus !== 'idle'}
+                      onClick={() => setShowStop((v) => !v)}
+                      className="text-[11px] font-bold text-slate-700 hover:text-slate-950 flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      {showStop ? 'Remove stop' : 'Add stop'}
+                    </button>
+                    <span className="text-[11px] text-slate-500 font-mono">
+                      {selectedRoute.distanceKm} km
+                    </span>
+                  </div>
+
+                  {showStop && (
+                    <input
+                      type="text"
+                      disabled={rideStatus !== 'idle'}
+                      value={stopAddress}
+                      onChange={(e) => setStopAddress(e.target.value)}
+                      placeholder="Add stop location..."
+                      className="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
+                    />
+                  )}
+                </div>
+              ) : (
+                <div className="p-3 bg-slate-100 border border-slate-200 rounded-xl space-y-2">
+                  <input
+                    type="text"
+                    disabled={rideStatus !== 'idle'}
+                    value={customOrigin}
+                    onChange={(e) => setCustomOrigin(e.target.value)}
+                    placeholder="Pickup location (any SA area)"
+                    className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
+                  />
+                  <input
+                    type="text"
+                    disabled={rideStatus !== 'idle'}
+                    value={customDest}
+                    onChange={(e) => setCustomDest(e.target.value)}
+                    placeholder="Dropoff location"
+                    className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900"
+                  />
+                  <div className="flex items-center justify-between text-xs text-slate-700">
+                    <span>Distance: {customKm} km</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={rideStatus !== 'idle' || customKm <= 3}
+                        onClick={() => {
+                          setCustomKm((km) => Math.max(3, km - 3));
+                          setCustomFare(null);
+                        }}
+                        className="px-2 py-0.5 rounded bg-white border border-slate-300 font-bold"
+                      >
+                        -3 km
+                      </button>
+                      <button
+                        type="button"
+                        disabled={rideStatus !== 'idle'}
+                        onClick={() => {
+                          setCustomKm((km) => km + 3);
+                          setCustomFare(null);
+                        }}
+                        className="px-2 py-0.5 rounded bg-slate-950 text-white font-bold"
+                      >
+                        +3 km
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Pickup Timing + For Me Selectors (exact Uber screenshot controls) */}
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={pickupTiming}
+                  disabled={rideStatus !== 'idle'}
+                  onChange={(e) => setPickupTiming(e.target.value as 'now' | '15min' | 'schedule')}
+                  className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800"
+                >
+                  <option value="now">Pickup now</option>
+                  <option value="15min">In 15 mins</option>
+                  <option value="schedule">Schedule later</option>
+                </select>
+                <select
+                  value={riderFor}
+                  disabled={rideStatus !== 'idle'}
+                  onChange={(e) => setRiderFor(e.target.value as 'me' | 'guest')}
+                  className="bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-800"
+                >
+                  <option value="me">For me</option>
+                  <option value="guest">For someone else</option>
+                </select>
+              </div>
+
+              {/* Vehicle Classes */}
+              <div className="space-y-1.5">
+                {estimates.map((cat) => {
+                  const active = cat.vehicleClass === selectedClass;
+                  const eta =
+                    cat.vehicleClass === 'standard'
+                      ? '2 min'
+                      : cat.vehicleClass === 'comfort'
+                      ? '3 min'
+                      : cat.vehicleClass === 'xl'
+                      ? '5 min'
+                      : '7 min';
+                  return (
+                    <button
+                      key={cat.vehicleClass}
+                      type="button"
+                      disabled={rideStatus !== 'idle'}
+                      onClick={() => {
+                        setSelectedClass(cat.vehicleClass);
+                        setCustomFare(null);
+                      }}
+                      className={`w-full px-3 py-2.5 rounded-xl border text-left flex items-center justify-between transition ${
+                        active
+                          ? 'border-slate-950 bg-slate-950 text-white'
+                          : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-900'
+                      }`}
+                    >
+                      <div>
+                        <p className="text-xs font-bold flex items-center gap-1.5">
+                          <Car className={`w-3.5 h-3.5 ${active ? 'text-amber-400' : 'text-slate-700'}`} />
+                          <span>{cat.displayName}</span>
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded ${
+                              active ? 'bg-slate-800 text-slate-200' : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {eta}
+                          </span>
+                        </p>
+                        <p className={`text-[10px] ${active ? 'text-slate-300' : 'text-slate-500'}`}>
+                          {cat.description}
+                        </p>
+                      </div>
+                      <span className={`font-mono font-black text-sm ${active ? 'text-amber-400' : 'text-slate-950'}`}>
+                        R{cat.fareZar.toFixed(0)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Offer Fare + Payment Method */}
+              <div className="flex items-center justify-between bg-slate-100 rounded-xl px-3 py-2 text-xs">
+                <span className="font-semibold text-slate-700">Offer Fare:</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={rideStatus !== 'idle'}
+                    onClick={() => setCustomFare(Math.max(30, activeFare - 5))}
+                    className="w-6 h-6 rounded bg-white border border-slate-300 font-bold text-slate-800"
+                  >
+                    -
+                  </button>
+                  <span className="font-mono font-black text-slate-950">R{activeFare.toFixed(0)}</span>
+                  <button
+                    type="button"
+                    disabled={rideStatus !== 'idle'}
+                    onClick={() => setCustomFare(activeFare + 5)}
+                    className="w-6 h-6 rounded bg-white border border-slate-300 font-bold text-slate-800"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between bg-slate-100 rounded-xl px-3 py-2 text-xs">
+                <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                  <CreditCard className="w-3.5 h-3.5 text-slate-700" />
+                  Payment
+                </span>
+                <select
+                  value={paymentMethod}
+                  disabled={rideStatus !== 'idle'}
+                  onChange={(e) => setPaymentMethod(e.target.value as 'cash' | 'ozow' | 'peach')}
+                  className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold text-slate-900"
+                >
+                  <option value="cash">Cash to Driver</option>
+                  <option value="ozow">Ozow EFT</option>
+                  <option value="peach">Peach Card</option>
+                </select>
+              </div>
+
+              {/* Request / En Route / Rating State */}
+              {rideStatus === 'en_route' ? (
+                <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 space-y-2.5">
+                  <div className="flex justify-between text-[11px] font-bold">
+                    <span className="text-blue-700">DRIVER EN ROUTE</span>
+                    <span className="font-mono text-amber-700 bg-amber-100 px-2 py-0.5 rounded">
+                      PIN: 4829
+                    </span>
+                  </div>
+                  <p className="text-xs font-bold text-slate-950">
+                    {matchedDriver.name} • {matchedDriver.car} ({matchedDriver.plate})
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setRideStatus('rating')}
+                      className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs"
+                    >
+                      Arrived • Rate Trip
+                    </button>
+                    <button
+                      onClick={() => setRideStatus('idle')}
+                      className="px-3 py-2 bg-white border border-slate-300 text-rose-600 font-bold rounded-lg text-xs"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : rideStatus === 'rating' ? (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2.5 text-center">
+                  <p className="text-xs font-bold text-slate-900">Rate {matchedDriver.name}</p>
+                  <div className="flex justify-center gap-1.5">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button key={star} onClick={() => setRatingGiven(star)}>
+                        <Star
+                          className={`w-5 h-5 ${
+                            star <= ratingGiven ? 'text-amber-500 fill-amber-500' : 'text-slate-300'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    onClick={handleSubmitRating}
+                    className="w-full py-2.5 bg-slate-950 hover:bg-slate-800 text-white font-bold rounded-xl text-xs"
+                  >
+                    Submit Rating &amp; Save Receipt
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={handleBookRide}
+                  disabled={rideStatus === 'matching'}
+                  className="w-full py-3 bg-slate-950 hover:bg-slate-800 text-white font-bold rounded-xl text-sm transition disabled:opacity-60"
+                >
+                  {rideStatus === 'matching'
+                    ? 'Finding nearest driver...'
+                    : `Request ${activeEstimate.displayName} • R${activeFare.toFixed(0)}`}
+                </button>
+              )}
+            </section>
+
+            {/* Right Column: Full Live Interactive South Africa Map */}
+            <section className="lg:col-span-8">
+              <PassengerMap
+                region={selectedRoute.region}
+                originLabel={activeOriginAddress}
+                destLabel={activeDestAddress}
+                originLat={selectedRoute.originLat}
+                originLng={selectedRoute.originLng}
+                destLat={selectedRoute.destLat}
+                destLng={selectedRoute.destLng}
+                distanceKm={zoneFilter === 'Custom' ? customKm : selectedRoute.distanceKm}
+                nearbyCount={matchedDriver.nearby}
+                driverName={matchedDriver.name}
+                driverPlate={matchedDriver.plate}
+                rideStatus={rideStatus}
+              />
+            </section>
+          </main>
+        )}
+
+        {activeView === 'trips' && (
+          <main className="flex-1 max-w-5xl w-full mx-auto p-6">
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-sm">
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-black text-slate-950 flex items-center gap-2">
+                  <Receipt className="w-5 h-5 text-amber-500" />
+                  Your Activity &amp; Trip Receipts
+                </h2>
+                <span className="text-sm font-mono font-bold text-slate-900">
+                  Total: R{tripHistory.reduce((s, t) => s + t.fareZar, 0).toFixed(2)}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {tripHistory.map((trip) => (
+                  <div key={trip.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                    <div className="flex justify-between">
+                      <span className="font-mono text-slate-500">
+                        {trip.id} • {trip.createdAt}
+                      </span>
+                      <span className="font-bold text-emerald-700">{trip.status}</span>
+                    </div>
+                    <p className="font-bold text-slate-950 text-sm">{trip.route}</p>
+                    <div className="flex justify-between items-center pt-1 border-t border-slate-200">
+                      <span className="text-slate-600">
+                        Driver: {trip.driverName} • {trip.vehicleClass}
+                      </span>
+                      <span className="font-mono font-black text-slate-950 text-sm">
+                        R{trip.fareZar.toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </main>
+        )}
+
+        {activeView === 'profile' && (
+          <main className="flex-1 max-w-5xl w-full mx-auto p-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-sm">
+              <div className="flex items-center gap-4">
+                {session.profilePhotoUrl ? (
+                  <img
+                    src={session.profilePhotoUrl}
+                    alt="Passenger Selfie"
+                    className="w-16 h-16 rounded-2xl object-cover border-2 border-emerald-500"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-2xl bg-slate-950 text-amber-400 flex items-center justify-center font-black text-xl">
+                    {session.name.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div>
+                  <h2 className="text-lg font-black text-slate-950">{session.name}</h2>
+                  <p className="text-xs text-slate-500 font-mono">{session.phone}</p>
+                  <p className="text-xs text-emerald-700 font-semibold mt-1">
+                    {session.photoVerified ? 'Camera Selfie Verified' : 'Selfie Pending'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">South African ID</span>
+                  <span className="font-mono text-slate-950 font-bold">
+                    {session.saIdNumber || '940512 •••• 083'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Account</span>
+                  <span className="text-slate-950 font-bold uppercase">{session.role}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="cursor-pointer p-3 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                  <Camera className="w-4 h-4 text-amber-400" />
+                  <span>Take Selfie</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="user"
+                    className="hidden"
+                    onChange={(e) => handlePhotoUpload('profilePhotoUrl', e.target.files?.[0])}
+                  />
+                </label>
+
+                <label className="cursor-pointer p-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-bold border border-slate-300 flex items-center justify-center gap-1.5">
+                  <Camera className="w-4 h-4 text-slate-700" />
+                  <span>SA ID Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => handlePhotoUpload('idDocumentPhotoUrl', e.target.files?.[0])}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-sm">
+              <h3 className="text-sm font-black text-slate-950 flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-rose-600" />
+                Emergency Safety Contact (SOS)
+              </h3>
+              <div className="space-y-3">
+                <input
+                  type="text"
+                  value={emergencyName}
+                  onChange={(e) => setEmergencyName(e.target.value)}
+                  placeholder="Trusted Contact Name"
+                  className="w-full bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-950"
+                />
+                <input
+                  type="tel"
+                  value={emergencyPhone}
+                  onChange={(e) => setEmergencyPhone(e.target.value)}
+                  placeholder="Phone (+27...)"
+                  className="w-full bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-950"
+                />
+                <button
+                  onClick={handleSaveEmergencyContact}
+                  className="w-full py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-white font-bold text-xs"
+                >
+                  Save Emergency Contact
+                </button>
+              </div>
+              {session.idDocumentPhotoUrl && (
+                <div className="pt-2">
+                  <p className="text-[11px] text-slate-500 mb-1">Saved SA ID Document:</p>
+                  <img
+                    src={session.idDocumentPhotoUrl}
+                    alt="SA ID"
+                    className="h-24 rounded-lg border border-slate-200 object-cover"
+                  />
+                </div>
+              )}
+            </div>
+          </main>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col">
       {/* Top Announcement Bar (Bro-style) */}
@@ -549,20 +1143,16 @@ export default function App() {
               </a>
               <button
                 type="button"
-                onClick={() => (session ? setActiveView('trips') : setAuthModalMode('login'))}
-                className={`hover:text-amber-400 transition flex items-center gap-1 ${
-                  activeView === 'trips' ? 'text-amber-400' : ''
-                }`}
+                onClick={() => setAuthModalMode('login')}
+                className="hover:text-amber-400 transition flex items-center gap-1"
               >
                 <Receipt className="w-3.5 h-3.5" />
                 My Trips
               </button>
               <button
                 type="button"
-                onClick={() => (session ? setActiveView('profile') : setAuthModalMode('login'))}
-                className={`hover:text-amber-400 transition flex items-center gap-1 ${
-                  activeView === 'profile' ? 'text-amber-400' : ''
-                }`}
+                onClick={() => setAuthModalMode('login')}
+                className="hover:text-amber-400 transition flex items-center gap-1"
               >
                 <UserIcon className="w-3.5 h-3.5" />
                 Profile &amp; KYC
@@ -571,51 +1161,26 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            {session ? (
-              <>
-                <span className="hidden sm:inline-flex items-center gap-1.5 text-xs bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-full text-slate-200">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  {session.name}
-                </span>
-                <button
-                  onClick={handleTriggerSos}
-                  className="px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1 shadow"
-                >
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                  SOS
-                </button>
-                <button
-                  onClick={handleLogout}
-                  className="px-3 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Sign out</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPendingDispatchAfterAuth(false);
-                    setAuthModalMode('login');
-                  }}
-                  className="px-4 py-2 rounded-full text-xs font-bold text-white hover:bg-slate-800 transition"
-                >
-                  Log in
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPendingDispatchAfterAuth(false);
-                    setAuthModalMode('register');
-                  }}
-                  className="px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition shadow"
-                >
-                  Sign up
-                </button>
-              </>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                setPendingDispatchAfterAuth(false);
+                setAuthModalMode('login');
+              }}
+              className="px-4 py-2 rounded-full text-xs font-bold text-white hover:bg-slate-800 transition"
+            >
+              Log in
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingDispatchAfterAuth(false);
+                setAuthModalMode('register');
+              }}
+              className="px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition shadow"
+            >
+              Sign up
+            </button>
           </div>
         </div>
       </header>
@@ -935,64 +1500,22 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Right Column: Interactive Route & Telemetry Card (Uber / Bro Visual) */}
+              {/* Right Column: Live Interactive South Africa Map */}
               <div className="lg:col-span-5 space-y-4">
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-2xl">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wider text-amber-400 font-bold">
-                        Live SA Dispatch Network
-                      </p>
-                      <h3 className="text-lg font-bold text-white">{selectedRoute.region} Corridor</h3>
-                    </div>
-                    <span className="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-                      {matchedDriver.nearby} Nearby
-                    </span>
-                  </div>
-
-                  {/* Stylized Vector Route Preview */}
-                  <div className="relative h-56 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden p-4 flex flex-col justify-between">
-                    <div className="absolute inset-0 bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:20px_20px] opacity-40" />
-                    <svg className="absolute inset-0 w-full h-full pointer-events-none">
-                      <path
-                        d="M 45 160 L 140 95 L 235 125 L 330 60"
-                        fill="none"
-                        stroke="#f59e0b"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                      />
-                      <circle cx="45" cy="160" r="6" fill="#f59e0b" />
-                      <circle cx="330" cy="60" r="6" fill="#10b981" />
-                    </svg>
-
-                    <div className="relative z-10 flex items-center justify-between text-xs bg-slate-900/90 border border-slate-800 px-3 py-2 rounded-lg">
-                      <span className="text-slate-300 truncate max-w-[45%]">{activeOriginAddress}</span>
-                      <ArrowRight className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
-                      <span className="text-emerald-300 truncate max-w-[45%]">{activeDestAddress}</span>
-                    </div>
-
-                    <div className="relative z-10 flex items-center justify-between text-xs bg-slate-900/90 border border-slate-800 px-3 py-2 rounded-lg">
-                      <span className="text-slate-400 flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-amber-400" />
-                        Nearest verified car: <strong className="text-white">2 min</strong>
-                      </span>
-                      <span className="font-mono text-amber-400 font-bold">0% Driver Comm.</span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 text-xs">
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
-                      <p className="text-slate-400">Assigned Driver Preview</p>
-                      <p className="font-bold text-white mt-0.5">{matchedDriver.name}</p>
-                      <p className="text-amber-400 font-mono text-[11px]">{matchedDriver.plate}</p>
-                    </div>
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
-                      <p className="text-slate-400">Passenger KYC &amp; Safety</p>
-                      <p className="font-bold text-emerald-400 mt-0.5">SA ID + PrDP Enforced</p>
-                      <p className="text-slate-400 text-[11px]">24/7 Armed SOS Desk</p>
-                    </div>
-                  </div>
-                </div>
+                <PassengerMap
+                  region={selectedRoute.region}
+                  originLabel={activeOriginAddress}
+                  destLabel={activeDestAddress}
+                  originLat={selectedRoute.originLat}
+                  originLng={selectedRoute.originLng}
+                  destLat={selectedRoute.destLat}
+                  destLng={selectedRoute.destLng}
+                  distanceKm={zoneFilter === 'Custom' ? customKm : selectedRoute.distanceKm}
+                  nearbyCount={matchedDriver.nearby}
+                  driverName={matchedDriver.name}
+                  driverPlate={matchedDriver.plate}
+                  rideStatus={rideStatus}
+                />
               </div>
             </div>
           </section>
@@ -1167,150 +1690,6 @@ export default function App() {
               </div>
             </div>
           </section>
-        </main>
-      )}
-
-      {activeView === 'trips' && session && (
-        <main className="flex-1 bg-slate-950 text-slate-100 py-8 px-6">
-          <div className="max-w-5xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Receipt className="w-5 h-5 text-amber-400" />
-                Complete Trip Receipts &amp; History
-              </h2>
-              <span className="text-sm font-mono font-bold text-amber-400">
-                Total Spent: R{tripHistory.reduce((s, t) => s + t.fareZar, 0).toFixed(2)}
-              </span>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {tripHistory.map((trip) => (
-                <div key={trip.id} className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
-                  <div className="flex justify-between">
-                    <span className="font-mono text-slate-400">
-                      {trip.id} • {trip.createdAt}
-                    </span>
-                    <span className="font-bold text-emerald-400">{trip.status}</span>
-                  </div>
-                  <p className="font-bold text-white text-sm">{trip.route}</p>
-                  <div className="flex justify-between items-center pt-1 border-t border-slate-800">
-                    <span className="text-slate-400">
-                      Driver: {trip.driverName} • {trip.vehicleClass}
-                    </span>
-                    <span className="font-mono font-black text-amber-400 text-sm">
-                      R{trip.fareZar.toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </main>
-      )}
-
-      {activeView === 'profile' && session && (
-        <main className="flex-1 bg-slate-950 text-slate-100 py-8 px-6">
-          <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-              <div className="flex items-center gap-4">
-                {session.profilePhotoUrl ? (
-                  <img
-                    src={session.profilePhotoUrl}
-                    alt="Passenger Selfie"
-                    className="w-16 h-16 rounded-2xl object-cover border-2 border-emerald-500"
-                  />
-                ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center font-black text-amber-400 text-xl">
-                    {session.name.slice(0, 2).toUpperCase()}
-                  </div>
-                )}
-                <div>
-                  <h2 className="text-lg font-bold text-white">{session.name}</h2>
-                  <p className="text-xs text-slate-400 font-mono">{session.phone}</p>
-                  <p className="text-xs text-emerald-400 font-semibold mt-1">
-                    {session.photoVerified ? 'Camera Selfie Verified' : 'Selfie Pending'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-2">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">South African ID</span>
-                  <span className="font-mono text-white font-bold">
-                    {session.saIdNumber || '940512 •••• 083'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Account Role</span>
-                  <span className="text-amber-400 font-bold uppercase">{session.role}</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <label className="cursor-pointer p-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5">
-                  <Camera className="w-4 h-4" />
-                  <span>Take / Upload Selfie</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="user"
-                    className="hidden"
-                    onChange={(e) => handlePhotoUpload('profilePhotoUrl', e.target.files?.[0])}
-                  />
-                </label>
-
-                <label className="cursor-pointer p-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 flex items-center justify-center gap-1.5">
-                  <Camera className="w-4 h-4 text-amber-400" />
-                  <span>Upload SA ID Photo</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    className="hidden"
-                    onChange={(e) => handlePhotoUpload('idDocumentPhotoUrl', e.target.files?.[0])}
-                  />
-                </label>
-              </div>
-            </div>
-
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-rose-400" />
-                Emergency Safety Contact (SOS)
-              </h3>
-              <div className="space-y-3">
-                <input
-                  type="text"
-                  value={emergencyName}
-                  onChange={(e) => setEmergencyName(e.target.value)}
-                  placeholder="Trusted Contact Name"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white"
-                />
-                <input
-                  type="tel"
-                  value={emergencyPhone}
-                  onChange={(e) => setEmergencyPhone(e.target.value)}
-                  placeholder="Phone (+27...)"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white"
-                />
-                <button
-                  onClick={handleSaveEmergencyContact}
-                  className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs"
-                >
-                  SAVE EMERGENCY CONTACT
-                </button>
-              </div>
-              {session.idDocumentPhotoUrl && (
-                <div className="pt-2">
-                  <p className="text-[11px] text-slate-400 mb-1">Saved SA ID Document:</p>
-                  <img
-                    src={session.idDocumentPhotoUrl}
-                    alt="SA ID"
-                    className="h-24 rounded-lg border border-slate-700 object-cover"
-                  />
-                </div>
-              )}
-            </div>
-          </div>
         </main>
       )}
 
