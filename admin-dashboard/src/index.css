@@ -33,6 +33,24 @@
 .hikers-leaflet-div-icon {
   background: transparent;
   border: none;
+  transition: transform 1.1s linear;
+}
+
+.leaflet-zoom-anim .hikers-leaflet-div-icon {
+  transition: none !important;
+}
+
+@keyframes hikers-sos-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.7);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(244, 63, 94, 0);
+  }
+}
+
+.hikers-sos-pill {
+  animation: hikers-sos-pulse 1.8s infinite;
 }
 
 .leaflet-popup-content-wrapper,

@@ -125,9 +125,69 @@ function driverInRegion(d: DriverMarker, region: FleetRegion): boolean {
 
 function getDriverColor(driver: DriverMarker): string {
   if (!driver.isOnline) return '#64748b';
-  if (driver.status === 'on_trip') return '#3b82f6';
-  if (driver.vehicleClass === 'bakkie') return '#f59e0b';
+  if (driver.status === 'on_trip') return '#2563eb';
+  if (driver.vehicleClass === 'bakkie') return '#d97706';
   return '#10b981';
+}
+
+const GMAPS_CAR_SVG_PATH =
+  'M -6,-13 C -7,-13 -8,-11 -8,-9 L -8,10 C -8,12 -7,13 -6,13 L 6,13 C 7,13 8,12 8,10 L 8,-9 C 8,-11 7,-13 6,-13 Z';
+
+function buildUberStyleCarHtml(driver: DriverMarker, isSelected: boolean): string {
+  const accent = getDriverColor(driver);
+  const rotation = Number.isFinite(driver.heading) ? Number(driver.heading) : 0;
+  const isBakkie = driver.vehicleClass === 'bakkie';
+  const bodyFill = !driver.isOnline ? '#cbd5e1' : isBakkie ? '#fbbf24' : '#ffffff';
+  const roofFill = !driver.isOnline ? '#94a3b8' : isBakkie ? '#d97706' : '#f1f5f9';
+  const size = isSelected ? 42 : 36;
+
+  return `
+    <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:pointer;">
+      <div style="position:relative;width:${size}px;height:${size}px;display:flex;align-items:center;justify-content:center;">
+        ${
+          driver.isOnline
+            ? `<span style="position:absolute;inset:2px;border-radius:9999px;background:${accent};opacity:${
+                isSelected ? '0.32' : '0.18'
+              };border:1.5px solid ${accent};"></span>`
+            : ''
+        }
+        <svg width="${size}" height="${size}" viewBox="0 0 40 40" style="transform:rotate(${rotation}deg);filter:drop-shadow(0 3px 5px rgba(15,23,42,0.55));transition:transform 0.6s ease;">
+          <!-- Headlight beams when online -->
+          ${
+            driver.isOnline
+              ? `<path d="M13 6 L10 0 L17 0 L16 6 Z" fill="#fef08a" opacity="0.55" />
+                 <path d="M24 6 L23 0 L30 0 L27 6 Z" fill="#fef08a" opacity="0.55" />`
+              : ''
+          }
+          <!-- Car Chassis -->
+          <rect x="11" y="5" width="18" height="30" rx="5" fill="${bodyFill}" stroke="${
+            isSelected ? '#f59e0b' : '#0f172a'
+          }" stroke-width="${isSelected ? '2.2' : '1.5'}" />
+          <!-- Front Windshield -->
+          <path d="M13 12 Q20 9.5 27 12 L26 17 L14 17 Z" fill="#0f172a" />
+          <!-- Roof / Cabin -->
+          <rect x="14" y="17.5" width="12" height="${isBakkie ? '6' : '9'}" rx="2" fill="${roofFill}" stroke="#334155" stroke-width="0.6" />
+          ${
+            isBakkie
+              ? `<rect x="13" y="24.5" width="14" height="8" rx="1.5" fill="#1e293b" opacity="0.85" />`
+              : `<path d="M14 27 L26 27 L25 31 Q20 32.5 15 31 Z" fill="#0f172a" opacity="0.85" />`
+          }
+          <!-- Status indicator light on roof -->
+          <circle cx="20" cy="20.5" r="2" fill="${accent}" />
+          <!-- Side Mirrors -->
+          <rect x="9.2" y="12.5" width="2" height="3.2" rx="0.8" fill="${bodyFill}" stroke="#0f172a" stroke-width="0.8" />
+          <rect x="28.8" y="12.5" width="2" height="3.2" rx="0.8" fill="${bodyFill}" stroke="#0f172a" stroke-width="0.8" />
+        </svg>
+      </div>
+      <div style="margin-top:-2px;padding:1.5px 6px;border-radius:9999px;background:${
+        isSelected ? '#f59e0b' : '#0f172a'
+      };color:${isSelected ? '#020617' : '#ffffff'};border:1.5px solid ${
+    isSelected ? '#ffffff' : accent
+  };font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9px;font-weight:800;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.4);">
+        ${escapeHtml(driver.vehiclePlate)}
+      </div>
+    </div>
+  `;
 }
 
 export const FleetMap: React.FC<FleetMapProps> = ({
@@ -142,17 +202,17 @@ export const FleetMap: React.FC<FleetMapProps> = ({
   const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
   const [followDriverId, setFollowDriverId] = useState<string | null>(null);
   const [activeRegion, setActiveRegion] = useState<FleetRegion>('all');
-  // Default to Google Map view just like PassengerMap, with 1-click Live Markers overlay modes
-  const [mapMode, setMapMode] = useState<MapDisplayMode>('google');
+  // Default to bright Street Map with moving Uber/Bolt-style driver car markers
+  const [mapMode, setMapMode] = useState<MapDisplayMode>('street');
   const [focusTarget, setFocusTarget] = useState<{
     lat: number;
     lng: number;
     zoom: number;
     label: string;
   }>(() => ({
-    lat: REGION_CONFIGS.all.centerLat,
-    lng: REGION_CONFIGS.all.centerLng,
-    zoom: REGION_CONFIGS.all.zoom,
+    lat: -26.17,
+    lng: 28.045,
+    zoom: 12,
     label: REGION_CONFIGS.all.name,
   }));
 
@@ -223,7 +283,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
 
     const map = L.map(leafletContainerRef.current, {
       center: [focusTarget.lat, focusTarget.lng],
-      zoom: activeRegion === 'all' ? 6 : focusTarget.zoom,
+      zoom: activeRegion === 'all' ? 12 : focusTarget.zoom,
       zoomControl: false,
       attributionControl: true,
     });
@@ -360,7 +420,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
     if (usingLeaflet && leafletMapRef.current) {
       leafletMapRef.current.flyTo(
         [currentRegion.centerLat, currentRegion.centerLng],
-        activeRegion === 'all' ? 6 : currentRegion.zoom,
+        activeRegion === 'all' ? 12 : currentRegion.zoom,
         { duration: 0.7 },
       );
     }
@@ -398,19 +458,8 @@ export const FleetMap: React.FC<FleetMapProps> = ({
     });
 
     cityDrivers.forEach((driver) => {
-      const color = getDriverColor(driver);
       const isSelected = selectedDriverId === driver.id;
-      const rotation = Number.isFinite(driver.heading) ? Number(driver.heading) : 0;
-      const iconHtml = `
-        <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:pointer;">
-          <div style="position:relative;width:${isSelected ? 34 : 28}px;height:${isSelected ? 34 : 28}px;border-radius:9999px;background:${color};border:2px solid ${isSelected ? '#fbbf24' : '#ffffff'};box-shadow:0 4px 12px rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;color:#ffffff;font-weight:800;font-size:12px;">
-            <span style="display:inline-block;transform:rotate(${rotation}deg);">▲</span>
-          </div>
-          <span style="margin-top:3px;padding:1px 5px;border-radius:4px;background:rgba(15,23,42,0.92);border:1px solid ${isSelected ? '#fbbf24' : '#334155'};color:#f8fafc;font-family:monospace;font-size:9px;font-weight:700;white-space:nowrap;">
-            ${escapeHtml(driver.vehiclePlate)}
-          </span>
-        </div>
-      `;
+      const iconHtml = buildUberStyleCarHtml(driver, isSelected);
 
       const icon = L.divIcon({
         html: iconHtml,
@@ -514,8 +563,8 @@ export const FleetMap: React.FC<FleetMapProps> = ({
 
       const beaconIcon = L.divIcon({
         html: `
-          <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);cursor:pointer;">
-            <div style="padding:3px 7px;border-radius:9999px;background:#e11d48;color:#ffffff;border:2px solid #ffffff;font-size:10px;font-weight:900;box-shadow:0 0 18px rgba(244,63,94,0.9);white-space:nowrap;">
+          <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-150%);cursor:pointer;">
+            <div class="hikers-sos-pill" style="padding:3px 7px;border-radius:9999px;background:#e11d48;color:#ffffff;border:2px solid #ffffff;font-size:10px;font-weight:900;white-space:nowrap;">
               SOS • ${escapeHtml(alert.userName)}
             </div>
           </div>
@@ -554,8 +603,18 @@ export const FleetMap: React.FC<FleetMapProps> = ({
 
     cityDrivers.forEach((driver) => {
       const existing = gmapMarkersRef.current[driver.id];
+      const carIcon = {
+        path: GMAPS_CAR_SVG_PATH,
+        scale: 1.25,
+        fillColor: driver.isOnline ? getDriverColor(driver) : '#94a3b8',
+        fillOpacity: 1,
+        strokeColor: '#0f172a',
+        strokeWeight: 1.5,
+        rotation: Number.isFinite(driver.heading) ? Number(driver.heading) : 0,
+      };
       if (existing) {
         existing.setPosition({ lat: driver.lat, lng: driver.lng });
+        existing.setIcon(carIcon);
       } else {
         const marker = new gmaps.Marker({
           position: { lat: driver.lat, lng: driver.lng },
@@ -567,14 +626,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
             fontSize: '10px',
             fontWeight: 'bold',
           },
-          icon: {
-            path: gmaps.SymbolPath.CIRCLE,
-            scale: 9,
-            fillColor: getDriverColor(driver),
-            fillOpacity: 1,
-            strokeColor: '#ffffff',
-            strokeWeight: 2,
-          },
+          icon: carIcon,
         });
         marker.addListener('click', () => setSelectedDriverId(driver.id));
         gmapMarkersRef.current[driver.id] = marker;
@@ -665,7 +717,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
   };
 
   const cycleMapMode = () => {
-    setMapMode((prev) => (prev === 'google' ? 'street' : prev === 'street' ? 'dark' : 'google'));
+    setMapMode((prev) => (prev === 'street' ? 'dark' : prev === 'dark' ? 'google' : 'street'));
   };
 
   const handleSaveApiKey = (e: React.FormEvent) => {
@@ -752,11 +804,11 @@ export const FleetMap: React.FC<FleetMapProps> = ({
             >
               <Layers className="w-3.5 h-3.5 text-amber-400" />
               <span>
-                {mapMode === 'google'
-                  ? 'Google Map'
-                  : mapMode === 'street'
-                  ? 'Fleet Overlay (Street)'
-                  : 'Fleet Overlay (Dark)'}
+                {mapMode === 'street'
+                  ? 'Live Cars (Street)'
+                  : mapMode === 'dark'
+                  ? 'Live Cars (Dark)'
+                  : 'Google Map Embed'}
               </span>
             </button>
           )}
