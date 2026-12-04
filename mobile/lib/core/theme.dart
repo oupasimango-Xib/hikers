@@ -13,6 +13,7 @@ class HikersTheme {
   static ThemeData get darkTheme {
     return ThemeData(
       brightness: Brightness.dark,
+      fontFamily: 'Roboto',
       scaffoldBackgroundColor: darkBackground,
       primaryColor: primaryGold,
       colorScheme: const ColorScheme.dark(

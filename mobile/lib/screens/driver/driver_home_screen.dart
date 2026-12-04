@@ -596,7 +596,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   children: [
                     _buildStat('Trips', '$_completedTrips'),
                     _buildStat('Online', '4.1 hrs'),
-                    _buildStat('Rating', '4.92 ★'),
+                    _buildStat('Rating', '4.92 / 5'),
                   ],
                 ),
               ],
@@ -656,7 +656,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Passenger: Naledi Sithole • Selfie Verified • 4.95 ★',
+                    'Passenger: Naledi Sithole • Selfie Verified • 4.95 Rating',
                     style: TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 12),

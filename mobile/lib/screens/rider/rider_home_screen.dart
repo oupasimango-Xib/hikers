@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/ride.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/hikers_text_input.dart';
 import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
@@ -258,23 +259,38 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
         title: const Text('Emergency Safety Contact', style: TextStyle(color: Colors.white, fontSize: 16)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              controller: nameCtrl,
-              style: const TextStyle(color: Colors.white, fontSize: 14),
-              decoration: const InputDecoration(
-                labelText: 'Contact Name',
-                labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+            const Text('Contact Name', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F172A),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF334155)),
+              ),
+              child: HikersTextInput(
+                controller: nameCtrl,
+                hintText: 'Full Name',
+                style: const TextStyle(color: Colors.white, fontSize: 14),
               ),
             ),
             const SizedBox(height: 10),
-            TextField(
-              controller: phoneCtrl,
-              keyboardType: TextInputType.phone,
-              style: const TextStyle(color: Colors.white, fontSize: 14),
-              decoration: const InputDecoration(
-                labelText: 'Contact Phone (+27...)',
-                labelStyle: TextStyle(color: Color(0xFF94A3B8)),
+            const Text('Contact Phone (+27...)', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F172A),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF334155)),
+              ),
+              child: HikersTextInput(
+                controller: phoneCtrl,
+                hintText: '+27 82 000 0000',
+                keyboardType: TextInputType.phone,
+                style: const TextStyle(color: Colors.white, fontSize: 14),
               ),
             ),
           ],
@@ -656,14 +672,12 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                       const Icon(Icons.location_on, size: 14, color: Color(0xFFF59E0B)),
                       const SizedBox(width: 6),
                       Expanded(
-                        child: TextField(
+                        child: HikersTextInput(
                           controller: _customOriginCtrl,
                           enabled: !isLocked,
                           style: const TextStyle(color: Colors.white, fontSize: 12),
-                          decoration: const InputDecoration.collapsed(
-                            hintText: 'Pickup (e.g. Giyani, Mankweng, Sandton)',
-                            hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 11),
-                          ),
+                          hintText: 'Pickup (e.g. Giyani, Mankweng, Sandton)',
+                          hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
                           onChanged: (_) => setState(() {}),
                         ),
                       ),
@@ -675,14 +689,12 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                       const Icon(Icons.flag, size: 14, color: Color(0xFF10B981)),
                       const SizedBox(width: 6),
                       Expanded(
-                        child: TextField(
+                        child: HikersTextInput(
                           controller: _customDestCtrl,
                           enabled: !isLocked,
                           style: const TextStyle(color: Colors.white, fontSize: 12),
-                          decoration: const InputDecoration.collapsed(
-                            hintText: 'Destination (e.g. Polokwane, PTA CBD)',
-                            hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 11),
-                          ),
+                          hintText: 'Destination (e.g. Polokwane, PTA CBD)',
+                          hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
                           onChanged: (_) => setState(() {}),
                         ),
                       ),

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/hikers_text_input.dart';
 import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
@@ -302,18 +302,14 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(width: 6),
               ],
               Expanded(
-                child: TextField(
+                child: HikersTextInput(
                   controller: controller,
+                  hintText: hintText ?? '',
                   keyboardType: keyboardType,
                   textCapitalization: textCapitalization,
-                  inputFormatters: maxLength != null
-                      ? [LengthLimitingTextInputFormatter(maxLength)]
-                      : null,
+                  maxLength: maxLength,
                   style: textStyle ?? const TextStyle(color: Colors.white, fontSize: 15),
-                  decoration: InputDecoration.collapsed(
-                    hintText: hintText,
-                    hintStyle: const TextStyle(color: Color(0xFF475569), fontSize: 14),
-                  ),
+                  hintStyle: const TextStyle(color: Color(0xFF475569), fontSize: 14),
                 ),
               ),
             ],

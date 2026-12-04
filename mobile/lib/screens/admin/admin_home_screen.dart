@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/hikers_text_input.dart';
 import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
@@ -428,13 +429,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                       const Icon(Icons.search, size: 15, color: Color(0xFF94A3B8)),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: TextField(
+                        child: HikersTextInput(
                           controller: _searchCtrl,
                           style: const TextStyle(color: Colors.white, fontSize: 12),
-                          decoration: const InputDecoration.collapsed(
-                            hintText: 'Search name, SA ID, phone or plate...',
-                            hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 11),
-                          ),
+                          hintText: 'Search name, SA ID, phone or plate...',
+                          hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
                           onChanged: (v) => setState(() => _searchQuery = v),
                         ),
                       ),
