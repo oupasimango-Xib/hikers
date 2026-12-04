@@ -20,6 +20,7 @@ import {
 import { PassengerAuthGate, PassengerSession } from './components/PassengerAuthGate';
 import { PassengerMap } from './components/PassengerMap';
 import { LiveCameraModal } from './components/LiveCameraModal';
+import { PassengerFooter } from './components/PassengerFooter';
 
 const API_BASE = 'http://localhost:4000';
 const TRIPS_STORAGE_KEY = 'hikers_web_trips_v1';
@@ -1243,6 +1244,13 @@ export default function App() {
             onClose={() => setLiveCameraPurpose(null)}
           />
         )}
+
+        <PassengerFooter
+          onSelectDownload={(platform) => {
+            setAppDownloadPlatform(platform);
+            setActiveView('home');
+          }}
+        />
       </div>
     );
   }
@@ -1896,19 +1904,16 @@ export default function App() {
         </main>
       )}
 
-      {/* Website Footer */}
-      <footer className="bg-slate-950 text-slate-400 border-t border-slate-900 py-8 px-6 text-xs">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <img src="/logo.png" alt="HIKERS" className="w-6 h-6 rounded object-cover" />
-            <span className="font-bold text-white">HIKERS.</span>
-            <span>© 2026 South African Ride-Hailing &amp; Pure-Subscription Mobility</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <span>Limpopo • Johannesburg • Pretoria • Cape Town • Durban</span>
-          </div>
-        </div>
-      </footer>
+      {/* Professional Multi-Column Website Footer */}
+      <PassengerFooter
+        onSelectDownload={(platform) => {
+          setAppDownloadPlatform(platform);
+          document.getElementById('download')?.scrollIntoView({ behavior: 'smooth' });
+        }}
+        onNavigateSection={(sectionId) => {
+          document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth' });
+        }}
+      />
 
       {authModalMode && (
         <PassengerAuthGate
