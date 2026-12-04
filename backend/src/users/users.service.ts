@@ -93,9 +93,51 @@ export class UsersService {
     driver.verificationStatus = dto.status;
     if (dto.status === DriverVerificationStatus.VERIFIED) {
       driver.status = UserStatus.ACTIVE;
+      if (!driver.subscriptionExpiresAt) {
+        driver.subscriptionStatus = 'trial';
+        driver.subscriptionExpiresAt = new Date(Date.now() + 7 * 86400000);
+      }
     } else if (dto.status === DriverVerificationStatus.REJECTED) {
       driver.isOnline = false;
       driver.status = UserStatus.PENDING_VERIFICATION;
+    }
+    return this.userRepository.save(driver);
+  }
+
+  async updateDriverSubscription(
+    id: string,
+    payload: {
+      subscriptionPlan?: string;
+      subscriptionStatus?: string;
+      subscriptionFeeZar?: number;
+      extendDays?: number;
+      vehiclePlanType?: string;
+      monthlyKmPackage?: number;
+    },
+  ): Promise<User> {
+    const driver = await this.findById(id);
+    if (driver.role !== UserRole.DRIVER) {
+      throw new BadRequestException('User is not registered as a driver');
+    }
+    if (payload.subscriptionPlan) driver.subscriptionPlan = payload.subscriptionPlan;
+    if (payload.subscriptionStatus) driver.subscriptionStatus = payload.subscriptionStatus;
+    if (payload.subscriptionFeeZar !== undefined) {
+      driver.subscriptionFeeZar = payload.subscriptionFeeZar;
+    }
+    if (payload.vehiclePlanType) driver.vehiclePlanType = payload.vehiclePlanType;
+    if (payload.monthlyKmPackage !== undefined) {
+      driver.monthlyKmPackage = payload.monthlyKmPackage;
+    }
+    if (payload.extendDays && payload.extendDays > 0) {
+      const base =
+        driver.subscriptionExpiresAt && driver.subscriptionExpiresAt.getTime() > Date.now()
+          ? driver.subscriptionExpiresAt.getTime()
+          : Date.now();
+      driver.subscriptionExpiresAt = new Date(base + payload.extendDays * 86400000);
+      driver.subscriptionStatus = 'active';
+    }
+    if (driver.subscriptionStatus === 'expired') {
+      driver.isOnline = false;
     }
     return this.userRepository.save(driver);
   }

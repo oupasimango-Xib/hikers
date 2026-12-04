@@ -8,6 +8,7 @@ import { SosIncidentDesk, SosAlertItem } from './components/SosIncidentDesk';
 import { MetricsCards } from './components/MetricsCards';
 import { AdminLoginGate, AdminSession } from './components/AdminLoginGate';
 import { PassengerDirectory, PassengerRecord } from './components/PassengerDirectory';
+import { DriverSubscriptions } from './components/DriverSubscriptions';
 import { RefreshCw, Download } from 'lucide-react';
 
 const API_BASE = 'http://localhost:4000';
@@ -101,6 +102,10 @@ const initialApplicants: DriverApplicant[] = [
     vehicleColor: 'Silver',
     vehicleClass: 'standard',
     verificationStatus: 'submitted',
+    subscriptionPlan: 'weekly_starter',
+    subscriptionStatus: 'trial',
+    subscriptionFeeZar: 299,
+    vehiclePlanType: 'own_car',
     submittedAt: new Date(Date.now() - 3600000).toISOString(),
   },
   {
@@ -115,6 +120,10 @@ const initialApplicants: DriverApplicant[] = [
     vehicleColor: 'White',
     vehicleClass: 'bakkie',
     verificationStatus: 'submitted',
+    subscriptionPlan: 'monthly_pro',
+    subscriptionStatus: 'trial',
+    subscriptionFeeZar: 999,
+    vehiclePlanType: 'vehicle_finance',
     submittedAt: new Date(Date.now() - 7200000).toISOString(),
   },
   {
@@ -129,21 +138,52 @@ const initialApplicants: DriverApplicant[] = [
     vehicleColor: 'Grey',
     vehicleClass: 'bakkie',
     verificationStatus: 'submitted',
+    subscriptionPlan: 'weekly_starter',
+    subscriptionStatus: 'active',
+    subscriptionFeeZar: 299,
+    subscriptionExpiresAt: new Date(Date.now() + 6 * 86400000).toISOString(),
+    vehiclePlanType: 'long_term_rental',
+    monthlyKmPackage: 6000,
     submittedAt: new Date(Date.now() - 5400000).toISOString(),
   },
   {
     id: 'app-4',
-    name: 'Craig Johnson',
-    phone: '+27 83 999 1234',
-    licenseNumber: 'ZA-DL-651239',
-    prdpNumber: 'PRDP-WC-2025-102',
-    vehicleMake: 'Hyundai',
-    vehicleModel: 'Grand i10',
-    vehiclePlate: 'CA 129-940',
-    vehicleColor: 'Grey',
+    name: 'Kabelo Mampa',
+    phone: '+27 82 111 0006',
+    licenseNumber: 'ZA-DL-614509-LP',
+    prdpNumber: 'PRDP-LP-2026-304',
+    vehicleMake: 'Toyota',
+    vehicleModel: 'Corolla Quest (Polokwane LP)',
+    vehiclePlate: 'LP 412-890',
+    vehicleColor: 'White',
     vehicleClass: 'standard',
     verificationStatus: 'verified',
+    subscriptionPlan: 'monthly_pro',
+    subscriptionStatus: 'active',
+    subscriptionFeeZar: 999,
+    subscriptionExpiresAt: new Date(Date.now() + 21 * 86400000).toISOString(),
+    vehiclePlanType: 'own_car',
     submittedAt: new Date(Date.now() - 86400000).toISOString(),
+  },
+  {
+    id: 'app-5',
+    name: 'Mpho Chauke',
+    phone: '+27 82 111 0007',
+    licenseNumber: 'ZA-DL-509812-GP',
+    prdpNumber: 'PRDP-GP-2026-718',
+    vehicleMake: 'Suzuki',
+    vehicleModel: 'Ertiga XL (Pretoria)',
+    vehiclePlate: 'GP 718-304',
+    vehicleColor: 'Silver',
+    vehicleClass: 'xl',
+    verificationStatus: 'verified',
+    subscriptionPlan: 'fleet_unlimited',
+    subscriptionStatus: 'past_due',
+    subscriptionFeeZar: 1499,
+    subscriptionExpiresAt: new Date(Date.now() - 2 * 86400000).toISOString(),
+    vehiclePlanType: 'long_term_rental',
+    monthlyKmPackage: 8000,
+    submittedAt: new Date(Date.now() - 172800000).toISOString(),
   },
 ];
 
@@ -339,6 +379,12 @@ export default function App() {
               vehicleClass: d.vehicleClass || 'standard',
               verificationStatus: d.verificationStatus || 'submitted',
               submittedAt: d.createdAt || new Date().toISOString(),
+              subscriptionPlan: d.subscriptionPlan || 'monthly_pro',
+              subscriptionStatus: d.subscriptionStatus || 'active',
+              subscriptionFeeZar: Number(d.subscriptionFeeZar || 999),
+              subscriptionExpiresAt: d.subscriptionExpiresAt,
+              vehiclePlanType: d.vehiclePlanType || 'own_car',
+              monthlyKmPackage: d.monthlyKmPackage,
             })),
           );
         }
@@ -496,6 +542,53 @@ export default function App() {
     }
   };
 
+  const handleUpdateSubscription = async (
+    id: string,
+    payload: {
+      subscriptionPlan?: 'weekly_starter' | 'monthly_pro' | 'fleet_unlimited';
+      subscriptionStatus?: 'active' | 'trial' | 'past_due' | 'expired';
+      subscriptionFeeZar?: number;
+      extendDays?: number;
+      vehiclePlanType?: 'own_car' | 'vehicle_finance' | 'long_term_rental';
+      monthlyKmPackage?: number;
+    },
+  ) => {
+    setApplicants((prev) =>
+      prev.map((app) => {
+        if (app.id !== id) return app;
+        const nextExpires = payload.extendDays
+          ? new Date(Date.now() + payload.extendDays * 86400000).toISOString()
+          : app.subscriptionExpiresAt;
+        return {
+          ...app,
+          ...(payload.subscriptionPlan ? { subscriptionPlan: payload.subscriptionPlan } : {}),
+          ...(payload.subscriptionStatus ? { subscriptionStatus: payload.subscriptionStatus } : {}),
+          ...(payload.subscriptionFeeZar !== undefined
+            ? { subscriptionFeeZar: payload.subscriptionFeeZar }
+            : {}),
+          ...(payload.vehiclePlanType ? { vehiclePlanType: payload.vehiclePlanType } : {}),
+          ...(payload.monthlyKmPackage !== undefined
+            ? { monthlyKmPackage: payload.monthlyKmPackage }
+            : {}),
+          subscriptionExpiresAt: nextExpires,
+        };
+      }),
+    );
+
+    if (adminSession.accessToken) {
+      try {
+        await fetch(`${API_BASE}/users/drivers/${id}/subscription`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminSession.accessToken}`,
+          },
+          body: JSON.stringify(payload),
+        });
+      } catch {}
+    }
+  };
+
   const handleExportCsv = () => {
     const header = 'ID,Passenger,Driver,Origin,Destination,Class,FareZAR,Payment,Status';
     const rows = rides.map(
@@ -513,6 +606,10 @@ export default function App() {
 
   const pendingVerificationsCount = applicants.filter(
     (a) => a.verificationStatus === 'submitted',
+  ).length;
+
+  const pastDueSubscriptionsCount = applicants.filter(
+    (a) => a.subscriptionStatus === 'past_due' || a.subscriptionStatus === 'expired',
   ).length;
 
   const activeSosCount = sosAlerts.filter((a) => a.status === 'triggered').length;
@@ -533,6 +630,7 @@ export default function App() {
           currentTab={currentTab}
           onSelectTab={setCurrentTab}
           pendingVerificationsCount={pendingVerificationsCount}
+          pastDueSubscriptionsCount={pastDueSubscriptionsCount}
           passengersCount={passengers.length}
           activeSosCount={activeSosCount}
         />
@@ -575,6 +673,13 @@ export default function App() {
               applicants={applicants}
               onVerify={handleVerifyDriver}
               onToggleStatus={handleToggleAccountStatus}
+            />
+          )}
+
+          {currentTab === 'subscriptions' && (
+            <DriverSubscriptions
+              drivers={applicants}
+              onUpdateSubscription={handleUpdateSubscription}
             />
           )}
 

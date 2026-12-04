@@ -73,6 +73,24 @@ export class UsersController {
     return this.usersService.verifyDriver(driverId, dto);
   }
 
+  @Patch('drivers/:id/subscription')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SAFETY_OPS)
+  async updateDriverSubscription(
+    @Param('id') driverId: string,
+    @Body()
+    body: {
+      subscriptionPlan?: string;
+      subscriptionStatus?: string;
+      subscriptionFeeZar?: number;
+      extendDays?: number;
+      vehiclePlanType?: string;
+      monthlyKmPackage?: number;
+    },
+  ) {
+    return this.usersService.updateDriverSubscription(driverId, body);
+  }
+
   @Patch(':id/status')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN, UserRole.SAFETY_OPS)

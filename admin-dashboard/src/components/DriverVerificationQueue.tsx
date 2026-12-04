@@ -19,6 +19,12 @@ export interface DriverApplicant {
   vehicleClass: string;
   verificationStatus: 'unverified' | 'submitted' | 'verified' | 'rejected';
   submittedAt: string;
+  subscriptionPlan?: 'weekly_starter' | 'monthly_pro' | 'fleet_unlimited';
+  subscriptionStatus?: 'active' | 'trial' | 'past_due' | 'expired';
+  subscriptionFeeZar?: number;
+  subscriptionExpiresAt?: string;
+  vehiclePlanType?: 'own_car' | 'vehicle_finance' | 'long_term_rental';
+  monthlyKmPackage?: number;
 }
 
 interface DriverVerificationQueueProps {

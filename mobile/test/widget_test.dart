@@ -109,7 +109,8 @@ void main() {
 
     await tester.tap(find.text('Earnings'));
     await tester.pumpAndSettle();
-    expect(find.text('Payout Split Breakdown (85% Driver)'), findsOneWidget);
+    expect(find.text('Pure Subscription Payout (100% Driver Keep)'), findsOneWidget);
+    expect(find.text('Driver Subscription & Vehicle Options'), findsOneWidget);
   });
 
   testWidgets('Admin App: reviews driver enrolment, passenger list, and SOS desk', (
@@ -155,11 +156,30 @@ void main() {
     );
     expect(find.text('Rendani Netshivhazwaulu'), findsOneWidget);
 
-    await tester.tap(find.text('Riders').last);
+    await tester.ensureVisible(find.byKey(const Key('admin-tab-2')));
+    await tester.tap(find.byKey(const Key('admin-tab-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pure-Sub MRR (0% Comm)'), findsOneWidget);
+    expect(find.textContaining('Sipho Ndlovu'), findsWidgets);
+    await tester.scrollUntilVisible(
+      find.textContaining('Kabelo Mampa'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('subs-list')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.textContaining('Kabelo Mampa'), findsWidgets);
+
+    await tester.ensureVisible(find.byKey(const Key('admin-tab-3')));
+    await tester.tap(find.byKey(const Key('admin-tab-3')));
     await tester.pumpAndSettle();
     expect(find.text('Naledi Sithole'), findsOneWidget);
 
-    await tester.tap(find.text('SOS/Trips'));
+    await tester.ensureVisible(find.byKey(const Key('admin-tab-4')));
+    await tester.tap(find.byKey(const Key('admin-tab-4')));
     await tester.pumpAndSettle();
     expect(find.text('Emergency SOS Desk'), findsOneWidget);
     expect(find.text('DISPATCH RESPONSE'), findsOneWidget);

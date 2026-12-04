@@ -27,6 +27,12 @@ class HikersAuthUser {
   final double rating;
   final String? accessToken;
   final bool isOnline;
+  final String subscriptionPlan; // 'weekly_starter' | 'monthly_pro' | 'fleet_unlimited'
+  final String subscriptionStatus; // 'active' | 'trial' | 'past_due' | 'expired'
+  final double subscriptionFeeZar;
+  final String? subscriptionExpiresAt;
+  final String vehiclePlanType; // 'own_car' | 'vehicle_finance' | 'long_term_rental'
+  final int? monthlyKmPackage;
 
   const HikersAuthUser({
     required this.id,
@@ -53,10 +59,39 @@ class HikersAuthUser {
     this.rating = 5.0,
     this.accessToken,
     this.isOnline = false,
+    this.subscriptionPlan = 'monthly_pro',
+    this.subscriptionStatus = 'active',
+    this.subscriptionFeeZar = 999.0,
+    this.subscriptionExpiresAt,
+    this.vehiclePlanType = 'own_car',
+    this.monthlyKmPackage,
   });
 
   bool get isAdminRole => role == 'admin' || role == 'safety_ops';
   bool get isDriverVerified => verificationStatus == 'verified';
+
+  String get subscriptionPlanLabel {
+    switch (subscriptionPlan) {
+      case 'weekly_starter':
+        return 'Starter Weekly (R${subscriptionFeeZar.toStringAsFixed(0)}/wk)';
+      case 'fleet_unlimited':
+        return 'Fleet Unlimited (R${subscriptionFeeZar.toStringAsFixed(0)}/mo)';
+      default:
+        return 'Pro Monthly (R${subscriptionFeeZar.toStringAsFixed(0)}/mo)';
+    }
+  }
+
+  String get vehiclePlanLabel {
+    switch (vehiclePlanType) {
+      case 'vehicle_finance':
+        return 'Vehicle Finance (from R3,500/mo)';
+      case 'long_term_rental':
+        final km = monthlyKmPackage != null ? ' • $monthlyKmPackage km/mo' : '';
+        return 'Long-Term Rental$km';
+      default:
+        return 'Own Car (Zero Commission)';
+    }
+  }
 
   HikersAuthUser copyWith({
     String? name,
@@ -71,6 +106,12 @@ class HikersAuthUser {
     String? emergencyContactPhone,
     bool? isOnline,
     String? accessToken,
+    String? subscriptionPlan,
+    String? subscriptionStatus,
+    double? subscriptionFeeZar,
+    String? subscriptionExpiresAt,
+    String? vehiclePlanType,
+    int? monthlyKmPackage,
   }) {
     return HikersAuthUser(
       id: id,
@@ -97,6 +138,12 @@ class HikersAuthUser {
       rating: rating,
       accessToken: accessToken ?? this.accessToken,
       isOnline: isOnline ?? this.isOnline,
+      subscriptionPlan: subscriptionPlan ?? this.subscriptionPlan,
+      subscriptionStatus: subscriptionStatus ?? this.subscriptionStatus,
+      subscriptionFeeZar: subscriptionFeeZar ?? this.subscriptionFeeZar,
+      subscriptionExpiresAt: subscriptionExpiresAt ?? this.subscriptionExpiresAt,
+      vehiclePlanType: vehiclePlanType ?? this.vehiclePlanType,
+      monthlyKmPackage: monthlyKmPackage ?? this.monthlyKmPackage,
     );
   }
 
@@ -110,6 +157,12 @@ class HikersAuthUser {
         'photoVerified': photoVerified,
         'rating': rating,
         'isOnline': isOnline,
+        'subscriptionPlan': subscriptionPlan,
+        'subscriptionStatus': subscriptionStatus,
+        'subscriptionFeeZar': subscriptionFeeZar,
+        'vehiclePlanType': vehiclePlanType,
+        if (subscriptionExpiresAt != null) 'subscriptionExpiresAt': subscriptionExpiresAt,
+        if (monthlyKmPackage != null) 'monthlyKmPackage': monthlyKmPackage,
         if (email != null) 'email': email,
         if (saIdNumber != null) 'saIdNumber': saIdNumber,
         if (licenseNumber != null) 'licenseNumber': licenseNumber,
@@ -129,6 +182,12 @@ class HikersAuthUser {
 
   factory HikersAuthUser.fromJson(Map<String, dynamic> json) {
     final role = (json['role'] ?? 'passenger').toString();
+    final subPlan = (json['subscriptionPlan'] ?? 'monthly_pro').toString();
+    final defaultFee = subPlan == 'weekly_starter'
+        ? 299.0
+        : subPlan == 'fleet_unlimited'
+            ? 1499.0
+            : 999.0;
     return HikersAuthUser(
       id: (json['id'] ?? 'local-${json['phone']}').toString(),
       phone: (json['phone'] ?? '').toString(),
@@ -158,6 +217,16 @@ class HikersAuthUser {
           ? (json['rating'] as num).toDouble()
           : double.tryParse((json['rating'] ?? '5.0').toString()) ?? 5.0,
       accessToken: json['accessToken'] as String?,
+      subscriptionPlan: subPlan,
+      subscriptionStatus: (json['subscriptionStatus'] ?? 'active').toString(),
+      subscriptionFeeZar: (json['subscriptionFeeZar'] is num)
+          ? (json['subscriptionFeeZar'] as num).toDouble()
+          : double.tryParse((json['subscriptionFeeZar'] ?? '').toString()) ?? defaultFee,
+      subscriptionExpiresAt: json['subscriptionExpiresAt']?.toString(),
+      vehiclePlanType: (json['vehiclePlanType'] ?? 'own_car').toString(),
+      monthlyKmPackage: (json['monthlyKmPackage'] is num)
+          ? (json['monthlyKmPackage'] as num).toInt()
+          : int.tryParse((json['monthlyKmPackage'] ?? '').toString()),
     );
   }
 }
@@ -247,6 +316,11 @@ class AuthService {
       'vehiclePlate': 'GP 849-210',
       'vehicleColor': 'Silver',
       'vehicleClass': 'standard',
+      'subscriptionPlan': 'monthly_pro',
+      'subscriptionStatus': 'active',
+      'subscriptionFeeZar': 999.0,
+      'subscriptionExpiresAt': '2026-12-25',
+      'vehiclePlanType': 'own_car',
       'isOnline': true,
     },
     '+27821110002': {
@@ -263,6 +337,11 @@ class AuthService {
       'vehiclePlate': 'GP 512-998',
       'vehicleColor': 'White',
       'vehicleClass': 'bakkie',
+      'subscriptionPlan': 'fleet_unlimited',
+      'subscriptionStatus': 'active',
+      'subscriptionFeeZar': 1499.0,
+      'subscriptionExpiresAt': '2027-01-01',
+      'vehiclePlanType': 'vehicle_finance',
       'isOnline': true,
     },
     '+27821110005': {
@@ -280,6 +359,10 @@ class AuthService {
       'vehiclePlate': 'GP 632-119',
       'vehicleColor': 'Red',
       'vehicleClass': 'standard',
+      'subscriptionPlan': 'weekly_starter',
+      'subscriptionStatus': 'trial',
+      'subscriptionFeeZar': 299.0,
+      'vehiclePlanType': 'own_car',
       'isOnline': false,
     },
     '+27821110006': {
@@ -297,6 +380,12 @@ class AuthService {
       'vehiclePlate': 'LP 412-890',
       'vehicleColor': 'White',
       'vehicleClass': 'standard',
+      'subscriptionPlan': 'weekly_starter',
+      'subscriptionStatus': 'active',
+      'subscriptionFeeZar': 299.0,
+      'subscriptionExpiresAt': '2026-12-10',
+      'vehiclePlanType': 'long_term_rental',
+      'monthlyKmPackage': 6000,
       'isOnline': true,
     },
     '+27821110007': {
@@ -314,6 +403,12 @@ class AuthService {
       'vehiclePlate': 'GP 718-304',
       'vehicleColor': 'Silver',
       'vehicleClass': 'xl',
+      'subscriptionPlan': 'fleet_unlimited',
+      'subscriptionStatus': 'past_due',
+      'subscriptionFeeZar': 1499.0,
+      'subscriptionExpiresAt': '2026-12-02',
+      'vehiclePlanType': 'long_term_rental',
+      'monthlyKmPackage': 8000,
       'isOnline': true,
     },
     '+27821110008': {
@@ -331,6 +426,12 @@ class AuthService {
       'vehiclePlate': 'LP 908-311',
       'vehicleColor': 'Grey',
       'vehicleClass': 'bakkie',
+      'subscriptionPlan': 'weekly_starter',
+      'subscriptionStatus': 'active',
+      'subscriptionFeeZar': 299.0,
+      'subscriptionExpiresAt': '2026-12-11',
+      'vehiclePlanType': 'long_term_rental',
+      'monthlyKmPackage': 6000,
       'isOnline': false,
     },
   };
@@ -779,6 +880,10 @@ class AuthService {
     bool? photoVerified,
     String? emergencyContactName,
     String? emergencyContactPhone,
+    String? subscriptionPlan,
+    double? subscriptionFeeZar,
+    String? vehiclePlanType,
+    int? monthlyKmPackage,
   }) async {
     if (useBackend && current.accessToken != null) {
       try {
@@ -793,6 +898,10 @@ class AuthService {
             if (photoVerified != null) 'photoVerified': photoVerified,
             if (emergencyContactName != null) 'emergencyContactName': emergencyContactName,
             if (emergencyContactPhone != null) 'emergencyContactPhone': emergencyContactPhone,
+            if (subscriptionPlan != null) 'subscriptionPlan': subscriptionPlan,
+            if (subscriptionFeeZar != null) 'subscriptionFeeZar': subscriptionFeeZar,
+            if (vehiclePlanType != null) 'vehiclePlanType': vehiclePlanType,
+            if (monthlyKmPackage != null) 'monthlyKmPackage': monthlyKmPackage,
           },
           options: Options(headers: {'Authorization': 'Bearer ${current.accessToken}'}),
         );
@@ -813,6 +922,57 @@ class AuthService {
       photoVerified: photoVerified,
       emergencyContactName: emergencyContactName,
       emergencyContactPhone: emergencyContactPhone,
+      subscriptionPlan: subscriptionPlan,
+      subscriptionFeeZar: subscriptionFeeZar,
+      vehiclePlanType: vehiclePlanType,
+      monthlyKmPackage: monthlyKmPackage,
+    );
+    await _saveLocalUser(updated);
+    return updated;
+  }
+
+  /// Admin: Update or renew a driver's Pure-Subscription & Rental KM plan
+  Future<HikersAuthUser?> updateDriverSubscription({
+    required HikersAuthUser admin,
+    required HikersAuthUser driver,
+    String? subscriptionPlan,
+    String? subscriptionStatus,
+    double? subscriptionFeeZar,
+    int? extendDays,
+    String? vehiclePlanType,
+    int? monthlyKmPackage,
+  }) async {
+    if (useBackend && admin.accessToken != null) {
+      try {
+        final response = await _dio.patch(
+          '/users/drivers/${driver.id}/subscription',
+          data: {
+            if (subscriptionPlan != null) 'subscriptionPlan': subscriptionPlan,
+            if (subscriptionStatus != null) 'subscriptionStatus': subscriptionStatus,
+            if (subscriptionFeeZar != null) 'subscriptionFeeZar': subscriptionFeeZar,
+            if (extendDays != null) 'extendDays': extendDays,
+            if (vehiclePlanType != null) 'vehiclePlanType': vehiclePlanType,
+            if (monthlyKmPackage != null) 'monthlyKmPackage': monthlyKmPackage,
+          },
+          options: Options(headers: {'Authorization': 'Bearer ${admin.accessToken}'}),
+        );
+        final updated = HikersAuthUser.fromJson(Map<String, dynamic>.from(response.data as Map));
+        await _saveLocalUser(updated);
+        return updated;
+      } catch (_) {}
+    }
+
+    final nextExpires = extendDays != null && extendDays > 0
+        ? DateTime.now().add(Duration(days: extendDays)).toIso8601String().substring(0, 10)
+        : driver.subscriptionExpiresAt;
+    final updated = driver.copyWith(
+      subscriptionPlan: subscriptionPlan,
+      subscriptionStatus: extendDays != null ? 'active' : subscriptionStatus,
+      subscriptionFeeZar: subscriptionFeeZar,
+      subscriptionExpiresAt: nextExpires,
+      vehiclePlanType: vehiclePlanType,
+      monthlyKmPackage: monthlyKmPackage,
+      isOnline: subscriptionStatus == 'expired' ? false : driver.isOnline,
     );
     await _saveLocalUser(updated);
     return updated;

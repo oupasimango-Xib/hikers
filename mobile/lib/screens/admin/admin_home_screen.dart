@@ -131,6 +131,15 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                   'Vehicle: ${target.vehicleColor ?? ''} ${target.vehicleMake ?? ''} ${target.vehicleModel ?? ''} (${target.vehiclePlate ?? 'N/A'})',
                   style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  'Subscription: ${target.subscriptionPlanLabel} (${target.subscriptionStatus.toUpperCase()})',
+                  style: const TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  'Vehicle Plan: ${target.vehiclePlanLabel}',
+                  style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11),
+                ),
               ] else ...[
                 const SizedBox(height: 6),
                 Text(
@@ -283,6 +292,33 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     });
   }
 
+  Future<void> _updateSubscription(
+    HikersAuthUser driver, {
+    String? subscriptionStatus,
+    int? extendDays,
+  }) async {
+    final updated = await _authService.updateDriverSubscription(
+      admin: widget.currentUser,
+      driver: driver,
+      subscriptionStatus: subscriptionStatus,
+      extendDays: extendDays,
+    );
+    if (!mounted || updated == null) return;
+    setState(() {
+      _drivers = _drivers.map((d) => d.id == driver.id ? updated : d).toList();
+    });
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        backgroundColor: extendDays != null ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
+        content: Text(
+          extendDays != null
+              ? 'Renewed ${driver.name} subscription (+$extendDays days)'
+              : 'Updated ${driver.name} subscription status to ${updated.subscriptionStatus.toUpperCase()}',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pendingCount = _drivers.where((d) => d.verificationStatus == 'submitted').length;
@@ -406,15 +442,16 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                   children: [
                     _buildTabButton(0, 'Enrol'),
                     _buildTabButton(1, 'Drivers'),
-                    _buildTabButton(2, 'Riders'),
-                    _buildTabButton(3, 'SOS/Trips'),
+                    _buildTabButton(2, 'Subs'),
+                    _buildTabButton(3, 'Riders'),
+                    _buildTabButton(4, 'SOS/Trips'),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 8),
 
-            if (_activeTab != 3)
+            if (_activeTab != 4)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Container(
@@ -459,8 +496,10 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                       : _activeTab == 1
                           ? _buildFleetMonitor()
                           : _activeTab == 2
-                              ? _buildPassengersMonitor()
-                              : _buildTripsAndSos(),
+                              ? _buildSubscriptionsMonitor()
+                              : _activeTab == 3
+                                  ? _buildPassengersMonitor()
+                                  : _buildTripsAndSos(),
             ),
           ],
         ),
@@ -502,10 +541,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   Widget _buildTabButton(int index, String label) {
     final selected = _activeTab == index;
     return Expanded(
-      child: GestureDetector(
+      child: InkWell(
+        key: Key('admin-tab-$index'),
+        borderRadius: BorderRadius.circular(9),
         onTap: () => setState(() => _activeTab = index),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+        child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
           decoration: BoxDecoration(
             color: selected ? const Color(0xFFF59E0B) : Colors.transparent,
@@ -536,6 +576,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     }).toList();
 
     return ListView(
+      key: const ValueKey('enrol-list'),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       children: [
         SingleChildScrollView(
@@ -739,6 +780,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   Widget _buildFleetMonitor() {
     final visibleDrivers = _drivers.where(_matchesQuery).toList();
     return ListView.builder(
+      key: const ValueKey('fleet-list'),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       itemCount: visibleDrivers.length,
       itemBuilder: (context, index) {
@@ -817,9 +859,189 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     );
   }
 
+  Widget _buildSubscriptionsMonitor() {
+    final visibleDrivers = _drivers.where(_matchesQuery).toList();
+    final activeSubs = _drivers.where((d) => d.subscriptionStatus == 'active').length;
+    final pastDueSubs = _drivers
+        .where((d) => d.subscriptionStatus == 'past_due' || d.subscriptionStatus == 'expired')
+        .length;
+    final mrrZar = _drivers.fold<double>(0, (sum, d) {
+      if (d.subscriptionStatus == 'expired') return sum;
+      final mult = d.subscriptionPlan == 'weekly_starter' ? 4.0 : 1.0;
+      return sum + d.subscriptionFeeZar * mult;
+    });
+
+    return ListView(
+      key: const ValueKey('subs-list'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.4)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Pure-Sub MRR (0% Comm)',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+                    ),
+                    Text(
+                      'R${mrrZar.toStringAsFixed(0)}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFF59E0B),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Active', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                    Text(
+                      '$activeSubs',
+                      style: const TextStyle(color: Color(0xFF34D399), fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Past Due', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                    Text(
+                      '$pastDueSubs',
+                      style: const TextStyle(color: Color(0xFFFB7185), fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        ...visibleDrivers.map((d) {
+          final isPastDue = d.subscriptionStatus == 'past_due' || d.subscriptionStatus == 'expired';
+          final daysToExtend = d.subscriptionPlan == 'weekly_starter' ? 7 : 30;
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E293B),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isPastDue ? const Color(0xFFE11D48) : const Color(0xFF334155),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    VerificationPhotoThumbnail(
+                      dataUrl: d.profilePhotoUrl,
+                      size: 36,
+                      fallbackIcon: Icons.credit_card,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${d.name} • ${d.vehiclePlate ?? ''}',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                          ),
+                          Text(
+                            d.subscriptionPlanLabel,
+                            style: const TextStyle(color: Color(0xFFFCD34D), fontSize: 11, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: isPastDue
+                            ? const Color(0xFFE11D48).withOpacity(0.18)
+                            : const Color(0xFF10B981).withOpacity(0.18),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        d.subscriptionStatus.toUpperCase().replaceAll('_', ' '),
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          color: isPastDue ? const Color(0xFFFB7185) : const Color(0xFF34D399),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${d.vehiclePlanLabel}${d.subscriptionExpiresAt != null ? ' • Exp: ${d.subscriptionExpiresAt}' : ''}',
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () => _updateSubscription(d, extendDays: daysToExtend),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF10B981),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        child: Text(
+                          'RENEW +${daysToExtend}D (KEEP 100%)',
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    OutlinedButton(
+                      onPressed: () => _inspectUserDialog(d),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF60A5FA),
+                        side: const BorderSide(color: Color(0xFF334155)),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      child: const Text('DETAILS', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
   Widget _buildPassengersMonitor() {
     final visiblePassengers = _passengers.where(_matchesQuery).toList();
     return ListView.builder(
+      key: const ValueKey('pax-list'),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       itemCount: visiblePassengers.length,
       itemBuilder: (context, index) {
@@ -883,6 +1105,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     final payoutZar = grossZar * 0.85;
 
     return ListView(
+      key: const ValueKey('sos-list'),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       children: [
         Container(

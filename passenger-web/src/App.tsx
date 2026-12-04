@@ -682,7 +682,16 @@ export default function App() {
                         <div>
                           <p className="text-sm font-bold text-white flex items-center gap-1.5">
                             <Car className="w-4 h-4 text-amber-400" />
-                            {cat.displayName}
+                            <span>{cat.displayName}</span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-semibold">
+                              {cat.vehicleClass === 'standard'
+                                ? '2 min'
+                                : cat.vehicleClass === 'comfort'
+                                ? '3 min'
+                                : cat.vehicleClass === 'xl'
+                                ? '5 min'
+                                : '7 min'}
+                            </span>
                           </p>
                           <p className="text-[11px] text-slate-400 mt-0.5">{cat.description}</p>
                         </div>
@@ -695,9 +704,16 @@ export default function App() {
                 </div>
               </div>
 
-              {/* inDrive-style Fare Offer */}
+              {/* Bro / inDrive-style Fare Offer */}
               <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-4 py-3">
-                <span className="text-xs text-slate-400">Offer Your Fare (inDrive style):</span>
+                <div>
+                  <span className="text-xs text-slate-200 font-semibold block">
+                    Where to &amp; for how much?
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    Min fare: R{Math.max(30, Math.round(activeEstimate.fareZar * 0.75))} • Drivers keep 100%
+                  </span>
+                </div>
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
@@ -802,10 +818,10 @@ export default function App() {
               <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5 text-xs">
                 <p className="font-bold text-emerald-400 flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" />
-                  Strict Driver Vetting Enabled
+                  Pure Subscription &amp; Strict PrDP Vetting
                 </p>
                 <p className="text-slate-400">
-                  Every driver is pre-vetted by HIKERS Admin for South African ID, Driver License, and PrDP compliance.
+                  Every HIKERS driver is SA ID + PrDP verified and operates on a 0%-commission subscription pass for safer, fairer rides nationwide.
                 </p>
               </div>
               {tripHistory.slice(0, 3).map((trip) => (

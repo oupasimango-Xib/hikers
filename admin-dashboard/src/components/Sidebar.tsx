@@ -6,14 +6,23 @@ import {
   ShieldAlert,
   BarChart3,
   Users,
+  CreditCard,
 } from 'lucide-react';
 
-export type DashboardTab = 'fleet' | 'verification' | 'passengers' | 'rides' | 'sos' | 'analytics';
+export type DashboardTab =
+  | 'fleet'
+  | 'verification'
+  | 'subscriptions'
+  | 'passengers'
+  | 'rides'
+  | 'sos'
+  | 'analytics';
 
 interface SidebarProps {
   currentTab: DashboardTab;
   onSelectTab: (tab: DashboardTab) => void;
   pendingVerificationsCount: number;
+  pastDueSubscriptionsCount?: number;
   passengersCount?: number;
   activeSosCount: number;
 }
@@ -22,6 +31,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentTab,
   onSelectTab,
   pendingVerificationsCount,
+  pastDueSubscriptionsCount = 0,
   passengersCount = 0,
   activeSosCount,
 }) => {
@@ -38,6 +48,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: FileCheck2,
       badge: pendingVerificationsCount > 0 ? pendingVerificationsCount : null,
       badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+    },
+    {
+      id: 'subscriptions' as DashboardTab,
+      label: 'Driver Subscriptions',
+      icon: CreditCard,
+      badge: pastDueSubscriptionsCount > 0 ? pastDueSubscriptionsCount : null,
+      badgeColor: 'bg-rose-500/20 text-rose-300 border-rose-500/30',
     },
     {
       id: 'passengers' as DashboardTab,

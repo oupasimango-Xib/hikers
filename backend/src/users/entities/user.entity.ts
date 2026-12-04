@@ -103,6 +103,25 @@ export class User {
   @Column({ type: 'boolean', default: false })
   isOnline: boolean;
 
+  // Bro-style Pure Subscription & Vehicle Rental/Finance Fields
+  @Column({ type: 'varchar', length: 50, default: 'monthly_pro' })
+  subscriptionPlan: string; // weekly_starter, monthly_pro, fleet_unlimited
+
+  @Column({ type: 'varchar', length: 30, default: 'active' })
+  subscriptionStatus: string; // active, trial, past_due, expired
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, default: 999.0 })
+  subscriptionFeeZar: number;
+
+  @Column({ type: 'timestamp', nullable: true })
+  subscriptionExpiresAt: Date;
+
+  @Column({ type: 'varchar', length: 40, default: 'own_car' })
+  vehiclePlanType: string; // own_car, vehicle_finance, long_term_rental
+
+  @Column({ type: 'int', nullable: true })
+  monthlyKmPackage: number; // e.g. 1500, 3000, 5000, 8000, 10000
+
   // Passenger & Driver Safety Fields
   @Column({ type: 'varchar', length: 100, nullable: true })
   emergencyContactName: string;

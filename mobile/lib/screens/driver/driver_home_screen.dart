@@ -128,9 +128,37 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
         backgroundColor: const Color(0xFF10B981),
-        content: Text('Trip Completed! R${earned.toStringAsFixed(2)} cash payment received.'),
+        content: Text('Trip Completed! R${earned.toStringAsFixed(2)} received (100% yours • 0% comm).'),
       ),
     );
+  }
+
+  Future<void> _selectSubscriptionPlan(String planKey, double feeZar) async {
+    if (_driver == null) return;
+    final updated = await _authService.updateProfile(
+      current: _driver!,
+      subscriptionPlan: planKey,
+      subscriptionFeeZar: feeZar,
+    );
+    if (!mounted) return;
+    setState(() => _driver = updated);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFFF59E0B),
+        content: Text('Switched to ${updated.subscriptionPlanLabel} — Keep 100% of rides!'),
+      ),
+    );
+  }
+
+  Future<void> _selectVehicleProgram(String vehiclePlanType, {int? kmPackage}) async {
+    if (_driver == null) return;
+    final updated = await _authService.updateProfile(
+      current: _driver!,
+      vehiclePlanType: vehiclePlanType,
+      monthlyKmPackage: kmPackage,
+    );
+    if (!mounted) return;
+    setState(() => _driver = updated);
   }
 
   Future<void> _capturePhoto(String kind) async {
@@ -527,6 +555,43 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
           const SizedBox(height: 10),
 
+          // Pure-Subscription Plan Banner
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: (_driver?.subscriptionStatus ?? 'active') == 'past_due'
+                  ? const Color(0xFFE11D48).withOpacity(0.14)
+                  : const Color(0xFF10B981).withOpacity(0.12),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: (_driver?.subscriptionStatus ?? 'active') == 'past_due'
+                    ? const Color(0xFFE11D48)
+                    : const Color(0xFF10B981).withOpacity(0.4),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.verified,
+                  size: 16,
+                  color: (_driver?.subscriptionStatus ?? 'active') == 'past_due'
+                      ? const Color(0xFFFB7185)
+                      : const Color(0xFF34D399),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'PURE SUBSCRIPTION: ${_driver?.subscriptionPlanLabel ?? 'Pro Monthly (R999/mo)'} • 0% Commission',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
           // Operating Zone Filter
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -816,9 +881,63 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     );
   }
 
+  Widget _buildSubPlanBtn(String planKey, String label, double feeZar, bool selected) {
+    return Expanded(
+      child: InkWell(
+        onTap: () => _selectSubscriptionPlan(planKey, feeZar),
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFFF59E0B) : const Color(0xFF0F172A),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? const Color(0xFFF59E0B) : const Color(0xFF334155),
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              color: selected ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVehicleModeChip(String label, String mode, bool selected, {int? km}) {
+    return GestureDetector(
+      onTap: () => _selectVehicleProgram(mode, kmPackage: km),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFF10B981).withOpacity(0.18) : const Color(0xFF0F172A),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? const Color(0xFF10B981) : const Color(0xFF334155),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.bold,
+            color: selected ? const Color(0xFF34D399) : const Color(0xFF94A3B8),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildEarningsTab() {
-    final driverTake = _todayEarnings * 0.85;
-    final commission = _todayEarnings * 0.15;
+    final driverTake = _todayEarnings; // 100% kept under Pure-Subscription
+    final activePlan = _driver?.subscriptionPlan ?? 'monthly_pro';
+    final vehicleMode = _driver?.vehiclePlanType ?? 'own_car';
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       children: [
@@ -833,7 +952,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Payout Split Breakdown (85% Driver)',
+                'Pure Subscription Payout (100% Driver Keep)',
                 style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
               ),
               const SizedBox(height: 10),
@@ -842,7 +961,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Gross Fares:',
+                      'Gross Fares Collected:',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                     ),
@@ -857,7 +976,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Your 85% Net Earnings:',
+                      'Your 100% Net Earnings:',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Color(0xFF34D399), fontSize: 12),
                     ),
@@ -867,18 +986,66 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 ],
               ),
               const SizedBox(height: 4),
-              Row(
+              const Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Platform Commission (15%):',
+                      'Trip Commission Fee:',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                     ),
                   ),
-                  Text('R ${commission.toStringAsFixed(2)}',
-                      style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 11, fontFamily: 'monospace')),
+                  Text('R 0.00 (0%)',
+                      style: TextStyle(color: Color(0xFFF59E0B), fontSize: 11, fontFamily: 'monospace', fontWeight: FontWeight.bold)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.35)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Driver Subscription & Vehicle Options',
+                style: TextStyle(color: Color(0xFFFCD34D), fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Status: ${(_driver?.subscriptionStatus ?? 'active').toUpperCase()} • ${(_driver?.vehiclePlanLabel ?? 'Own Car')}',
+                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  _buildSubPlanBtn('weekly_starter', 'Starter\nR299/wk', 299, activePlan == 'weekly_starter'),
+                  const SizedBox(width: 6),
+                  _buildSubPlanBtn('monthly_pro', 'Pro\nR999/mo', 999, activePlan == 'monthly_pro'),
+                  const SizedBox(width: 6),
+                  _buildSubPlanBtn('fleet_unlimited', 'Unlimited\nR1499/mo', 1499, activePlan == 'fleet_unlimited'),
+                ],
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Vehicle Path (Bro / HIKERS Partner)',
+                style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 11, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _buildVehicleModeChip('Own Car', 'own_car', vehicleMode == 'own_car'),
+                  _buildVehicleModeChip('Finance (R3.5k+)', 'vehicle_finance', vehicleMode == 'vehicle_finance'),
+                  _buildVehicleModeChip('Rental (6,000km)', 'long_term_rental', vehicleMode == 'long_term_rental', km: 6000),
                 ],
               ),
             ],

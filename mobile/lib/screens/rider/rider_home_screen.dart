@@ -33,7 +33,9 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   String _selectedZone = 'All Areas'; // All Areas, Limpopo, Johannesburg, Pretoria, Custom
   int _selectedRouteIdx = 0;
   bool _useCustomRoute = false;
+  bool _hasStop = false;
   final TextEditingController _customOriginCtrl = TextEditingController(text: 'Polokwane / Any SA Area');
+  final TextEditingController _stopCtrl = TextEditingController(text: 'Mid-trip Stop');
   final TextEditingController _customDestCtrl = TextEditingController(text: 'Pretoria / Destination');
   double _customDistanceKm = 8.0;
   VehicleClass _selectedClass = VehicleClass.standard;
@@ -86,6 +88,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   @override
   void dispose() {
     _customOriginCtrl.dispose();
+    _stopCtrl.dispose();
     _customDestCtrl.dispose();
     super.dispose();
   }
@@ -523,6 +526,84 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
               ),
             ),
 
+          // Bro / Bolt style "Where to & for how much?" quick search trigger
+          GestureDetector(
+            onTap: isLocked
+                ? null
+                : () {
+                    setState(() {
+                      _useCustomRoute = true;
+                      _statusText = 'Custom SA • ${_customDistanceKm.toStringAsFixed(1)} km';
+                    });
+                  },
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E293B),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFF334155)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.search, size: 17, color: Color(0xFFF59E0B)),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Where to & for how much?',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Color(0xFFE2E8F0), fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: isLocked ? null : () => setState(() => _hasStop = !_hasStop),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: _hasStop ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        _hasStop ? 'Stop Added' : '+ Stop',
+                        style: TextStyle(
+                          color: _hasStop ? Colors.white : const Color(0xFF0F172A),
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          if (_hasStop)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E293B),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF10B981).withOpacity(0.5)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.add_location_alt, size: 15, color: Color(0xFF34D399)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: HikersTextInput(
+                      controller: _stopCtrl,
+                      enabled: !isLocked,
+                      hintText: 'Add waypoint / stop address',
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                      hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           // Operating Region Filter (All Areas, Limpopo, Johannesburg, Pretoria, Custom)
           Container(
             margin: const EdgeInsets.only(bottom: 8),
@@ -830,21 +911,46 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                           ],
                         ),
                         const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF59E0B).withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.35)),
-                          ),
-                          child: Text(
-                            _statusText,
-                            style: const TextStyle(
-                              color: Color(0xFFFCD34D),
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF59E0B).withOpacity(0.15),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.35)),
+                                ),
+                                child: Text(
+                                  _statusText,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Color(0xFFFCD34D),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981).withOpacity(0.16),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: const Color(0xFF10B981).withOpacity(0.35)),
+                              ),
+                              child: const Text(
+                                '32 Nearby',
+                                style: TextStyle(
+                                  color: Color(0xFF34D399),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -1025,6 +1131,13 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
           ..._categories.map((cat) {
             final isSelected = _selectedClass == cat['class'];
             final price = _priceForCategory(cat);
+            final etaMin = cat['class'] == VehicleClass.standard
+                ? '2 min'
+                : cat['class'] == VehicleClass.comfort
+                    ? '3 min'
+                    : cat['class'] == VehicleClass.xl
+                        ? '5 min'
+                        : '7 min';
 
             return GestureDetector(
               onTap: isLocked
@@ -1065,9 +1178,28 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            cat['title'] as String,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  cat['title'] as String,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF334155),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  etaMin,
+                                  style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 9, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ],
                           ),
                           Text(
                             cat['desc'] as String,
@@ -1076,13 +1208,20 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                         ],
                       ),
                     ),
-                    Text(
-                      'R${price.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFFF59E0B),
-                        fontFamily: 'monospace',
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isSelected ? const Color(0xFFF59E0B) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'R${price.toStringAsFixed(0)}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                          color: isSelected ? const Color(0xFF0F172A) : const Color(0xFFF59E0B),
+                          fontFamily: 'monospace',
+                        ),
                       ),
                     ),
                   ],
@@ -1540,15 +1679,54 @@ class _DotGridPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFF334155).withOpacity(0.45)
+    final dotPaint = Paint()
+      ..color = const Color(0xFF334155).withOpacity(0.42)
       ..style = PaintingStyle.fill;
 
     const spacing = 16.0;
     for (double x = 8; x < size.width; x += spacing) {
       for (double y = 8; y < size.height; y += spacing) {
-        canvas.drawCircle(Offset(x, y), 1.0, paint);
+        canvas.drawCircle(Offset(x, y), 1.0, dotPaint);
       }
+    }
+
+    // Subtle street corridors + Bro/Uber-style route polyline
+    final roadPaint = Paint()
+      ..color = const Color(0xFF1E293B)
+      ..strokeWidth = 2.0
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(Offset(0, size.height * 0.35), Offset(size.width, size.height * 0.72), roadPaint);
+    canvas.drawLine(Offset(size.width * 0.25, 0), Offset(size.width * 0.78, size.height), roadPaint);
+
+    final routePaint = Paint()
+      ..color = const Color(0xFFF59E0B).withOpacity(0.75)
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final routePath = Path()
+      ..moveTo(size.width * 0.16, size.height * 0.65)
+      ..lineTo(size.width * 0.42, size.height * 0.42)
+      ..lineTo(size.width * 0.66, size.height * 0.56)
+      ..lineTo(size.width * 0.85, size.height * 0.36);
+    canvas.drawPath(routePath, routePaint);
+
+    // Pickup & Dropoff pins + nearby vehicle beacons
+    canvas.drawCircle(
+      Offset(size.width * 0.16, size.height * 0.65),
+      4.5,
+      Paint()..color = const Color(0xFFF59E0B),
+    );
+    canvas.drawCircle(
+      Offset(size.width * 0.85, size.height * 0.36),
+      4.5,
+      Paint()..color = const Color(0xFF10B981),
+    );
+    for (final pt in [
+      Offset(size.width * 0.30, size.height * 0.55),
+      Offset(size.width * 0.54, size.height * 0.74),
+      Offset(size.width * 0.72, size.height * 0.26),
+    ]) {
+      canvas.drawCircle(pt, 3.0, Paint()..color = const Color(0xFF60A5FA).withOpacity(0.8));
     }
   }
 

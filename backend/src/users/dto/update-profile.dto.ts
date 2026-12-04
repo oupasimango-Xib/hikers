@@ -1,4 +1,4 @@
-import { IsBoolean, IsEmail, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsEmail, IsInt, IsNumber, IsOptional, IsString } from 'class-validator';
 
 export class UpdateProfileDto {
   @IsOptional()
@@ -32,4 +32,20 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   emergencyContactPhone?: string;
+
+  @IsOptional()
+  @IsString()
+  subscriptionPlan?: string;
+
+  @IsOptional()
+  @IsNumber()
+  subscriptionFeeZar?: number;
+
+  @IsOptional()
+  @IsString()
+  vehiclePlanType?: string;
+
+  @IsOptional()
+  @IsInt()
+  monthlyKmPackage?: number;
 }
