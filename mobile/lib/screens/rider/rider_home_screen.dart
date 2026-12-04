@@ -201,7 +201,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
         const SnackBar(
           backgroundColor: Color(0xFFE11D48),
           content: Text(
-            'Account not verified! Please verify your selfie profile picture in Profile before requesting a ride.',
+            'Account not verified! Capture both your live selfie and SA ID picture in Profile before requesting a ride.',
           ),
         ),
       );
@@ -1359,7 +1359,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
-                      'Account not verified: verify your profile selfie before requesting a ride.',
+                      'Account not verified: take your live selfie and SA ID picture before requesting a ride.',
                       style: TextStyle(color: Color(0xFFFECDD3), fontSize: 11, fontWeight: FontWeight.w600),
                     ),
                   ),

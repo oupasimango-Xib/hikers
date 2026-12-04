@@ -43,10 +43,14 @@ export class UsersService {
     Object.assign(user, dto);
     if (
       user.role === UserRole.PASSENGER &&
-      (dto.profilePhotoUrl || dto.photoVerified)
+      user.profilePhotoUrl &&
+      user.idDocumentPhotoUrl
     ) {
       user.photoVerified = true;
       user.verificationStatus = DriverVerificationStatus.VERIFIED;
+    } else if (user.role === UserRole.PASSENGER && (dto.profilePhotoUrl || dto.idDocumentPhotoUrl)) {
+      user.photoVerified = false;
+      user.verificationStatus = DriverVerificationStatus.UNVERIFIED;
     }
     const saved = await this.userRepository.save(user);
     if (uploadedDocs.length > 0) {

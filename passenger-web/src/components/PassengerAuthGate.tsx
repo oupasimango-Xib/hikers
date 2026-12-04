@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Phone, User, CreditCard, Mail, KeyRound, ArrowLeft, ShieldCheck, Camera, X } from 'lucide-react';
+import { Phone, User, CreditCard, Mail, KeyRound, ArrowLeft, ShieldCheck, Camera, Upload, X } from 'lucide-react';
 import { LiveCameraModal } from './LiveCameraModal';
 
 export interface PassengerSession {
@@ -38,6 +38,7 @@ const SEEDED_PASSENGERS: Record<string, PassengerSession> = {
     saIdNumber: '9405120184083',
     email: 'naledi.sithole@wits.ac.za',
     profilePhotoUrl: DEMO_VERIFIED_AVATAR,
+    idDocumentPhotoUrl: DEMO_VERIFIED_AVATAR,
     photoVerified: true,
     verificationStatus: 'verified',
     role: 'passenger',
@@ -102,7 +103,8 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
   const [saIdNumber, setSaIdNumber] = useState('');
   const [email, setEmail] = useState('');
   const [selfiePhoto, setSelfiePhoto] = useState<string>('');
-  const [showCameraModal, setShowCameraModal] = useState(false);
+  const [idDocumentPhoto, setIdDocumentPhoto] = useState<string>('');
+  const [cameraTarget, setCameraTarget] = useState<'selfie' | 'id' | null>(null);
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ text: string; type: 'error' | 'info' } | null>(null);
@@ -140,6 +142,13 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
       if (!selfiePhoto) {
         setBanner({
           text: 'Please open your camera and take your live selfie first before registering.',
+          type: 'error',
+        });
+        return;
+      }
+      if (!idDocumentPhoto) {
+        setBanner({
+          text: 'Please upload or capture your South African ID picture for verification.',
           type: 'error',
         });
         return;
@@ -217,6 +226,7 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
                 saIdNumber: saIdNumber.replace(/\s+/g, '').trim(),
                 ...(email.trim() ? { email: email.trim() } : {}),
                 ...(selfiePhoto ? { profilePhotoUrl: selfiePhoto } : {}),
+                ...(idDocumentPhoto ? { idDocumentPhotoUrl: idDocumentPhoto } : {}),
               }
             : {}),
         }),
@@ -239,10 +249,15 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
           saIdNumber: data.user.saIdNumber,
           email: data.user.email,
           profilePhotoUrl: data.user.profilePhotoUrl || selfiePhoto || undefined,
-          photoVerified: Boolean(data.user.photoVerified || selfiePhoto),
+          idDocumentPhotoUrl: data.user.idDocumentPhotoUrl || idDocumentPhoto || undefined,
+          photoVerified: Boolean(
+            data.user.photoVerified || (selfiePhoto && idDocumentPhoto),
+          ),
           verificationStatus:
             data.user.verificationStatus ||
-            (data.user.photoVerified || selfiePhoto ? 'verified' : 'unverified'),
+            (data.user.photoVerified || (selfiePhoto && idDocumentPhoto)
+              ? 'verified'
+              : 'unverified'),
           role: 'passenger',
           accessToken: data.accessToken,
         };
@@ -282,8 +297,9 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
         saIdNumber: saIdNumber.replace(/\s+/g, '').trim(),
         email: email.trim() || undefined,
         profilePhotoUrl: selfiePhoto || undefined,
-        photoVerified: Boolean(selfiePhoto),
-        verificationStatus: selfiePhoto ? 'verified' : 'unverified',
+        idDocumentPhotoUrl: idDocumentPhoto || undefined,
+        photoVerified: Boolean(selfiePhoto && idDocumentPhoto),
+        verificationStatus: selfiePhoto && idDocumentPhoto ? 'verified' : 'unverified',
         role: 'passenger',
       };
       saveLocalPassenger(newUser);
@@ -438,11 +454,62 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
                     )}
                     <button
                       type="button"
-                      onClick={() => setShowCameraModal(true)}
+                      onClick={() => setCameraTarget('selfie')}
                       className="flex-1 text-center py-2 px-3 rounded-lg border border-amber-500/40 text-amber-400 text-xs font-bold hover:bg-amber-500/10 transition flex items-center justify-center gap-1.5"
                     >
                       <Camera className="w-3.5 h-3.5" />
                       <span>{selfiePhoto ? 'Retake Live Selfie' : 'Open Camera & Take Selfie'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-800/70 border border-slate-700 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-200 flex items-center gap-1.5">
+                      <CreditCard className="w-4 h-4 text-emerald-400" />
+                      South African ID Picture (Required)
+                    </span>
+                    {idDocumentPhoto ? (
+                      <span className="text-emerald-400 font-bold">ID Uploaded</span>
+                    ) : (
+                      <span className="text-amber-300 font-semibold">Required</span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {idDocumentPhoto && (
+                      <img
+                        src={idDocumentPhoto}
+                        alt="SA ID Preview"
+                        className="w-11 h-11 rounded-lg object-cover border border-emerald-500 flex-shrink-0"
+                      />
+                    )}
+                    <label className="flex-1 text-center py-2 px-2.5 rounded-lg bg-slate-900 border border-slate-600 text-slate-200 text-xs font-bold hover:border-emerald-400 transition flex items-center justify-center gap-1.5 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>{idDocumentPhoto ? 'Change ID File' : 'Upload ID Picture'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === 'string') {
+                              setIdDocumentPhoto(reader.result);
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setCameraTarget('id')}
+                      className="py-2 px-2.5 rounded-lg border border-amber-500/40 text-amber-400 text-xs font-bold hover:bg-amber-500/10 transition flex items-center justify-center gap-1"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                      <span>Camera</span>
                     </button>
                   </div>
                 </div>
@@ -534,16 +601,28 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
         )}
       </div>
 
-      {showCameraModal && (
+      {cameraTarget && (
         <LiveCameraModal
-          title="Registration Profile Selfie"
-          subtitle="Take a live selfie with your front camera. This becomes your verified profile picture."
-          facing="user"
+          title={
+            cameraTarget === 'selfie'
+              ? 'Registration Profile Selfie'
+              : 'South African ID Card Picture'
+          }
+          subtitle={
+            cameraTarget === 'selfie'
+              ? 'Take a live selfie with your front camera. This becomes your verified profile picture.'
+              : 'Hold your SA ID book or smart card clearly in front of your camera.'
+          }
+          facing={cameraTarget === 'selfie' ? 'user' : 'environment'}
           onCapture={(url) => {
-            setSelfiePhoto(url);
-            setShowCameraModal(false);
+            if (cameraTarget === 'selfie') {
+              setSelfiePhoto(url);
+            } else {
+              setIdDocumentPhoto(url);
+            }
+            setCameraTarget(null);
           }}
-          onClose={() => setShowCameraModal(false)}
+          onClose={() => setCameraTarget(null)}
         />
       )}
     </div>

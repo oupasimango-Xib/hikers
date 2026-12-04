@@ -16,6 +16,7 @@ import {
   Globe2,
   Package,
   Smartphone,
+  Upload,
 } from 'lucide-react';
 import { PassengerAuthGate, PassengerSession } from './components/PassengerAuthGate';
 import { PassengerMap } from './components/PassengerMap';
@@ -353,6 +354,7 @@ export default function App() {
       user &&
         user.photoVerified &&
         user.profilePhotoUrl &&
+        user.idDocumentPhotoUrl &&
         user.saIdNumber &&
         user.verificationStatus !== 'unverified',
     );
@@ -424,7 +426,7 @@ export default function App() {
     }
     if (!isAccountVerified) {
       setNotice(
-        'Account not verified: take your profile selfie in Profile before requesting a ride.',
+        'Account not verified: take your live selfie and upload your SA ID picture in Profile before requesting a ride.',
       );
       setActiveView('profile');
       return;
@@ -442,10 +444,52 @@ export default function App() {
       } else {
         setActiveView('profile');
         setNotice(
-          'Your account is not verified yet. Take your verification selfie in Profile before requesting a ride.',
+          'Your account is not verified yet. Take your live selfie and upload your SA ID picture in Profile before requesting a ride.',
         );
       }
     }
+  };
+
+  const saveVerificationDocument = async (
+    field: 'profilePhotoUrl' | 'idDocumentPhotoUrl',
+    dataUrl: string,
+  ) => {
+    if (!session) return;
+    const nextProfilePhoto = field === 'profilePhotoUrl' ? dataUrl : session.profilePhotoUrl;
+    const nextIdPhoto = field === 'idDocumentPhotoUrl' ? dataUrl : session.idDocumentPhotoUrl;
+    const bothVerified = Boolean(nextProfilePhoto && nextIdPhoto);
+
+    const updated: PassengerSession = {
+      ...session,
+      [field]: dataUrl,
+      photoVerified: bothVerified,
+      verificationStatus: bothVerified ? 'verified' : 'unverified',
+    };
+    persistSession(updated);
+
+    if (session.accessToken) {
+      try {
+        await fetch(`${API_BASE}/users/me`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.accessToken}`,
+          },
+          body: JSON.stringify({
+            [field]: dataUrl,
+            photoVerified: bothVerified,
+          }),
+        });
+      } catch {}
+    }
+
+    setNotice(
+      bothVerified
+        ? 'Account verified! Both live selfie and SA ID picture are saved.'
+        : field === 'profilePhotoUrl'
+        ? 'Live selfie saved! Now upload or capture your SA ID picture to finish verification.'
+        : 'SA ID picture saved! Now take your live camera selfie to finish verification.',
+    );
   };
 
   const handleLiveCameraCapture = async (dataUrl: string) => {
@@ -462,37 +506,7 @@ export default function App() {
 
     const field: 'profilePhotoUrl' | 'idDocumentPhotoUrl' =
       purpose === 'profile_id' ? 'idDocumentPhotoUrl' : 'profilePhotoUrl';
-
-    const updated: PassengerSession = {
-      ...session,
-      [field]: dataUrl,
-      ...(field === 'profilePhotoUrl'
-        ? { photoVerified: true, verificationStatus: 'verified' }
-        : {}),
-    };
-    persistSession(updated);
-
-    if (session.accessToken) {
-      try {
-        await fetch(`${API_BASE}/users/me`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${session.accessToken}`,
-          },
-          body: JSON.stringify({
-            [field]: dataUrl,
-            ...(field === 'profilePhotoUrl' ? { photoVerified: true } : {}),
-          }),
-        });
-      } catch {}
-    }
-
-    setNotice(
-      purpose === 'profile_selfie'
-        ? 'Live camera selfie verified and saved as your profile picture!'
-        : 'Live South African ID photo captured and saved!',
-    );
+    await saveVerificationDocument(field, dataUrl);
   };
 
   const handleSubmitRating = () => {
@@ -702,7 +716,7 @@ export default function App() {
               {!isAccountVerified && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2 text-xs">
                   <span className="text-rose-800 font-semibold">
-                    Account unverified: verify your selfie before requesting a ride.
+                    Account unverified: take your live selfie and upload your SA ID picture before requesting a ride.
                   </span>
                   <button
                     type="button"
@@ -1162,24 +1176,47 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2.5">
                 <button
                   type="button"
                   onClick={() => setLiveCameraPurpose('profile_selfie')}
-                  className="p-3 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                  className="w-full p-3 rounded-xl bg-slate-950 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5"
                 >
                   <Camera className="w-4 h-4 text-amber-400" />
                   <span>Open Camera &amp; Take Selfie</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setLiveCameraPurpose('profile_id')}
-                  className="p-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-bold border border-slate-300 flex items-center justify-center gap-1.5"
-                >
-                  <Camera className="w-4 h-4 text-slate-700" />
-                  <span>Camera: SA ID Photo</span>
-                </button>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="p-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-bold border border-emerald-300 flex items-center justify-center gap-1.5 cursor-pointer">
+                    <Upload className="w-4 h-4 text-emerald-700" />
+                    <span>{session.idDocumentPhotoUrl ? 'Update ID Picture' : 'Upload ID Picture'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            void saveVerificationDocument('idDocumentPhotoUrl', reader.result);
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => setLiveCameraPurpose('profile_id')}
+                    className="p-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 text-xs font-bold border border-slate-300 flex items-center justify-center gap-1.5"
+                  >
+                    <Camera className="w-4 h-4 text-slate-700" />
+                    <span>Camera: SA ID Photo</span>
+                  </button>
+                </div>
               </div>
             </div>
 

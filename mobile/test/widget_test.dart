@@ -70,6 +70,26 @@ void main() {
 
     expect(find.text('Selfie Captured'), findsOneWidget);
 
+    // Block registration if ID picture is not uploaded yet
+    await tester.ensureVisible(find.text('REGISTER & SEND OTP'));
+    await tester.tap(find.text('REGISTER & SEND OTP'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Please upload or capture your South African ID picture before registering.'),
+      findsOneWidget,
+    );
+
+    await tester.ensureVisible(find.text('ID Photo'));
+    await tester.tap(find.text('ID Photo'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Take Instant Verification Snapshot'));
+    await tester.tap(find.text('Take Instant Verification Snapshot'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('CONFIRM PHOTO'));
+    await tester.tap(find.text('CONFIRM PHOTO'));
+    await tester.pumpAndSettle();
+    expect(find.text('ID OK'), findsOneWidget);
+
     await tester.ensureVisible(find.text('REGISTER & SEND OTP'));
     await tester.tap(find.text('REGISTER & SEND OTP'));
     await tester.pumpAndSettle();
@@ -280,6 +300,17 @@ void main() {
     expect(find.text('Identity & Photo Verification'), findsOneWidget);
     await tester.ensureVisible(find.text('TAKE VERIFICATION SELFIE'));
     await tester.tap(find.text('TAKE VERIFICATION SELFIE'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Take Instant Verification Snapshot'));
+    await tester.tap(find.text('Take Instant Verification Snapshot'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('CONFIRM PHOTO'));
+    await tester.tap(find.text('CONFIRM PHOTO'));
+    await tester.pumpAndSettle();
+
+    // Still needs SA ID picture to finish verification
+    await tester.ensureVisible(find.text('CAPTURE SA ID CARD PHOTO'));
+    await tester.tap(find.text('CAPTURE SA ID CARD PHOTO'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Take Instant Verification Snapshot'));
     await tester.tap(find.text('Take Instant Verification Snapshot'));

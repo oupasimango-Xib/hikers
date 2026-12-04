@@ -75,7 +75,11 @@ class HikersAuthUser {
       photoVerified &&
       profilePhotoUrl != null &&
       profilePhotoUrl!.isNotEmpty &&
-      (role != 'passenger' || (saIdNumber != null && saIdNumber!.trim().length == 13));
+      (role != 'passenger' ||
+          (idDocumentPhotoUrl != null &&
+              idDocumentPhotoUrl!.isNotEmpty &&
+              saIdNumber != null &&
+              saIdNumber!.trim().length == 13));
 
   String get subscriptionPlanLabel {
     switch (subscriptionPlan) {
@@ -300,6 +304,7 @@ class AuthService {
       'verificationStatus': 'verified',
       'photoVerified': true,
       'profilePhotoUrl': buildVerifiedSnapshotDataUrl(kind: 'selfie'),
+      'idDocumentPhotoUrl': buildVerifiedSnapshotDataUrl(kind: 'id'),
     },
     '+27832345678': {
       'id': 'seed-rider-david',
@@ -792,7 +797,12 @@ class AuthService {
       role: role,
       verificationStatus: role == 'driver'
           ? 'submitted'
-          : (profilePhotoUrl != null && profilePhotoUrl.isNotEmpty ? 'verified' : 'unverified'),
+          : (profilePhotoUrl != null &&
+                  profilePhotoUrl.isNotEmpty &&
+                  idDocumentPhotoUrl != null &&
+                  idDocumentPhotoUrl.isNotEmpty
+              ? 'verified'
+              : 'unverified'),
       email: email?.trim(),
       saIdNumber: cleanedSaId,
       licenseNumber: licenseNumber?.trim(),
@@ -805,7 +815,9 @@ class AuthService {
       profilePhotoUrl: profilePhotoUrl,
       idDocumentPhotoUrl: idDocumentPhotoUrl,
       vehiclePhotoUrl: vehiclePhotoUrl,
-      photoVerified: profilePhotoUrl != null && profilePhotoUrl.isNotEmpty,
+      photoVerified: profilePhotoUrl != null &&
+          profilePhotoUrl.isNotEmpty &&
+          (role != 'passenger' || (idDocumentPhotoUrl != null && idDocumentPhotoUrl.isNotEmpty)),
       isOnline: false,
       subscriptionPlan: chosenSubPlan,
       subscriptionStatus: role == 'driver' ? 'trial' : 'active',
@@ -946,16 +958,23 @@ class AuthService {
       } catch (_) {}
     }
 
-    final shouldVerifyPassenger =
-        current.role == 'passenger' && ((profilePhotoUrl != null && profilePhotoUrl.isNotEmpty) || photoVerified == true);
+    final nextProfilePhoto = profilePhotoUrl ?? current.profilePhotoUrl;
+    final nextIdPhoto = idDocumentPhotoUrl ?? current.idDocumentPhotoUrl;
+    final hasPassengerDocs = nextProfilePhoto != null &&
+        nextProfilePhoto.isNotEmpty &&
+        nextIdPhoto != null &&
+        nextIdPhoto.isNotEmpty;
+    final shouldVerifyPassenger = current.role == 'passenger' && hasPassengerDocs;
     final updated = current.copyWith(
       name: name,
       email: email,
       profilePhotoUrl: profilePhotoUrl,
       idDocumentPhotoUrl: idDocumentPhotoUrl,
       vehiclePhotoUrl: vehiclePhotoUrl,
-      photoVerified: shouldVerifyPassenger ? true : photoVerified,
-      verificationStatus: shouldVerifyPassenger ? 'verified' : null,
+      photoVerified: current.role == 'passenger' ? shouldVerifyPassenger : photoVerified,
+      verificationStatus: current.role == 'passenger'
+          ? (shouldVerifyPassenger ? 'verified' : 'unverified')
+          : null,
       emergencyContactName: emergencyContactName,
       emergencyContactPhone: emergencyContactPhone,
       subscriptionPlan: subscriptionPlan,

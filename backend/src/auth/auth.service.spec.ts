@@ -144,15 +144,27 @@ describe('AuthService', () => {
     ).rejects.toThrow(BadRequestException);
 
     await service.requestOtp('+27829998877', UserRole.PASSENGER, 'register');
+    await expect(
+      service.verifyOtp('+27829998877', '123456', 'Test Passenger', {
+        mode: 'register',
+        email: 'test@hikers.co.za',
+        saIdNumber: '9001015009087',
+        profilePhotoUrl: 'data:image/jpeg;base64,selfie123',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    await service.requestOtp('+27829998877', UserRole.PASSENGER, 'register');
     const result = await service.verifyOtp('+27829998877', '123456', 'Test Passenger', {
       mode: 'register',
       email: 'test@hikers.co.za',
       saIdNumber: '9001015009087',
       profilePhotoUrl: 'data:image/jpeg;base64,selfie123',
+      idDocumentPhotoUrl: 'data:image/jpeg;base64,id123',
     });
     expect(result.user).toBeDefined();
     expect(result.user.saIdNumber).toBe('9001015009087');
     expect(result.user.profilePhotoUrl).toBe('data:image/jpeg;base64,selfie123');
+    expect(result.user.idDocumentPhotoUrl).toBe('data:image/jpeg;base64,id123');
     expect(result.user.photoVerified).toBe(true);
     expect(result.user.verificationStatus).toBe('verified');
     expect(result.isNewUser).toBe(true);
@@ -189,6 +201,7 @@ describe('AuthService', () => {
       vehicleModel: 'Hilux',
       vehiclePlate: 'GP 777',
       profilePhotoUrl: 'data:image/jpeg;base64,driverpic',
+      idDocumentPhotoUrl: 'data:image/jpeg;base64,driverid',
       subscriptionPlan: 'fleet_unlimited',
       vehiclePlanType: 'long_term_rental',
       monthlyKmPackage: 5000,

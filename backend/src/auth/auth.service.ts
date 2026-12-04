@@ -185,6 +185,11 @@ export class AuthService {
           'A live verification selfie photo is required before registering',
         );
       }
+      if (!profileData.idDocumentPhotoUrl || !profileData.idDocumentPhotoUrl.trim()) {
+        throw new BadRequestException(
+          'South African ID picture upload is required before registering',
+        );
+      }
       if (entry.role === UserRole.DRIVER) {
         if (
           !profileData.licenseNumber?.trim() ||
@@ -226,7 +231,7 @@ export class AuthService {
         verificationStatus:
           entry.role === UserRole.DRIVER
             ? DriverVerificationStatus.SUBMITTED
-            : profileData?.profilePhotoUrl
+            : profileData?.profilePhotoUrl && profileData?.idDocumentPhotoUrl
               ? DriverVerificationStatus.VERIFIED
               : DriverVerificationStatus.UNVERIFIED,
         vehicleMake: profileData?.vehicleMake,
@@ -239,7 +244,9 @@ export class AuthService {
         profilePhotoUrl: profileData?.profilePhotoUrl,
         idDocumentPhotoUrl: profileData?.idDocumentPhotoUrl,
         vehiclePhotoUrl: profileData?.vehiclePhotoUrl,
-        photoVerified: Boolean(profileData?.profilePhotoUrl),
+        photoVerified: Boolean(
+          profileData?.profilePhotoUrl && profileData?.idDocumentPhotoUrl,
+        ),
         subscriptionPlan: chosenPlan,
         subscriptionFeeZar: planFeeZar,
         subscriptionStatus: entry.role === UserRole.DRIVER ? 'trial' : 'active',

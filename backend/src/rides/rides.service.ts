@@ -115,10 +115,11 @@ export class RidesService {
     if (
       !passenger.photoVerified ||
       !passenger.profilePhotoUrl ||
+      !passenger.idDocumentPhotoUrl ||
       passenger.verificationStatus !== DriverVerificationStatus.VERIFIED
     ) {
       throw new ForbiddenException(
-        'Account verification required. Please verify your account with a live profile selfie before requesting a ride.',
+        'Account verification required. Please take your live selfie and upload your SA ID picture before requesting a ride.',
       );
     }
 

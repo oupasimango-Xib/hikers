@@ -89,6 +89,7 @@ describe('RidesService', () => {
         id: 'passenger-verified',
         photoVerified: true,
         profilePhotoUrl: 'data:image/jpeg;base64,profileSelfie',
+        idDocumentPhotoUrl: 'data:image/jpeg;base64,idCard',
         verificationStatus: DriverVerificationStatus.VERIFIED,
       });
 
