@@ -6,12 +6,16 @@ import {
   CreditCard,
   LogOut,
   CheckCircle2,
-  Navigation,
   Clock,
   User as UserIcon,
   Camera,
   Receipt,
   Star,
+  ArrowRight,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  Globe2,
 } from 'lucide-react';
 import { PassengerAuthGate, PassengerSession } from './components/PassengerAuthGate';
 
@@ -144,11 +148,11 @@ const SA_ROUTES: RouteOption[] = [
   },
 ];
 
-const REGION_DRIVERS: Record<ServiceRegion, { name: string; car: string; plate: string }> = {
-  Limpopo: { name: 'Kabelo Mampa', car: 'Toyota Corolla Quest', plate: 'LP 412-890' },
-  Johannesburg: { name: 'Sipho Ndlovu', car: 'Toyota Corolla Quest', plate: 'GP 849-210' },
-  Pretoria: { name: 'Mpho Chauke', car: 'Suzuki Ertiga XL', plate: 'GP 718-304 PTA' },
-  'Other SA': { name: 'Pieter van der Merwe', car: 'Toyota Rumion', plate: 'CA 394-821' },
+const REGION_DRIVERS: Record<ServiceRegion, { name: string; car: string; plate: string; nearby: number }> = {
+  Limpopo: { name: 'Kabelo Mampa', car: 'Toyota Corolla Quest', plate: 'LP 412-890', nearby: 28 },
+  Johannesburg: { name: 'Sipho Ndlovu', car: 'Toyota Corolla Quest', plate: 'GP 849-210', nearby: 56 },
+  Pretoria: { name: 'Mpho Chauke', car: 'Suzuki Ertiga XL', plate: 'GP 718-304 PTA', nearby: 34 },
+  'Other SA': { name: 'Pieter van der Merwe', car: 'Toyota Rumion', plate: 'CA 394-821', nearby: 22 },
 };
 
 interface FareEstimate {
@@ -213,6 +217,16 @@ const INITIAL_TRIPS: TripHistoryItem[] = [
   },
 ];
 
+const KM_PACKAGES = [
+  { km: '10,000 Kms / month', desc: 'For full-time high-volume drivers' },
+  { km: '8,000 Kms / month', desc: 'For full-time drivers' },
+  { km: '6,000 Kms / month', desc: 'For strong full-time drivers' },
+  { km: '5,000 Kms / month', desc: 'For regular metro commuters' },
+  { km: '4,000 Kms / month', desc: 'For part-time / regular drivers' },
+  { km: '3,000 Kms / month', desc: 'For part-time schedules' },
+  { km: '1,500 Kms / month', desc: 'For light / weekend drivers' },
+];
+
 export default function App() {
   const [session, setSession] = useState<PassengerSession | null>(() => {
     try {
@@ -223,12 +237,17 @@ export default function App() {
     }
   });
 
-  const [activeTab, setActiveTab] = useState<'ride' | 'trips' | 'profile'>('ride');
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register' | null>(null);
+  const [pendingDispatchAfterAuth, setPendingDispatchAfterAuth] = useState(false);
+  const [activeView, setActiveView] = useState<'home' | 'trips' | 'profile'>('home');
   const [zoneFilter, setZoneFilter] = useState<'All' | ServiceRegion | 'Custom'>('All');
   const [selectedRoute, setSelectedRoute] = useState<RouteOption>(SA_ROUTES[0]);
+  const [showStop, setShowStop] = useState(false);
+  const [stopAddress, setStopAddress] = useState('');
   const [customOrigin, setCustomOrigin] = useState('Polokwane / Tzaneen Pickup');
   const [customDest, setCustomDest] = useState('Pretoria / JHB Dropoff');
   const [customKm, setCustomKm] = useState(8);
+  const [selectedKmPkg, setSelectedKmPkg] = useState('6,000 Kms / month');
   const [estimates, setEstimates] = useState<FareEstimate[]>(DEFAULT_ESTIMATES);
   const [selectedClass, setSelectedClass] = useState<FareEstimate['vehicleClass']>('standard');
   const [customFare, setCustomFare] = useState<number | null>(null);
@@ -297,20 +316,13 @@ export default function App() {
     setSession(updated);
   };
 
-  const handleAuthSuccess = (user: PassengerSession) => {
-    persistSession(user);
-  };
-
   const handleLogout = () => {
     try {
       sessionStorage.removeItem('hikers_passenger_session');
     } catch {}
     setSession(null);
+    setActiveView('home');
   };
-
-  if (!session) {
-    return <PassengerAuthGate onAuthSuccess={handleAuthSuccess} />;
-  }
 
   const visibleRoutes =
     zoneFilter === 'All' || zoneFilter === 'Custom'
@@ -320,24 +332,26 @@ export default function App() {
     zoneFilter === 'Custom'
       ? `[Custom SA] ${customOrigin || 'Pickup'} → ${customDest || 'Dropoff'} (${customKm} km)`
       : selectedRoute.label;
-  const activeOriginAddress = zoneFilter === 'Custom' ? customOrigin || 'Any SA Pickup' : selectedRoute.originAddress;
-  const activeDestAddress = zoneFilter === 'Custom' ? customDest || 'Any SA Dropoff' : selectedRoute.destAddress;
+  const activeOriginAddress =
+    zoneFilter === 'Custom' ? customOrigin || 'Any SA Pickup' : selectedRoute.originAddress;
+  const activeDestAddress =
+    zoneFilter === 'Custom' ? customDest || 'Any SA Dropoff' : selectedRoute.destAddress;
   const matchedDriver = REGION_DRIVERS[selectedRoute.region];
 
   const activeEstimate = estimates.find((e) => e.vehicleClass === selectedClass) || estimates[0];
   const activeFare = customFare ?? activeEstimate.fareZar;
 
-  const handleBookRide = async () => {
+  const dispatchRideWithSession = async (activeSession: PassengerSession) => {
     setRideStatus('matching');
-    setNotice('Dispatching Admin-verified nearby driver...');
+    setNotice('Finding nearest Admin-verified HIKERS driver...');
 
-    if (session.accessToken) {
+    if (activeSession.accessToken) {
       try {
         await fetch(`${API_BASE}/rides`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${session.accessToken}`,
+            Authorization: `Bearer ${activeSession.accessToken}`,
           },
           body: JSON.stringify({
             originLat: selectedRoute.originLat,
@@ -358,13 +372,33 @@ export default function App() {
       setNotice(
         `Verified driver ${matchedDriver.name} (${matchedDriver.plate}) is en route — Share PIN 4829 at pickup.`,
       );
-    }, 1500);
+    }, 1400);
+  };
+
+  const handleBookRide = async () => {
+    if (!session) {
+      setPendingDispatchAfterAuth(true);
+      setAuthModalMode('login');
+      return;
+    }
+    await dispatchRideWithSession(session);
+  };
+
+  const handleAuthSuccess = async (user: PassengerSession) => {
+    persistSession(user);
+    setAuthModalMode(null);
+    if (pendingDispatchAfterAuth) {
+      setPendingDispatchAfterAuth(false);
+      await dispatchRideWithSession(user);
+    }
   };
 
   const handleSubmitRating = () => {
     const newTrip: TripHistoryItem = {
       id: `HIK-${Math.floor(1000 + Math.random() * 9000)}`,
-      route: activeRouteLabel,
+      route: showStop && stopAddress.trim()
+        ? `${activeRouteLabel} (Stop: ${stopAddress.trim()})`
+        : activeRouteLabel,
       vehicleClass: activeEstimate.displayName,
       paymentMethod,
       driverName: matchedDriver.name,
@@ -380,11 +414,11 @@ export default function App() {
     } catch {}
     setRideStatus('idle');
     setCustomFare(null);
-    setNotice(`Trip completed & rated ${ratingGiven}/5! Receipt saved to Trip History.`);
+    setNotice(`Trip completed & rated ${ratingGiven}/5! Receipt saved to My Trips.`);
   };
 
   const handlePhotoUpload = async (field: 'profilePhotoUrl' | 'idDocumentPhotoUrl', file?: File) => {
-    if (!file) return;
+    if (!file || !session) return;
     const reader = new FileReader();
     reader.onload = async () => {
       if (typeof reader.result !== 'string') return;
@@ -420,6 +454,7 @@ export default function App() {
   };
 
   const handleSaveEmergencyContact = async () => {
+    if (!session) return;
     const updated: PassengerSession = {
       ...session,
       emergencyContactName: emergencyName.trim(),
@@ -445,6 +480,10 @@ export default function App() {
   };
 
   const handleTriggerSos = async () => {
+    if (!session) {
+      setAuthModalMode('login');
+      return;
+    }
     setNotice('EMERGENCY SOS BROADCAST TO HIKERS SAFETY COMMAND!');
     if (session.accessToken) {
       try {
@@ -457,7 +496,7 @@ export default function App() {
           body: JSON.stringify({
             latitude: selectedRoute.originLat,
             longitude: selectedRoute.originLng,
-            notes: 'SOS triggered from Passenger Web Portal',
+            notes: 'SOS triggered from HIKERS Public Web Portal',
           }),
         });
       } catch {}
@@ -465,408 +504,712 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* Header */}
-      <header className="h-16 bg-slate-900/90 border-b border-slate-800 px-6 flex items-center justify-between sticky top-0 z-30">
-        <div className="flex items-center gap-3">
-          <img src="/logo.png" alt="HIKERS Logo" className="w-9 h-9 rounded-lg object-cover" />
-          <div>
-            <h1 className="font-black text-lg text-amber-400 tracking-wide">HIKERS PASSENGER</h1>
-            <p className="text-[11px] text-slate-400">
-              {session.name} • {session.phone} • All SA (Limpopo • JHB • PTA)
-            </p>
-          </div>
-        </div>
+    <div className="min-h-screen bg-white text-slate-900 flex flex-col">
+      {/* Top Announcement Bar (Bro-style) */}
+      <div className="bg-amber-500 text-slate-950 text-[11px] font-black tracking-wider uppercase text-center py-2 px-4">
+        PURE SUBSCRIPTION • ZERO COMMISSION FOR DRIVERS — SERVING LIMPOPO, JOHANNESBURG, PRETORIA &amp; ALL SOUTH AFRICA
+      </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          <button
-            onClick={handleTriggerSos}
-            className="px-3.5 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg animate-pulse"
-          >
-            <ShieldAlert className="w-4 h-4" />
-            SOS BEACON
-          </button>
-          <button
-            onClick={handleLogout}
-            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 flex items-center gap-1.5"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Sign Out
-          </button>
+      {/* Main Website Navbar (Uber / Bro style) */}
+      <header className="sticky top-0 z-40 bg-slate-950 text-white border-b border-slate-800/80">
+        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-8">
+            <button
+              type="button"
+              onClick={() => setActiveView('home')}
+              className="flex items-center gap-2.5 text-left"
+            >
+              <img src="/logo.png" alt="HIKERS Logo" className="w-8 h-8 rounded-lg object-cover" />
+              <span className="font-black text-xl tracking-tight text-white">
+                HIKERS<span className="text-amber-400">.</span>
+              </span>
+            </button>
+
+            <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-300">
+              <a
+                href="#ride"
+                onClick={() => setActiveView('home')}
+                className="hover:text-amber-400 transition"
+              >
+                Ride
+              </a>
+              <a
+                href="#drive"
+                onClick={() => setActiveView('home')}
+                className="hover:text-amber-400 transition"
+              >
+                Drive &amp; Subscriptions
+              </a>
+              <a
+                href="#regions"
+                onClick={() => setActiveView('home')}
+                className="hover:text-amber-400 transition"
+              >
+                SA Coverage
+              </a>
+              <button
+                type="button"
+                onClick={() => (session ? setActiveView('trips') : setAuthModalMode('login'))}
+                className={`hover:text-amber-400 transition flex items-center gap-1 ${
+                  activeView === 'trips' ? 'text-amber-400' : ''
+                }`}
+              >
+                <Receipt className="w-3.5 h-3.5" />
+                My Trips
+              </button>
+              <button
+                type="button"
+                onClick={() => (session ? setActiveView('profile') : setAuthModalMode('login'))}
+                className={`hover:text-amber-400 transition flex items-center gap-1 ${
+                  activeView === 'profile' ? 'text-amber-400' : ''
+                }`}
+              >
+                <UserIcon className="w-3.5 h-3.5" />
+                Profile &amp; KYC
+              </button>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            {session ? (
+              <>
+                <span className="hidden sm:inline-flex items-center gap-1.5 text-xs bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-full text-slate-200">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  {session.name}
+                </span>
+                <button
+                  onClick={handleTriggerSos}
+                  className="px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1 shadow"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  SOS
+                </button>
+                <button
+                  onClick={handleLogout}
+                  className="px-3 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Sign out</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingDispatchAfterAuth(false);
+                    setAuthModalMode('login');
+                  }}
+                  className="px-4 py-2 rounded-full text-xs font-bold text-white hover:bg-slate-800 transition"
+                >
+                  Log in
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingDispatchAfterAuth(false);
+                    setAuthModalMode('register');
+                  }}
+                  className="px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition shadow"
+                >
+                  Sign up
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
-      {/* Sub-Nav Tabs */}
-      <div className="border-b border-slate-800 bg-slate-900/50 px-6">
-        <div className="max-w-5xl mx-auto flex gap-2 py-2">
-          <button
-            onClick={() => setActiveTab('ride')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
-              activeTab === 'ride' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Car className="w-4 h-4" /> Book Ride
-          </button>
-          <button
-            onClick={() => setActiveTab('trips')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
-              activeTab === 'trips' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Receipt className="w-4 h-4" /> Trips ({tripHistory.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('profile')}
-            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
-              activeTab === 'profile' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <UserIcon className="w-4 h-4" /> Profile & Verification
-          </button>
+      {notice && (
+        <div className="bg-slate-900 border-b border-amber-500/30 px-6 py-2.5 text-center text-xs font-semibold text-amber-300">
+          {notice}
         </div>
-      </div>
+      )}
 
-      <main className="max-w-5xl w-full mx-auto p-6 flex-1 space-y-6">
-        {notice && (
-          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs font-semibold">
-            {notice}
-          </div>
-        )}
-
-        {activeTab === 'ride' && (
-          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-            <section className="lg:col-span-3 bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-xl">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Navigation className="w-5 h-5 text-amber-400" />
-                  Request a Verified Ride
-                </h2>
-                <span
-                  className={`text-xs font-mono px-2.5 py-1 rounded-full border ${
-                    session.photoVerified
-                      ? 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30'
-                      : 'text-amber-300 bg-amber-500/10 border-amber-500/30'
-                  }`}
-                >
-                  {session.photoVerified ? 'Selfie Verified Rider' : 'SA ID Registered'}
-                </span>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex flex-wrap gap-1.5">
-                  {(['All', 'Limpopo', 'Johannesburg', 'Pretoria', 'Other SA', 'Custom'] as const).map(
-                    (zone) => (
-                      <button
-                        key={zone}
-                        type="button"
-                        disabled={rideStatus !== 'idle'}
-                        onClick={() => {
-                          setZoneFilter(zone);
-                          setCustomFare(null);
-                          if (zone !== 'All' && zone !== 'Custom') {
-                            const match = SA_ROUTES.find((r) => r.region === zone);
-                            if (match) setSelectedRoute(match);
-                          }
-                        }}
-                        className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
-                          zoneFilter === zone
-                            ? 'bg-amber-500 text-slate-950 border-amber-400'
-                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
-                        }`}
-                      >
-                        {zone === 'Custom' ? 'Any SA Area (Custom)' : zone}
-                      </button>
-                    ),
-                  )}
+      {activeView === 'home' && (
+        <main className="flex-1">
+          {/* HERO SECTION (Uber / Bro Website Layout) */}
+          <section id="ride" className="bg-slate-950 text-white py-12 lg:py-16 border-b border-slate-900">
+            <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+              {/* Left Column: Headline + Live Interactive Ride Estimator */}
+              <div className="lg:col-span-7 space-y-6">
+                <div className="space-y-3">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    PrDP Verified Drivers • SA ID Protected Riders
+                  </span>
+                  <h1 className="text-4xl sm:text-5xl font-black tracking-tight text-white leading-[1.08]">
+                    Go anywhere across South Africa.
+                  </h1>
+                  <p className="text-sm sm:text-base text-slate-300 max-w-xl">
+                    Book a verified ride in seconds or set your own fare across{' '}
+                    <strong className="text-white">Limpopo</strong>,{' '}
+                    <strong className="text-white">Johannesburg</strong>,{' '}
+                    <strong className="text-white">Pretoria</strong>, and every town nationwide.
+                  </p>
                 </div>
 
-                {zoneFilter !== 'Custom' ? (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-400 mb-1.5">
-                      Select Pickup & Dropoff Route ({zoneFilter === 'All' ? 'All South Africa' : zoneFilter})
-                    </label>
-                    <div className="relative flex items-center">
-                      <MapPin className="w-4 h-4 text-amber-400 absolute left-3" />
-                      <select
-                        value={selectedRoute.id}
-                        disabled={rideStatus !== 'idle'}
-                        onChange={(e) => {
-                          const found = SA_ROUTES.find((r) => r.id === e.target.value);
-                          if (found) {
-                            setSelectedRoute(found);
-                            setCustomFare(null);
-                          }
-                        }}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-10 pr-3 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
-                      >
-                        {visibleRoutes.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-3.5 bg-slate-950 border border-emerald-500/30 rounded-xl space-y-2.5">
-                    <p className="text-xs font-bold text-emerald-400">
-                      Any Town, Township or Suburb Across South Africa
-                    </p>
-                    <input
-                      type="text"
-                      disabled={rideStatus !== 'idle'}
-                      value={customOrigin}
-                      onChange={(e) => setCustomOrigin(e.target.value)}
-                      placeholder="Pickup location (e.g. Giyani, Mankweng, Midrand)"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
-                    />
-                    <input
-                      type="text"
-                      disabled={rideStatus !== 'idle'}
-                      value={customDest}
-                      onChange={(e) => setCustomDest(e.target.value)}
-                      placeholder="Destination (e.g. Polokwane CBD, Pretoria CBD)"
-                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
-                    />
-                    <div className="flex items-center justify-between text-xs text-slate-300">
-                      <span>Estimated Distance: {customKm} km</span>
-                      <div className="flex items-center gap-2">
+                {/* Live Ride Booking Box (Open without login wall!) */}
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-2xl">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['All', 'Limpopo', 'Johannesburg', 'Pretoria', 'Other SA', 'Custom'] as const).map(
+                      (zone) => (
                         <button
-                          type="button"
-                          disabled={rideStatus !== 'idle' || customKm <= 3}
-                          onClick={() => {
-                            setCustomKm((km) => Math.max(3, km - 3));
-                            setCustomFare(null);
-                          }}
-                          className="px-2.5 py-1 rounded bg-slate-800 text-slate-200 font-bold"
-                        >
-                          -3 km
-                        </button>
-                        <button
+                          key={zone}
                           type="button"
                           disabled={rideStatus !== 'idle'}
                           onClick={() => {
-                            setCustomKm((km) => km + 3);
+                            setZoneFilter(zone);
+                            setCustomFare(null);
+                            if (zone !== 'All' && zone !== 'Custom') {
+                              const match = SA_ROUTES.find((r) => r.region === zone);
+                              if (match) setSelectedRoute(match);
+                            }
+                          }}
+                          className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
+                            zoneFilter === zone
+                              ? 'bg-amber-500 text-slate-950 border-amber-400'
+                              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          {zone === 'Custom' ? 'Any SA Area (Custom)' : zone}
+                        </button>
+                      ),
+                    )}
+                  </div>
+
+                  {zoneFilter !== 'Custom' ? (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-semibold text-slate-400">
+                          Pickup &amp; Destination ({zoneFilter === 'All' ? 'All South Africa' : zoneFilter})
+                        </label>
+                        <button
+                          type="button"
+                          disabled={rideStatus !== 'idle'}
+                          onClick={() => setShowStop((v) => !v)}
+                          className="text-xs font-bold text-amber-400 hover:underline flex items-center gap-1"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {showStop ? 'Remove Stop' : 'Add Stop'}
+                        </button>
+                      </div>
+                      <div className="relative flex items-center">
+                        <MapPin className="w-4 h-4 text-amber-400 absolute left-3" />
+                        <select
+                          value={selectedRoute.id}
+                          disabled={rideStatus !== 'idle'}
+                          onChange={(e) => {
+                            const found = SA_ROUTES.find((r) => r.id === e.target.value);
+                            if (found) {
+                              setSelectedRoute(found);
+                              setCustomFare(null);
+                            }
+                          }}
+                          className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-10 pr-3 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
+                        >
+                          {visibleRoutes.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {showStop && (
+                        <input
+                          type="text"
+                          disabled={rideStatus !== 'idle'}
+                          value={stopAddress}
+                          onChange={(e) => setStopAddress(e.target.value)}
+                          placeholder="Optional mid-trip stop (e.g. Mall / Station / ATM)"
+                          className="w-full bg-slate-950 border border-emerald-500/40 rounded-xl px-3.5 py-2.5 text-xs text-white"
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-3.5 bg-slate-950 border border-emerald-500/30 rounded-xl space-y-2.5">
+                      <p className="text-xs font-bold text-emerald-400">
+                        Enter Any Town, Township or Suburb Across South Africa
+                      </p>
+                      <input
+                        type="text"
+                        disabled={rideStatus !== 'idle'}
+                        value={customOrigin}
+                        onChange={(e) => setCustomOrigin(e.target.value)}
+                        placeholder="Pickup location (e.g. Giyani, Mankweng, Midrand)"
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
+                      />
+                      <input
+                        type="text"
+                        disabled={rideStatus !== 'idle'}
+                        value={customDest}
+                        onChange={(e) => setCustomDest(e.target.value)}
+                        placeholder="Destination (e.g. Polokwane CBD, Pretoria CBD)"
+                        className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
+                      />
+                      <div className="flex items-center justify-between text-xs text-slate-300">
+                        <span>Estimated Distance: {customKm} km</span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={rideStatus !== 'idle' || customKm <= 3}
+                            onClick={() => {
+                              setCustomKm((km) => Math.max(3, km - 3));
+                              setCustomFare(null);
+                            }}
+                            className="px-2.5 py-1 rounded bg-slate-800 text-slate-200 font-bold"
+                          >
+                            -3 km
+                          </button>
+                          <button
+                            type="button"
+                            disabled={rideStatus !== 'idle'}
+                            onClick={() => {
+                              setCustomKm((km) => km + 3);
+                              setCustomFare(null);
+                            }}
+                            className="px-2.5 py-1 rounded bg-slate-800 text-amber-400 font-bold"
+                          >
+                            +3 km
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Vehicle Class Selector */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {estimates.map((cat) => {
+                      const active = cat.vehicleClass === selectedClass;
+                      const eta =
+                        cat.vehicleClass === 'standard'
+                          ? '2 min'
+                          : cat.vehicleClass === 'comfort'
+                          ? '3 min'
+                          : cat.vehicleClass === 'xl'
+                          ? '5 min'
+                          : '7 min';
+                      return (
+                        <button
+                          key={cat.vehicleClass}
+                          type="button"
+                          disabled={rideStatus !== 'idle'}
+                          onClick={() => {
+                            setSelectedClass(cat.vehicleClass);
                             setCustomFare(null);
                           }}
-                          className="px-2.5 py-1 rounded bg-slate-800 text-amber-400 font-bold"
+                          className={`p-3.5 rounded-xl border text-left flex items-center justify-between transition ${
+                            active
+                              ? 'border-amber-500 bg-amber-500/10'
+                              : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
+                          }`}
                         >
-                          +3 km
+                          <div>
+                            <p className="text-sm font-bold text-white flex items-center gap-1.5">
+                              <Car className="w-4 h-4 text-amber-400" />
+                              <span>{cat.displayName}</span>
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                                {eta}
+                              </span>
+                            </p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">{cat.description}</p>
+                          </div>
+                          <span className="text-base font-black text-amber-400 font-mono">
+                            R{cat.fareZar.toFixed(0)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Bro / inDrive Bid & Payment Row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5">
+                      <div>
+                        <span className="text-xs font-bold text-white block">Where to &amp; for how much?</span>
+                        <span className="text-[10px] text-slate-400">
+                          Min fare R{Math.max(30, Math.round(activeEstimate.fareZar * 0.75))}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          disabled={rideStatus !== 'idle'}
+                          onClick={() => setCustomFare(Math.max(30, activeFare - 5))}
+                          className="w-7 h-7 rounded-lg bg-slate-800 text-amber-400 font-bold"
+                        >
+                          -
+                        </button>
+                        <span className="font-mono font-black text-white">R{activeFare.toFixed(0)}</span>
+                        <button
+                          type="button"
+                          disabled={rideStatus !== 'idle'}
+                          onClick={() => setCustomFare(activeFare + 5)}
+                          className="w-7 h-7 rounded-lg bg-slate-800 text-amber-400 font-bold"
+                        >
+                          +
                         </button>
                       </div>
                     </div>
-                  </div>
-                )}
-              </div>
 
-              <div className="space-y-2.5">
-                <p className="text-xs font-semibold text-slate-400">Choose Vehicle Category</p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {estimates.map((cat) => {
-                    const active = cat.vehicleClass === selectedClass;
-                    return (
-                      <button
-                        key={cat.vehicleClass}
-                        type="button"
+                    <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5">
+                      <span className="text-xs text-slate-300 flex items-center gap-2">
+                        <CreditCard className="w-4 h-4 text-amber-400" />
+                        Payment
+                      </span>
+                      <select
+                        value={paymentMethod}
                         disabled={rideStatus !== 'idle'}
-                        onClick={() => {
-                          setSelectedClass(cat.vehicleClass);
-                          setCustomFare(null);
-                        }}
-                        className={`p-3.5 rounded-xl border text-left flex items-center justify-between transition ${
-                          active
-                            ? 'border-amber-500 bg-amber-500/10'
-                            : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
-                        }`}
+                        onChange={(e) => setPaymentMethod(e.target.value as 'cash' | 'ozow' | 'peach')}
+                        className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-bold text-amber-400"
                       >
-                        <div>
-                          <p className="text-sm font-bold text-white flex items-center gap-1.5">
-                            <Car className="w-4 h-4 text-amber-400" />
-                            <span>{cat.displayName}</span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-semibold">
-                              {cat.vehicleClass === 'standard'
-                                ? '2 min'
-                                : cat.vehicleClass === 'comfort'
-                                ? '3 min'
-                                : cat.vehicleClass === 'xl'
-                                ? '5 min'
-                                : '7 min'}
-                            </span>
-                          </p>
-                          <p className="text-[11px] text-slate-400 mt-0.5">{cat.description}</p>
-                        </div>
-                        <span className="text-base font-black text-amber-400 font-mono">
-                          R{cat.fareZar.toFixed(2)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Bro / inDrive-style Fare Offer */}
-              <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-4 py-3">
-                <div>
-                  <span className="text-xs text-slate-200 font-semibold block">
-                    Where to &amp; for how much?
-                  </span>
-                  <span className="text-[11px] text-slate-400">
-                    Min fare: R{Math.max(30, Math.round(activeEstimate.fareZar * 0.75))} • Drivers keep 100%
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    disabled={rideStatus !== 'idle'}
-                    onClick={() => setCustomFare(Math.max(30, activeFare - 5))}
-                    className="w-7 h-7 rounded-lg bg-slate-800 text-amber-400 font-bold"
-                  >
-                    -
-                  </button>
-                  <span className="font-mono font-black text-white">R{activeFare.toFixed(0)}</span>
-                  <button
-                    type="button"
-                    disabled={rideStatus !== 'idle'}
-                    onClick={() => setCustomFare(activeFare + 5)}
-                    className="w-7 h-7 rounded-lg bg-slate-800 text-amber-400 font-bold"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-4 py-3">
-                <span className="text-xs text-slate-400 flex items-center gap-2">
-                  <CreditCard className="w-4 h-4 text-amber-400" />
-                  Payment Method
-                </span>
-                <select
-                  value={paymentMethod}
-                  disabled={rideStatus !== 'idle'}
-                  onChange={(e) => setPaymentMethod(e.target.value as 'cash' | 'ozow' | 'peach')}
-                  className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-bold text-amber-400"
-                >
-                  <option value="cash">Cash to Driver</option>
-                  <option value="ozow">Ozow Instant EFT</option>
-                  <option value="peach">Peach Card</option>
-                </select>
-              </div>
-
-              {rideStatus === 'en_route' ? (
-                <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/40 space-y-3">
-                  <div className="flex justify-between text-xs font-bold">
-                    <span className="text-blue-400">ADMIN-VERIFIED DRIVER EN ROUTE</span>
-                    <span className="font-mono text-amber-400">PICKUP PIN: 4829</span>
+                        <option value="cash">Cash to Driver</option>
+                        <option value="ozow">Ozow EFT</option>
+                        <option value="peach">Peach Card</option>
+                      </select>
+                    </div>
                   </div>
-                  <p className="text-sm font-bold text-white">
-                    {matchedDriver.name} • {matchedDriver.car} ({matchedDriver.plate})
+
+                  {/* Dispatch Status / Request CTA */}
+                  {rideStatus === 'en_route' ? (
+                    <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/40 space-y-3">
+                      <div className="flex justify-between text-xs font-bold">
+                        <span className="text-blue-400">VERIFIED DRIVER EN ROUTE</span>
+                        <span className="font-mono text-amber-400">PICKUP PIN: 4829</span>
+                      </div>
+                      <p className="text-sm font-bold text-white">
+                        {matchedDriver.name} • {matchedDriver.car} ({matchedDriver.plate})
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => setRideStatus('rating')}
+                          className="flex-1 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-xs"
+                        >
+                          ARRIVED • RATE &amp; SAVE RECEIPT
+                        </button>
+                        <button
+                          onClick={() => setRideStatus('idle')}
+                          className="px-4 py-2.5 bg-slate-800 text-rose-400 font-bold rounded-xl text-xs"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : rideStatus === 'rating' ? (
+                    <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/40 space-y-3 text-center">
+                      <p className="text-sm font-bold text-white">Rate your trip with {matchedDriver.name}</p>
+                      <div className="flex justify-center gap-2">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button key={star} onClick={() => setRatingGiven(star)}>
+                            <Star
+                              className={`w-6 h-6 ${
+                                star <= ratingGiven ? 'text-amber-400 fill-amber-400' : 'text-slate-600'
+                              }`}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        onClick={handleSubmitRating}
+                        className="w-full py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs"
+                      >
+                        SUBMIT RATING &amp; SAVE RECEIPT
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={handleBookRide}
+                      disabled={rideStatus === 'matching'}
+                      className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-sm tracking-wide transition flex items-center justify-center gap-2 shadow-lg disabled:opacity-60"
+                    >
+                      <span>
+                        {rideStatus === 'matching'
+                          ? 'FINDING NEAREST HIKERS DRIVER...'
+                          : session
+                          ? `REQUEST ${activeEstimate.displayName.toUpperCase()} • R${activeFare.toFixed(0)}`
+                          : `SEE PRICES & BOOK • R${activeFare.toFixed(0)}`}
+                      </span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Column: Interactive Route & Telemetry Card (Uber / Bro Visual) */}
+              <div className="lg:col-span-5 space-y-4">
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-2xl">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wider text-amber-400 font-bold">
+                        Live SA Dispatch Network
+                      </p>
+                      <h3 className="text-lg font-bold text-white">{selectedRoute.region} Corridor</h3>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                      {matchedDriver.nearby} Nearby
+                    </span>
+                  </div>
+
+                  {/* Stylized Vector Route Preview */}
+                  <div className="relative h-56 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden p-4 flex flex-col justify-between">
+                    <div className="absolute inset-0 bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:20px_20px] opacity-40" />
+                    <svg className="absolute inset-0 w-full h-full pointer-events-none">
+                      <path
+                        d="M 45 160 L 140 95 L 235 125 L 330 60"
+                        fill="none"
+                        stroke="#f59e0b"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                      />
+                      <circle cx="45" cy="160" r="6" fill="#f59e0b" />
+                      <circle cx="330" cy="60" r="6" fill="#10b981" />
+                    </svg>
+
+                    <div className="relative z-10 flex items-center justify-between text-xs bg-slate-900/90 border border-slate-800 px-3 py-2 rounded-lg">
+                      <span className="text-slate-300 truncate max-w-[45%]">{activeOriginAddress}</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />
+                      <span className="text-emerald-300 truncate max-w-[45%]">{activeDestAddress}</span>
+                    </div>
+
+                    <div className="relative z-10 flex items-center justify-between text-xs bg-slate-900/90 border border-slate-800 px-3 py-2 rounded-lg">
+                      <span className="text-slate-400 flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-amber-400" />
+                        Nearest verified car: <strong className="text-white">2 min</strong>
+                      </span>
+                      <span className="font-mono text-amber-400 font-bold">0% Driver Comm.</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+                      <p className="text-slate-400">Assigned Driver Preview</p>
+                      <p className="font-bold text-white mt-0.5">{matchedDriver.name}</p>
+                      <p className="text-amber-400 font-mono text-[11px]">{matchedDriver.plate}</p>
+                    </div>
+                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+                      <p className="text-slate-400">Passenger KYC &amp; Safety</p>
+                      <p className="font-bold text-emerald-400 mt-0.5">SA ID + PrDP Enforced</p>
+                      <p className="text-slate-400 text-[11px]">24/7 Armed SOS Desk</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* HOW IT WORKS (Exact Bro 4-Step Editorial Layout) */}
+          <section className="py-16 px-6 bg-white border-b border-slate-200">
+            <div className="max-w-6xl mx-auto space-y-10">
+              <div className="max-w-2xl space-y-2">
+                <p className="text-xs font-black uppercase tracking-widest text-amber-600">
+                  How It Works
+                </p>
+                <h2 className="text-3xl font-black tracking-tight text-slate-950">
+                  Built for fairness, speed, and South African security.
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                {[
+                  {
+                    step: '01',
+                    title: 'Choose Route & Fare',
+                    desc: 'Pick Limpopo, Johannesburg, Pretoria, or any custom SA area and confirm or offer your price.',
+                  },
+                  {
+                    step: '02',
+                    title: 'Strict KYC Match',
+                    desc: 'Every driver is PrDP, licence, vehicle, and photo verified by HIKERS HQ before going online.',
+                  },
+                  {
+                    step: '03',
+                    title: 'Share PIN & Track',
+                    desc: 'Confirm pickup with your 4-digit trip PIN (4829) and share live GPS + SOS protection.',
+                  },
+                  {
+                    step: '04',
+                    title: 'Drivers Keep 100%',
+                    desc: 'With Pure Subscription, drivers pay R0 commission per ride — safer, happier service.',
+                  },
+                ].map((item) => (
+                  <div key={item.step} className="space-y-2.5 border-t-2 border-slate-200 pt-4">
+                    <span className="inline-block px-2 py-0.5 bg-amber-500 text-slate-950 font-black text-xs rounded">
+                      {item.step}
+                    </span>
+                    <h3 className="font-bold text-slate-950 text-base">{item.title}</h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">{item.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* DRIVE & SUBSCRIPTION OPTIONS (Bro Screenshots 3-7 Style!) */}
+          <section id="drive" className="py-16 px-6 bg-slate-50 border-b border-slate-200">
+            <div className="max-w-6xl mx-auto space-y-10">
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div className="space-y-2">
+                  <p className="text-xs font-black uppercase tracking-widest text-amber-600">
+                    Pure Subscription • No Commission
                   </p>
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setRideStatus('rating')}
-                      className="flex-1 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-xs"
-                    >
-                      ARRIVED • RATE & FINISH
-                    </button>
-                    <button
-                      onClick={() => setRideStatus('idle')}
-                      className="px-4 py-3 bg-slate-800 text-rose-400 font-bold rounded-xl text-xs"
-                    >
-                      Cancel
-                    </button>
-                  </div>
+                  <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-950">
+                    How do you want to get on the road?
+                  </h2>
+                  <p className="text-sm text-slate-600 max-w-xl">
+                    Drive your own car with R299/wk or R999/mo subscriptions, explore vehicle finance, or pick a flexible monthly kilometre rental package.
+                  </p>
                 </div>
-              ) : rideStatus === 'rating' ? (
-                <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/40 space-y-3 text-center">
-                  <p className="text-sm font-bold text-white">Rate your trip with {matchedDriver.name}</p>
-                  <div className="flex justify-center gap-2">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <button key={star} onClick={() => setRatingGiven(star)}>
-                        <Star
-                          className={`w-6 h-6 ${
-                            star <= ratingGiven ? 'text-amber-400 fill-amber-400' : 'text-slate-600'
-                          }`}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    onClick={handleSubmitRating}
-                    className="w-full py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs"
-                  >
-                    SUBMIT RATING & SAVE RECEIPT
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={handleBookRide}
-                  disabled={rideStatus === 'matching'}
-                  className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-sm tracking-wide transition disabled:opacity-60"
-                >
-                  {rideStatus === 'matching'
-                    ? 'MATCHING VERIFIED DRIVER...'
-                    : `REQUEST ${activeEstimate.displayName.toUpperCase()} • R${activeFare.toFixed(2)}`}
-                </button>
-              )}
-            </section>
-
-            <aside className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-              <h3 className="text-sm font-bold text-slate-200 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-400" />
-                Passenger Safety & Quick Trips
-              </h3>
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5 text-xs">
-                <p className="font-bold text-emerald-400 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  Pure Subscription &amp; Strict PrDP Vetting
-                </p>
-                <p className="text-slate-400">
-                  Every HIKERS driver is SA ID + PrDP verified and operates on a 0%-commission subscription pass for safer, fairer rides nationwide.
-                </p>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950 text-amber-400 text-xs font-bold">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Monitored Live in HIKERS Admin
+                </span>
               </div>
-              {tripHistory.slice(0, 3).map((trip) => (
-                <div key={trip.id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
-                  <div className="flex justify-between font-bold">
-                    <span className="text-amber-400">{trip.id}</span>
-                    <span className="text-emerald-400 font-mono">R{trip.fareZar.toFixed(2)}</span>
-                  </div>
-                  <p className="text-slate-200">{trip.route}</p>
-                </div>
-              ))}
-            </aside>
-          </div>
-        )}
 
-        {activeTab === 'trips' && (
-          <section className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Left Card: Own Your Own Car (Vehicle Finance) */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-8 space-y-5 shadow-sm">
+                  <p className="text-xs font-bold uppercase tracking-widest text-amber-600">
+                    Vehicle Finance
+                  </p>
+                  <h3 className="text-2xl font-black text-slate-950">Own your own car.</h3>
+                  <p className="text-sm text-slate-600">
+                    HIKERS helps e-hailing drivers work towards full vehicle ownership through participating South African dealership partners.
+                  </p>
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                    <p className="text-xs text-slate-500">From</p>
+                    <p className="text-2xl font-black text-amber-600 font-mono">R3,500 / month*</p>
+                    <p className="text-[11px] text-slate-500">
+                      Requires valid SA ID, Driver Licence + PrDP &amp; Proof of Address
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-xs">
+                    <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold">
+                      Starter: R299/wk
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold">
+                      Pro Monthly: R999/mo
+                    </span>
+                    <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold">
+                      Unlimited Fleet: R1,499/mo
+                    </span>
+                  </div>
+                </div>
+
+                {/* Right Card: Long-Term Rental & Choose Your Kilometres */}
+                <div className="bg-slate-950 text-white rounded-2xl p-8 space-y-5 shadow-xl">
+                  <p className="text-xs font-bold uppercase tracking-widest text-amber-400">
+                    Long-Term Rental • Keep 100%
+                  </p>
+                  <h3 className="text-2xl font-black">Choose your kilometres.</h3>
+                  <p className="text-sm text-slate-300">
+                    Select the monthly kilometre package built around how much you drive in Limpopo, Johannesburg, or Pretoria:
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {KM_PACKAGES.map((pkg) => {
+                      const active = selectedKmPkg === pkg.km;
+                      return (
+                        <button
+                          key={pkg.km}
+                          type="button"
+                          onClick={() => setSelectedKmPkg(pkg.km)}
+                          className={`p-3 rounded-xl border text-left transition ${
+                            active
+                              ? 'bg-amber-500 text-slate-950 border-amber-400'
+                              : 'bg-slate-900 border-slate-800 text-slate-200 hover:border-slate-700'
+                          }`}
+                        >
+                          <p className="text-xs font-black">{pkg.km}</p>
+                          <p className={`text-[10px] ${active ? 'text-slate-900' : 'text-slate-400'}`}>
+                            {pkg.desc}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* SOUTH AFRICA COVERAGE SECTION */}
+          <section id="regions" className="py-16 px-6 bg-white">
+            <div className="max-w-6xl mx-auto space-y-8">
+              <div className="flex items-center gap-2 text-amber-600 text-xs font-black uppercase tracking-widest">
+                <Globe2 className="w-4 h-4" />
+                <span>Nationwide Operations</span>
+              </div>
+              <h2 className="text-3xl font-black text-slate-950">
+                Built for every South African province — prioritizing Limpopo, Johannesburg &amp; Pretoria.
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {[
+                  {
+                    region: 'Limpopo (LP)',
+                    hubs: 'Polokwane CBD, Mall of the North, Mankweng (UL Turfloop), Thohoyandou, Sibasa, Tzaneen, Mokopane',
+                  },
+                  {
+                    region: 'Johannesburg (GP)',
+                    hubs: 'Sandton Gautrain, Rosebank, O.R. Tambo Airport, Braamfontein, Midrand, Soweto Maponya Mall',
+                  },
+                  {
+                    region: 'Pretoria / Tshwane (PTA)',
+                    hubs: 'Hatfield Gautrain, Menlyn Maine, Pretoria CBD, Centurion Mall, Soshanguve, Wonderpark',
+                  },
+                ].map((area) => (
+                  <div
+                    key={area.region}
+                    className="p-6 rounded-2xl border border-slate-200 bg-slate-50 space-y-2"
+                  >
+                    <h3 className="font-black text-slate-950 text-lg">{area.region}</h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">{area.hubs}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        </main>
+      )}
+
+      {activeView === 'trips' && session && (
+        <main className="flex-1 bg-slate-950 text-slate-100 py-8 px-6">
+          <div className="max-w-5xl mx-auto bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-white flex items-center gap-2">
                 <Receipt className="w-5 h-5 text-amber-400" />
-                Complete Trip Receipts & History
+                Complete Trip Receipts &amp; History
               </h2>
               <span className="text-sm font-mono font-bold text-amber-400">
                 Total Spent: R{tripHistory.reduce((s, t) => s + t.fareZar, 0).toFixed(2)}
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {tripHistory.map((t) => (
-                <div key={t.id} className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1.5">
-                  <div className="flex justify-between font-bold">
-                    <span className="text-amber-400">{t.id} • {t.createdAt}</span>
-                    <span className="text-emerald-400 font-mono text-sm">R{t.fareZar.toFixed(2)}</span>
+              {tripHistory.map((trip) => (
+                <div key={trip.id} className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-xs">
+                  <div className="flex justify-between">
+                    <span className="font-mono text-slate-400">
+                      {trip.id} • {trip.createdAt}
+                    </span>
+                    <span className="font-bold text-emerald-400">{trip.status}</span>
                   </div>
-                  <p className="text-slate-100 font-semibold text-sm">{t.route}</p>
-                  <p className="text-slate-400">
-                    Driver: {t.driverName} • {t.vehicleClass} • {t.paymentMethod.toUpperCase()}
-                  </p>
+                  <p className="font-bold text-white text-sm">{trip.route}</p>
+                  <div className="flex justify-between items-center pt-1 border-t border-slate-800">
+                    <span className="text-slate-400">
+                      Driver: {trip.driverName} • {trip.vehicleClass}
+                    </span>
+                    <span className="font-mono font-black text-amber-400 text-sm">
+                      R{trip.fareZar.toFixed(2)}
+                    </span>
+                  </div>
                 </div>
               ))}
             </div>
-          </section>
-        )}
+          </div>
+        </main>
+      )}
 
-        {activeTab === 'profile' && (
-          <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {activeView === 'profile' && session && (
+        <main className="flex-1 bg-slate-950 text-slate-100 py-8 px-6">
+          <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
               <div className="flex items-center gap-4">
                 {session.profilePhotoUrl ? (
@@ -876,90 +1219,125 @@ export default function App() {
                     className="w-16 h-16 rounded-2xl object-cover border-2 border-emerald-500"
                   />
                 ) : (
-                  <div className="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center">
-                    <UserIcon className="w-7 h-7 text-slate-400" />
+                  <div className="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center font-black text-amber-400 text-xl">
+                    {session.name.slice(0, 2).toUpperCase()}
                   </div>
                 )}
                 <div>
                   <h2 className="text-lg font-bold text-white">{session.name}</h2>
-                  <p className="text-xs text-slate-400">{session.phone} • SA ID: {session.saIdNumber || 'N/A'}</p>
-                  <span
-                    className={`inline-block mt-1 text-[11px] font-bold px-2 py-0.5 rounded ${
-                      session.photoVerified
-                        ? 'bg-emerald-500/20 text-emerald-300'
-                        : 'bg-amber-500/20 text-amber-300'
-                    }`}
-                  >
-                    {session.photoVerified ? 'Selfie Identity Verified' : 'Selfie Verification Pending'}
-                  </span>
+                  <p className="text-xs text-slate-400 font-mono">{session.phone}</p>
+                  <p className="text-xs text-emerald-400 font-semibold mt-1">
+                    {session.photoVerified ? 'Camera Selfie Verified' : 'Selfie Pending'}
+                  </p>
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                <p className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                  <Camera className="w-4 h-4 text-amber-400" />
-                  Photo & ID Document Verification
-                </p>
-                <div className="flex flex-wrap gap-3">
-                  <label className="cursor-pointer px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black">
-                    {session.photoVerified ? 'Retake Verification Selfie' : 'Take Selfie Picture'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="user"
-                      className="hidden"
-                      onChange={(e) => handlePhotoUpload('profilePhotoUrl', e.target.files?.[0])}
-                    />
-                  </label>
-                  <label className="cursor-pointer px-4 py-2 rounded-xl border border-slate-700 hover:border-amber-500 text-slate-200 text-xs font-bold">
-                    {session.idDocumentPhotoUrl ? 'Update SA ID Photo' : 'Upload SA ID Picture'}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      className="hidden"
-                      onChange={(e) => handlePhotoUpload('idDocumentPhotoUrl', e.target.files?.[0])}
-                    />
-                  </label>
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-2">
+                <div className="flex justify-between">
+                  <span className="text-slate-400">South African ID</span>
+                  <span className="font-mono text-white font-bold">
+                    {session.saIdNumber || '940512 •••• 083'}
+                  </span>
                 </div>
-                {session.idDocumentPhotoUrl && (
-                  <img
-                    src={session.idDocumentPhotoUrl}
-                    alt="SA ID Document"
-                    className="h-24 rounded-lg border border-emerald-500/60 object-cover"
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Account Role</span>
+                  <span className="text-amber-400 font-bold uppercase">{session.role}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="cursor-pointer p-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5">
+                  <Camera className="w-4 h-4" />
+                  <span>Take / Upload Selfie</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="user"
+                    className="hidden"
+                    onChange={(e) => handlePhotoUpload('profilePhotoUrl', e.target.files?.[0])}
                   />
-                )}
+                </label>
+
+                <label className="cursor-pointer p-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 flex items-center justify-center gap-1.5">
+                  <Camera className="w-4 h-4 text-amber-400" />
+                  <span>Upload SA ID Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => handlePhotoUpload('idDocumentPhotoUrl', e.target.files?.[0])}
+                  />
+                </label>
               </div>
             </div>
 
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-              <h3 className="text-sm font-bold text-white">Emergency Safety Contact (SOS)</h3>
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-rose-400" />
+                Emergency Safety Contact (SOS)
+              </h3>
               <div className="space-y-3">
                 <input
                   type="text"
                   value={emergencyName}
                   onChange={(e) => setEmergencyName(e.target.value)}
                   placeholder="Trusted Contact Name"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl py-2.5 px-3 text-sm text-white"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white"
                 />
                 <input
                   type="tel"
                   value={emergencyPhone}
                   onChange={(e) => setEmergencyPhone(e.target.value)}
-                  placeholder="Contact Phone (+27...)"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl py-2.5 px-3 text-sm text-white"
+                  placeholder="Phone (+27...)"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white"
                 />
                 <button
                   onClick={handleSaveEmergencyContact}
-                  className="w-full py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-xs"
+                  className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs"
                 >
                   SAVE EMERGENCY CONTACT
                 </button>
               </div>
+              {session.idDocumentPhotoUrl && (
+                <div className="pt-2">
+                  <p className="text-[11px] text-slate-400 mb-1">Saved SA ID Document:</p>
+                  <img
+                    src={session.idDocumentPhotoUrl}
+                    alt="SA ID"
+                    className="h-24 rounded-lg border border-slate-700 object-cover"
+                  />
+                </div>
+              )}
             </div>
-          </section>
-        )}
-      </main>
+          </div>
+        </main>
+      )}
+
+      {/* Website Footer */}
+      <footer className="bg-slate-950 text-slate-400 border-t border-slate-900 py-8 px-6 text-xs">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <img src="/logo.png" alt="HIKERS" className="w-6 h-6 rounded object-cover" />
+            <span className="font-bold text-white">HIKERS.</span>
+            <span>© 2026 South African Ride-Hailing &amp; Pure-Subscription Mobility</span>
+          </div>
+          <div className="flex items-center gap-4">
+            <span>Limpopo • Johannesburg • Pretoria • Cape Town • Durban</span>
+          </div>
+        </div>
+      </footer>
+
+      {authModalMode && (
+        <PassengerAuthGate
+          initialMode={authModalMode}
+          onAuthSuccess={handleAuthSuccess}
+          onClose={() => {
+            setAuthModalMode(null);
+            setPendingDispatchAfterAuth(false);
+          }}
+        />
+      )}
     </div>
   );
 }

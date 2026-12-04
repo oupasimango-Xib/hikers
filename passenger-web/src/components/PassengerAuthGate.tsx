@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Phone, User, CreditCard, Mail, KeyRound, ArrowLeft, ShieldCheck, Camera } from 'lucide-react';
+import { Phone, User, CreditCard, Mail, KeyRound, ArrowLeft, ShieldCheck, Camera, X } from 'lucide-react';
 
 export interface PassengerSession {
   id: string;
@@ -18,6 +18,8 @@ export interface PassengerSession {
 
 interface PassengerAuthGateProps {
   onAuthSuccess: (session: PassengerSession) => void;
+  initialMode?: 'login' | 'register';
+  onClose?: () => void;
 }
 
 const API_BASE = 'http://localhost:4000';
@@ -78,8 +80,12 @@ function saveLocalPassenger(user: PassengerSession) {
   } catch {}
 }
 
-export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({ onAuthSuccess }) => {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
+  onAuthSuccess,
+  initialMode = 'login',
+  onClose,
+}) => {
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [step, setStep] = useState<'form' | 'otp'>('form');
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
@@ -257,8 +263,24 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({ onAuthSucc
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">
+    <div
+      className={
+        onClose
+          ? 'fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto'
+          : 'min-h-screen bg-slate-950 flex items-center justify-center p-4'
+      }
+    >
+      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl relative">
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close sign in dialog"
+            className="absolute top-4 right-4 p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
         <div className="flex flex-col items-center text-center mb-6">
           <img
             src="/logo.png"
