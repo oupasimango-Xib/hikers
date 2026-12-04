@@ -23,3 +23,26 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #475569;
 }
+
+.hikers-leaflet-map.leaflet-container {
+  background: #020617;
+  font-family: inherit;
+  z-index: 1;
+}
+
+.hikers-leaflet-div-icon {
+  background: transparent;
+  border: none;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.5);
+}
+
+.leaflet-popup-close-button {
+  color: #94a3b8 !important;
+}

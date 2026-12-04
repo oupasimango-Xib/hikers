@@ -192,9 +192,14 @@ const initialRides: RideMonitorItem[] = [
   {
     id: 'ride-900l',
     passengerName: 'Tshepo Ramaphosa',
+    driverId: 'drv-5',
     driverName: 'Kabelo Mampa',
     originAddress: 'Polokwane CBD, Limpopo',
     destAddress: 'Mall of the North, Polokwane',
+    originLat: -23.9045,
+    originLng: 29.4689,
+    destLat: -23.8781,
+    destLng: 29.5008,
     fareZar: 74.0,
     vehicleClass: 'standard',
     status: 'in_progress',
@@ -204,9 +209,14 @@ const initialRides: RideMonitorItem[] = [
   {
     id: 'ride-901p',
     passengerName: 'Karabo Molefe',
+    driverId: 'drv-6',
     driverName: 'Mpho Chauke',
     originAddress: 'Hatfield Gautrain Station, PTA',
     destAddress: 'Menlyn Maine, Pretoria',
+    originLat: -25.7479,
+    originLng: 28.2379,
+    destLat: -25.7867,
+    destLng: 28.2797,
     fareZar: 135.0,
     vehicleClass: 'xl',
     status: 'driver_arriving',
@@ -216,9 +226,14 @@ const initialRides: RideMonitorItem[] = [
   {
     id: 'ride-901a',
     passengerName: 'Naledi Sithole',
+    driverId: 'drv-2',
     driverName: 'Thabo Mokoena',
     originAddress: 'Rosebank Gautrain Station, JHB',
     destAddress: 'Sandton City Mall, JHB',
+    originLat: -26.1467,
+    originLng: 28.0416,
+    destLat: -26.1076,
+    destLng: 28.0567,
     fareZar: 85.0,
     vehicleClass: 'bakkie',
     status: 'in_progress',
@@ -228,9 +243,14 @@ const initialRides: RideMonitorItem[] = [
   {
     id: 'ride-902b',
     passengerName: 'David Meyer',
+    driverId: 'drv-1',
     driverName: 'Sipho Ndlovu',
     originAddress: 'Braamfontein, JHB',
     destAddress: 'Maboneng Precinct, JHB',
+    originLat: -26.1929,
+    originLng: 28.0305,
+    destLat: -26.2044,
+    destLng: 28.0603,
     fareZar: 55.0,
     vehicleClass: 'standard',
     status: 'driver_arriving',
@@ -243,6 +263,10 @@ const initialRides: RideMonitorItem[] = [
     driverName: undefined,
     originAddress: 'V&A Waterfront, Cape Town',
     destAddress: 'Camps Bay Beach, Cape Town',
+    originLat: -33.9036,
+    originLng: 18.4205,
+    destLat: -33.9508,
+    destLng: 18.3782,
     fareZar: 110.0,
     vehicleClass: 'comfort',
     status: 'pending',
@@ -347,6 +371,8 @@ export default function App() {
   const [signupToast, setSignupToast] = useState<AdminNotificationItem | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('Live Demo Seed');
   const [isSyncing, setIsSyncing] = useState(false);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [lastTelemetryAt, setLastTelemetryAt] = useState<number | null>(() => Date.now());
 
   const syncFromBackend = async () => {
     if (!adminSession?.accessToken) {
@@ -372,16 +398,21 @@ export default function App() {
             fleet.map((f: any) => ({
               id: f.driverId,
               name: f.driverName || 'Driver',
+              phone: f.phone,
               vehicleMake: f.vehicleMake || 'Vehicle',
               vehicleModel: f.vehicleModel || 'Standard',
               vehiclePlate: f.vehiclePlate || 'N/A',
               vehicleClass: f.vehicleClass || 'standard',
               lat: Number(f.lat || -26.1952),
               lng: Number(f.lng || 28.0345),
+              heading: typeof f.heading === 'number' ? f.heading : undefined,
+              speed: typeof f.speed === 'number' ? f.speed : undefined,
+              updatedAt: typeof f.updatedAt === 'number' ? f.updatedAt : Date.now(),
               isOnline: Boolean(f.isOnline),
               status: 'idle' as const,
             })),
           );
+          setLastTelemetryAt(Date.now());
         }
       }
 
@@ -448,9 +479,14 @@ export default function App() {
             rideList.map((r: any) => ({
               id: r.id,
               passengerName: r.passenger?.name || 'Passenger',
+              driverId: r.driverId || r.driver?.id,
               driverName: r.driver?.name,
               originAddress: r.originAddress,
               destAddress: r.destAddress,
+              originLat: r.originLat !== undefined ? Number(r.originLat) : undefined,
+              originLng: r.originLng !== undefined ? Number(r.originLng) : undefined,
+              destLat: r.destLat !== undefined ? Number(r.destLat) : undefined,
+              destLng: r.destLng !== undefined ? Number(r.destLng) : undefined,
               fareZar: Number(r.fare || 0),
               vehicleClass: r.vehicleClass || 'standard',
               status: r.status,
@@ -505,25 +541,36 @@ export default function App() {
 
     const socket = io(API_BASE, { transports: ['websocket', 'polling'] });
     socket.on('connect', () => {
+      setSocketConnected(true);
       socket.emit('join_room', { room: 'admin:dashboard' });
+      socket.emit('join_room', { room: 'drivers:live' });
+    });
+    socket.on('disconnect', () => {
+      setSocketConnected(false);
     });
     socket.on('admin:new_signup', handleIncomingNotification);
     socket.on('admin:notification', handleIncomingNotification);
+
     socket.on('driver:location_changed', (loc: any) => {
       if (typeof loc?.lat !== 'number' || typeof loc?.lng !== 'number') return;
+      setLastTelemetryAt(Date.now());
       setDrivers((prev) => {
         const idx = prev.findIndex((d) => d.id === loc.driverId);
         const updatedMarker: DriverMarker = {
           id: loc.driverId,
           name: loc.driverName || 'Driver',
+          phone: loc.phone,
           vehicleMake: loc.vehicleMake || 'Vehicle',
           vehicleModel: loc.vehicleModel || 'Standard',
           vehiclePlate: loc.vehiclePlate || 'N/A',
           vehicleClass: loc.vehicleClass || 'standard',
           lat: Number(loc.lat),
           lng: Number(loc.lng),
+          heading: typeof loc.heading === 'number' ? loc.heading : undefined,
+          speed: typeof loc.speed === 'number' ? loc.speed : undefined,
+          updatedAt: Date.now(),
           isOnline: Boolean(loc.isOnline ?? true),
-          status: 'idle',
+          status: idx >= 0 ? prev[idx].status : 'idle',
         };
         if (idx >= 0) {
           const next = [...prev];
@@ -534,14 +581,119 @@ export default function App() {
       });
     });
 
+    socket.on('ride:created', (r: any) => {
+      if (!r?.id) return;
+      setLastTelemetryAt(Date.now());
+      const item: RideMonitorItem = {
+        id: r.id,
+        passengerName: r.passenger?.name || 'Passenger',
+        driverId: r.driverId || r.driver?.id,
+        driverName: r.driver?.name,
+        originAddress: r.originAddress,
+        destAddress: r.destAddress,
+        originLat: r.originLat !== undefined ? Number(r.originLat) : undefined,
+        originLng: r.originLng !== undefined ? Number(r.originLng) : undefined,
+        destLat: r.destLat !== undefined ? Number(r.destLat) : undefined,
+        destLng: r.destLng !== undefined ? Number(r.destLng) : undefined,
+        fareZar: Number(r.fare || 0),
+        vehicleClass: r.vehicleClass || 'standard',
+        status: r.status || 'pending',
+        paymentMethod: r.paymentMethod || 'cash',
+        createdAt: r.createdAt || new Date().toISOString(),
+      };
+      setRides((prev) => [item, ...prev.filter((existing) => existing.id !== item.id)]);
+    });
+
+    socket.on('ride:status_changed', (r: any) => {
+      if (!r?.id) return;
+      setLastTelemetryAt(Date.now());
+      setRides((prev) => {
+        const idx = prev.findIndex((existing) => existing.id === r.id);
+        const mapped: RideMonitorItem = {
+          id: r.id,
+          passengerName: r.passenger?.name || prev[idx]?.passengerName || 'Passenger',
+          driverId: r.driverId || r.driver?.id || prev[idx]?.driverId,
+          driverName: r.driver?.name || prev[idx]?.driverName,
+          originAddress: r.originAddress || prev[idx]?.originAddress || '',
+          destAddress: r.destAddress || prev[idx]?.destAddress || '',
+          originLat: r.originLat !== undefined ? Number(r.originLat) : prev[idx]?.originLat,
+          originLng: r.originLng !== undefined ? Number(r.originLng) : prev[idx]?.originLng,
+          destLat: r.destLat !== undefined ? Number(r.destLat) : prev[idx]?.destLat,
+          destLng: r.destLng !== undefined ? Number(r.destLng) : prev[idx]?.destLng,
+          fareZar: Number(r.fare ?? prev[idx]?.fareZar ?? 0),
+          vehicleClass: r.vehicleClass || prev[idx]?.vehicleClass || 'standard',
+          status: r.status,
+          paymentMethod: r.paymentMethod || prev[idx]?.paymentMethod || 'cash',
+          createdAt: r.createdAt || prev[idx]?.createdAt || new Date().toISOString(),
+        };
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = mapped;
+          return next;
+        }
+        return [mapped, ...prev];
+      });
+    });
+
+    socket.on('safety:emergency_sos', (a: any) => {
+      if (!a?.alertId && !a?.id) return;
+      setLastTelemetryAt(Date.now());
+      const alertItem: SosAlertItem = {
+        id: a.alertId || a.id,
+        userName: a.userName || 'HIKERS User',
+        userPhone: a.userPhone || '',
+        userRole: a.userRole || 'passenger',
+        latitude: Number(a.latitude || -26.1989),
+        longitude: Number(a.longitude || 28.0289),
+        incidentDetails: a.incidentDetails || 'EMERGENCY SOS BEACON TRIGGERED',
+        status: 'triggered',
+        createdAt: a.timestamp || new Date().toISOString(),
+      };
+      setSosAlerts((prev) => [alertItem, ...prev.filter((s) => s.id !== alertItem.id)]);
+    });
+
+    socket.on('safety:alert_updated', (updated: any) => {
+      if (!updated?.id) return;
+      setSosAlerts((prev) =>
+        prev.map((a) => (a.id === updated.id ? { ...a, status: updated.status } : a)),
+      );
+    });
+
     const pollTimer = window.setInterval(() => {
       syncFromBackend();
     }, 15000);
 
     return () => {
       window.clearInterval(pollTimer);
+      setSocketConnected(false);
       socket.disconnect();
     };
+  }, [adminSession]);
+
+  // Smooth real-time GPS simulation tick for local seeded demo fleet nodes only
+  useEffect(() => {
+    if (!adminSession) return;
+    const simTimer = window.setInterval(() => {
+      setDrivers((prev) =>
+        prev.map((drv, idx) => {
+          if (!drv.id.startsWith('drv-') || !drv.isOnline) return drv;
+          const phase = Date.now() / 4000 + idx * 1.4;
+          const dLat = Math.sin(phase) * 0.00045;
+          const dLng = Math.cos(phase) * 0.00045;
+          const heading = Math.round(((Math.atan2(dLng, dLat) * 180) / Math.PI + 360) % 360);
+          return {
+            ...drv,
+            lat: drv.lat + dLat,
+            lng: drv.lng + dLng,
+            heading,
+            speed: drv.status === 'on_trip' ? 48 : 26,
+            updatedAt: Date.now(),
+          };
+        }),
+      );
+      setLastTelemetryAt(Date.now());
+    }, 3000);
+    return () => window.clearInterval(simTimer);
   }, [adminSession]);
 
   const handleLoginSuccess = (session: AdminSession) => {
@@ -814,7 +966,15 @@ export default function App() {
           {/* Tab Views */}
           {currentTab === 'fleet' && (
             <div className="space-y-4">
-              <FleetMap drivers={drivers} onRefresh={syncFromBackend} />
+              <FleetMap
+                drivers={drivers}
+                rides={rides}
+                sosAlerts={sosAlerts}
+                socketConnected={socketConnected}
+                lastTelemetryAt={lastTelemetryAt}
+                onRefresh={syncFromBackend}
+                onOpenSosTab={() => setCurrentTab('sos')}
+              />
             </div>
           )}
 

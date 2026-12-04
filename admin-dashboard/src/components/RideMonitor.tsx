@@ -4,9 +4,14 @@ import { Navigation, Clock, ArrowRight, Search } from 'lucide-react';
 export interface RideMonitorItem {
   id: string;
   passengerName: string;
+  driverId?: string;
   driverName?: string;
   originAddress: string;
   destAddress: string;
+  originLat?: number;
+  originLng?: number;
+  destLat?: number;
+  destLng?: number;
   fareZar: number;
   vehicleClass: string;
   status: string;
