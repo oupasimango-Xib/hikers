@@ -4,9 +4,11 @@ import 'leaflet/dist/leaflet.css';
 import {
   Compass,
   Crosshair,
+  ExternalLink,
   Eye,
   KeyRound,
   Layers,
+  MapPin,
   Maximize2,
   Navigation,
   RefreshCw,
@@ -50,7 +52,7 @@ interface FleetMapProps {
 }
 
 type FleetRegion = 'all' | 'limpopo' | 'johannesburg' | 'pretoria' | 'coastal';
-type LeafletStyle = 'dark' | 'street';
+type MapDisplayMode = 'google' | 'street' | 'dark';
 
 const DARK_GOOGLE_MAP_STYLES = [
   { elementType: 'geometry', stylers: [{ color: '#0f172a' }] },
@@ -68,9 +70,9 @@ const REGION_CONFIGS: Record<
   all: {
     label: 'All SA',
     name: 'National SA Telemetry (LP • JHB • PTA • CPT)',
-    centerLat: -26.8,
-    centerLng: 26.8,
-    zoom: 6,
+    centerLat: -26.2041,
+    centerLng: 28.0473,
+    zoom: 11,
   },
   limpopo: {
     label: 'Limpopo (LP)',
@@ -82,15 +84,15 @@ const REGION_CONFIGS: Record<
   johannesburg: {
     label: 'Johannesburg (GP)',
     name: 'Johannesburg / Sandton Hub',
-    centerLat: -26.185,
-    centerLng: 28.045,
+    centerLat: -26.1952,
+    centerLng: 28.0345,
     zoom: 12,
   },
   pretoria: {
     label: 'Pretoria (PTA)',
     name: 'Pretoria / Tshwane Hub',
-    centerLat: -25.755,
-    centerLng: 28.235,
+    centerLat: -25.7479,
+    centerLng: 28.2293,
     zoom: 12,
   },
   coastal: {
@@ -140,7 +142,20 @@ export const FleetMap: React.FC<FleetMapProps> = ({
   const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
   const [followDriverId, setFollowDriverId] = useState<string | null>(null);
   const [activeRegion, setActiveRegion] = useState<FleetRegion>('all');
-  const [tileStyle, setTileStyle] = useState<LeafletStyle>('dark');
+  // Default to Google Map view just like PassengerMap, with 1-click Live Markers overlay modes
+  const [mapMode, setMapMode] = useState<MapDisplayMode>('google');
+  const [focusTarget, setFocusTarget] = useState<{
+    lat: number;
+    lng: number;
+    zoom: number;
+    label: string;
+  }>(() => ({
+    lat: REGION_CONFIGS.all.centerLat,
+    lng: REGION_CONFIGS.all.centerLng,
+    zoom: REGION_CONFIGS.all.zoom,
+    label: REGION_CONFIGS.all.name,
+  }));
+
   const [showRides, setShowRides] = useState(true);
   const [showSos, setShowSos] = useState(true);
   const [showRoster, setShowRoster] = useState(true);
@@ -150,13 +165,13 @@ export const FleetMap: React.FC<FleetMapProps> = ({
   const [mapsSdkReady, setMapsSdkReady] = useState(false);
   const [mapsSdkError, setMapsSdkError] = useState<string | null>(null);
 
-  // Google Maps refs
+  // Google Maps JS SDK refs
   const gmapContainerRef = useRef<HTMLDivElement | null>(null);
   const gmapInstanceRef = useRef<any>(null);
   const gmapMarkersRef = useRef<Record<string, any>>({});
   const gmapOverlaysRef = useRef<any[]>([]);
 
-  // Leaflet live map refs (active whenever Google Maps JS SDK is not loaded)
+  // Leaflet live multi-marker overlay refs
   const leafletContainerRef = useRef<HTMLDivElement | null>(null);
   const leafletMapRef = useRef<L.Map | null>(null);
   const leafletTileLayerRef = useRef<L.TileLayer | null>(null);
@@ -167,6 +182,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
   const leafletDriverMarkersRef = useRef<Record<string, L.Marker>>({});
 
   const usingGoogleSdk = Boolean(apiKey && !mapsSdkError);
+  const usingLeaflet = !usingGoogleSdk && mapMode !== 'google';
   const currentRegion = REGION_CONFIGS[activeRegion];
 
   const cityDrivers = useMemo(
@@ -201,13 +217,13 @@ export const FleetMap: React.FC<FleetMapProps> = ({
     [sosAlerts],
   );
 
-  // Initialize Leaflet Map whenever Google Maps SDK is not active
+  // Initialize Leaflet Map only when user toggles a multi-marker Leaflet layer (Street / Dark)
   useEffect(() => {
-    if (usingGoogleSdk || !leafletContainerRef.current) return;
+    if (!usingLeaflet || !leafletContainerRef.current) return;
 
     const map = L.map(leafletContainerRef.current, {
-      center: [currentRegion.centerLat, currentRegion.centerLng],
-      zoom: currentRegion.zoom,
+      center: [focusTarget.lat, focusTarget.lng],
+      zoom: activeRegion === 'all' ? 6 : focusTarget.zoom,
       zoomControl: false,
       attributionControl: true,
     });
@@ -234,12 +250,12 @@ export const FleetMap: React.FC<FleetMapProps> = ({
       map.remove();
       leafletMapRef.current = null;
     };
-  }, [usingGoogleSdk]);
+  }, [usingLeaflet]);
 
-  // Switch Leaflet Base Tile Layer (Keyless Esri Dark Ops vs Street Map — zero API key required)
+  // Switch Leaflet Base Tile Layer (Keyless Esri Street Map vs Dark Ops)
   useEffect(() => {
     const map = leafletMapRef.current;
-    if (!map || usingGoogleSdk) return;
+    if (!map || !usingLeaflet) return;
 
     if (leafletTileLayerRef.current) {
       map.removeLayer(leafletTileLayerRef.current);
@@ -250,20 +266,14 @@ export const FleetMap: React.FC<FleetMapProps> = ({
       leafletRefLayerRef.current = null;
     }
 
-    if (tileStyle === 'dark') {
+    if (mapMode === 'dark') {
       const darkBase = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-        {
-          attribution: 'Tiles &copy; Esri',
-          maxZoom: 16,
-        },
+        { attribution: 'Tiles &copy; Esri', maxZoom: 16 },
       );
       const darkLabels = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-        {
-          attribution: 'Labels &copy; Esri',
-          maxZoom: 16,
-        },
+        { attribution: 'Labels &copy; Esri', maxZoom: 16 },
       );
       darkBase.addTo(map);
       darkLabels.addTo(map);
@@ -272,17 +282,14 @@ export const FleetMap: React.FC<FleetMapProps> = ({
     } else {
       const streetLayer = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-        {
-          attribution: 'Tiles &copy; Esri',
-          maxZoom: 18,
-        },
+        { attribution: 'Tiles &copy; Esri', maxZoom: 18 },
       );
       streetLayer.addTo(map);
       leafletTileLayerRef.current = streetLayer;
     }
-  }, [tileStyle, usingGoogleSdk]);
+  }, [mapMode, usingLeaflet]);
 
-  // Load Google Maps SDK if an API key exists
+  // Load Google Maps JS SDK when an API key exists
   useEffect(() => {
     if (!apiKey) {
       setMapsSdkReady(false);
@@ -295,7 +302,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
         if (cancelled || !gmapContainerRef.current) return;
         const map = new gmaps.Map(gmapContainerRef.current, {
           center: { lat: currentRegion.centerLat, lng: currentRegion.centerLng },
-          zoom: currentRegion.zoom,
+          zoom: activeRegion === 'all' ? 6 : currentRegion.zoom,
           styles: DARK_GOOGLE_MAP_STYLES,
           mapTypeControl: false,
           streetViewControl: false,
@@ -317,51 +324,70 @@ export const FleetMap: React.FC<FleetMapProps> = ({
     };
   }, [apiKey]);
 
-  // Pan & zoom smoothly when switching regional hubs
-  const focusCoordinates = (lat: number, lng: number, zoom = 14) => {
+  const focusCoordinates = (lat: number, lng: number, zoom = 14, label?: string) => {
+    setFocusTarget({
+      lat,
+      lng,
+      zoom,
+      label: label || `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+    });
     if (usingGoogleSdk && gmapInstanceRef.current) {
       gmapInstanceRef.current.panTo({ lat, lng });
       gmapInstanceRef.current.setZoom(zoom);
       return;
     }
-    if (leafletMapRef.current) {
+    if (usingLeaflet && leafletMapRef.current) {
       leafletMapRef.current.flyTo([lat, lng], zoom, { duration: 0.7 });
     }
   };
 
   useEffect(() => {
     setFollowDriverId(null);
+    setFocusTarget({
+      lat: currentRegion.centerLat,
+      lng: currentRegion.centerLng,
+      zoom: currentRegion.zoom,
+      label: currentRegion.name,
+    });
     if (usingGoogleSdk && mapsSdkReady && gmapInstanceRef.current) {
       gmapInstanceRef.current.setCenter({
         lat: currentRegion.centerLat,
         lng: currentRegion.centerLng,
       });
-      gmapInstanceRef.current.setZoom(currentRegion.zoom);
+      gmapInstanceRef.current.setZoom(activeRegion === 'all' ? 6 : currentRegion.zoom);
       return;
     }
-    if (!usingGoogleSdk && leafletMapRef.current) {
-      leafletMapRef.current.flyTo([currentRegion.centerLat, currentRegion.centerLng], currentRegion.zoom, {
-        duration: 0.7,
-      });
+    if (usingLeaflet && leafletMapRef.current) {
+      leafletMapRef.current.flyTo(
+        [currentRegion.centerLat, currentRegion.centerLng],
+        activeRegion === 'all' ? 6 : currentRegion.zoom,
+        { duration: 0.7 },
+      );
     }
-  }, [activeRegion, mapsSdkReady, usingGoogleSdk]);
+  }, [activeRegion, mapsSdkReady, usingGoogleSdk, usingLeaflet]);
 
-  // Auto-follow selected driver as GPS telemetry updates
+  // Auto-follow selected driver as live GPS updates arrive
   useEffect(() => {
     if (!followDriverId) return;
     const target = drivers.find((d) => d.id === followDriverId);
     if (!target) return;
+    setFocusTarget((prev) => ({
+      ...prev,
+      lat: target.lat,
+      lng: target.lng,
+      label: `${target.name} (${target.vehiclePlate})`,
+    }));
     if (usingGoogleSdk && gmapInstanceRef.current) {
       gmapInstanceRef.current.panTo({ lat: target.lat, lng: target.lng });
-    } else if (!usingGoogleSdk && leafletMapRef.current) {
+    } else if (usingLeaflet && leafletMapRef.current) {
       leafletMapRef.current.panTo([target.lat, target.lng], { animate: true });
     }
-  }, [drivers, followDriverId, usingGoogleSdk]);
+  }, [drivers, followDriverId, usingGoogleSdk, usingLeaflet]);
 
-  // Sync Leaflet Driver Markers cleanly without recreating unchanged DOM nodes
+  // Sync Leaflet Driver Markers
   useEffect(() => {
     const layerGroup = leafletDriversLayerRef.current;
-    if (usingGoogleSdk || !layerGroup) return;
+    if (!usingLeaflet || !layerGroup) return;
 
     const activeIds = new Set(cityDrivers.map((d) => d.id));
     Object.keys(leafletDriverMarkersRef.current).forEach((id) => {
@@ -406,12 +432,12 @@ export const FleetMap: React.FC<FleetMapProps> = ({
         leafletDriverMarkersRef.current[driver.id] = marker;
       }
     });
-  }, [cityDrivers, selectedDriverId, usingGoogleSdk]);
+  }, [cityDrivers, selectedDriverId, usingLeaflet]);
 
   // Sync Leaflet Active Rides Polylines & Pickup/Dropoff Pins
   useEffect(() => {
     const layerGroup = leafletRidesLayerRef.current;
-    if (usingGoogleSdk || !layerGroup) return;
+    if (!usingLeaflet || !layerGroup) return;
 
     layerGroup.clearLayers();
     if (!showRides) return;
@@ -466,12 +492,12 @@ export const FleetMap: React.FC<FleetMapProps> = ({
         destMarker.addTo(layerGroup);
       }
     });
-  }, [liveRides, showRides, usingGoogleSdk]);
+  }, [liveRides, showRides, usingLeaflet]);
 
   // Sync Leaflet SOS Emergency Beacons
   useEffect(() => {
     const layerGroup = leafletSosLayerRef.current;
-    if (usingGoogleSdk || !layerGroup) return;
+    if (!usingLeaflet || !layerGroup) return;
 
     layerGroup.clearLayers();
     if (!showSos) return;
@@ -510,9 +536,9 @@ export const FleetMap: React.FC<FleetMapProps> = ({
       );
       marker.addTo(layerGroup);
     });
-  }, [activeSosAlerts, showSos, usingGoogleSdk]);
+  }, [activeSosAlerts, showSos, usingLeaflet]);
 
-  // Live update Google Maps SDK Markers, Trips & SOS when SDK key is configured
+  // Sync Google Maps JS SDK Markers, Trips & SOS when SDK key is configured
   useEffect(() => {
     const map = gmapInstanceRef.current;
     const gmaps = window.google?.maps;
@@ -630,9 +656,16 @@ export const FleetMap: React.FC<FleetMapProps> = ({
       return;
     }
 
-    if (leafletMapRef.current) {
+    if (usingLeaflet && leafletMapRef.current) {
       leafletMapRef.current.fitBounds(L.latLngBounds(points), { padding: [45, 45], maxZoom: 14 });
+      return;
     }
+
+    setMapMode('street');
+  };
+
+  const cycleMapMode = () => {
+    setMapMode((prev) => (prev === 'google' ? 'street' : prev === 'street' ? 'dark' : 'google'));
   };
 
   const handleSaveApiKey = (e: React.FormEvent) => {
@@ -641,6 +674,8 @@ export const FleetMap: React.FC<FleetMapProps> = ({
     setApiKey(keyDraft.trim());
     setShowKeyPrompt(false);
   };
+
+  const googleEmbedUrl = `https://maps.google.com/maps?q=${focusTarget.lat},${focusTarget.lng}&z=${focusTarget.zoom}&output=embed`;
 
   return (
     <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden flex flex-col h-[680px] shadow-2xl relative">
@@ -712,11 +747,17 @@ export const FleetMap: React.FC<FleetMapProps> = ({
           {!usingGoogleSdk && (
             <button
               type="button"
-              onClick={() => setTileStyle((s) => (s === 'dark' ? 'street' : 'dark'))}
+              onClick={cycleMapMode}
               className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5"
             >
               <Layers className="w-3.5 h-3.5 text-amber-400" />
-              <span>{tileStyle === 'dark' ? 'Dark Ops' : 'Street Map'}</span>
+              <span>
+                {mapMode === 'google'
+                  ? 'Google Map'
+                  : mapMode === 'street'
+                  ? 'Fleet Overlay (Street)'
+                  : 'Fleet Overlay (Dark)'}
+              </span>
             </button>
           )}
 
@@ -745,7 +786,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
             className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-amber-400 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1"
           >
             <KeyRound className="w-3.5 h-3.5" />
-            <span>{mapsSdkReady ? 'Google Live' : 'Google Key'}</span>
+            <span>{mapsSdkReady ? 'Maps Key Active' : 'Google Maps Key'}</span>
           </button>
 
           {onRefresh && (
@@ -781,7 +822,13 @@ export const FleetMap: React.FC<FleetMapProps> = ({
                   type="button"
                   onClick={() => {
                     setFollowDriverId(null);
-                    focusCoordinates(alert.latitude, alert.longitude, 15);
+                    setSelectedDriverId(null);
+                    focusCoordinates(
+                      alert.latitude,
+                      alert.longitude,
+                      15,
+                      `SOS • ${alert.userName}`,
+                    );
                   }}
                   className="w-full text-left p-3 bg-rose-950/30 hover:bg-rose-950/50 transition"
                 >
@@ -804,7 +851,13 @@ export const FleetMap: React.FC<FleetMapProps> = ({
                   onClick={() => {
                     if (typeof ride.originLat === 'number' && typeof ride.originLng === 'number') {
                       setFollowDriverId(null);
-                      focusCoordinates(ride.originLat, ride.originLng, 14);
+                      setSelectedDriverId(null);
+                      focusCoordinates(
+                        ride.originLat,
+                        ride.originLng,
+                        14,
+                        `Trip: ${ride.passengerName} → ${ride.destAddress}`,
+                      );
                     }
                   }}
                   className="w-full text-left p-3 hover:bg-slate-800/50 transition disabled:opacity-50"
@@ -835,7 +888,12 @@ export const FleetMap: React.FC<FleetMapProps> = ({
                     type="button"
                     onClick={() => {
                       setSelectedDriverId(driver.id);
-                      focusCoordinates(driver.lat, driver.lng, 14);
+                      focusCoordinates(
+                        driver.lat,
+                        driver.lng,
+                        15,
+                        `${driver.name} (${driver.vehiclePlate})`,
+                      );
                     }}
                     className={`w-full text-left p-3 transition flex items-center justify-between gap-2 ${
                       isSelected ? 'bg-amber-500/10' : 'hover:bg-slate-800/60'
@@ -870,30 +928,57 @@ export const FleetMap: React.FC<FleetMapProps> = ({
           </aside>
         )}
 
-        <div className="relative flex-1 bg-slate-950 overflow-hidden select-none">
+        <div className="relative flex-1 bg-[#eaeef3] overflow-hidden select-none">
           {usingGoogleSdk ? (
             <div ref={gmapContainerRef} className="w-full h-full" />
+          ) : mapMode === 'google' ? (
+            <iframe
+              title={`HIKERS Google Fleet Map - ${focusTarget.label}`}
+              src={googleEmbedUrl}
+              className="w-full h-full border-0"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+            />
           ) : (
             <div ref={leafletContainerRef} className="w-full h-full hikers-leaflet-map" />
           )}
+
+          {/* Top Floating Status Pill (matching PassengerMap) */}
+          <div className="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 z-20">
+            <div className="pointer-events-auto bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl border border-slate-200 shadow-sm flex flex-wrap items-center gap-2 text-xs text-slate-700">
+              <MapPin className="w-3.5 h-3.5 text-amber-500" />
+              <span className="font-bold text-slate-900 truncate max-w-[260px]">
+                {usingGoogleSdk ? 'Live Google Maps' : focusTarget.label}
+              </span>
+              <span className="text-slate-300">|</span>
+              <span className="text-emerald-700 font-bold flex items-center gap-1">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    socketConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                  }`}
+                />
+                {cityDrivers.filter((d) => d.isOnline).length} live cars
+              </span>
+            </div>
+          </div>
 
           {/* API Key Prompt */}
           {showKeyPrompt && (
             <form
               onSubmit={handleSaveApiKey}
-              className="absolute top-4 left-4 z-30 w-80 max-w-[90%] bg-slate-900/95 backdrop-blur border border-slate-700 rounded-xl p-4 shadow-2xl space-y-2 text-xs"
+              className="absolute top-14 right-3 z-30 w-80 max-w-[90%] bg-slate-950/95 backdrop-blur border border-slate-700 rounded-xl p-4 shadow-2xl space-y-2 text-xs text-white"
             >
-              <p className="font-bold text-amber-400">Optional Google Maps JS SDK Key</p>
+              <p className="font-bold text-amber-400">Enable Full Google Maps SDK</p>
               <p className="text-[11px] text-slate-300">
-                Live Leaflet map uses keyless Esri tiles automatically. Add a key here (or <code className="text-amber-300">VITE_GOOGLE_MAPS_API_KEY</code>) only if you want Google Maps JS SDK.
+                Paste a Google Maps JavaScript API key (or set <code className="text-amber-300">VITE_GOOGLE_MAPS_API_KEY</code> in <code className="text-amber-300">.env</code>) for native moving markers &amp; turn-by-turn routes.
               </p>
               {mapsSdkError && <p className="text-[11px] text-rose-400">{mapsSdkError}</p>}
               <input
                 type="text"
                 value={keyDraft}
                 onChange={(e) => setKeyDraft(e.target.value)}
-                placeholder="AIzaSy... (leave empty for Leaflet)"
-                className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-white"
+                placeholder="AIzaSy..."
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-white"
               />
               <div className="flex justify-end gap-2">
                 <button
@@ -901,39 +986,47 @@ export const FleetMap: React.FC<FleetMapProps> = ({
                   onClick={() => setShowKeyPrompt(false)}
                   className="px-2.5 py-1 rounded bg-slate-800 text-slate-300"
                 >
-                  Close
+                  Cancel
                 </button>
                 <button
                   type="submit"
                   className="px-3 py-1 rounded bg-amber-500 text-slate-950 font-bold"
                 >
-                  Apply
+                  Save Key
                 </button>
               </div>
             </form>
           )}
 
-          {/* Telemetry Status Overlay */}
-          <div className="absolute bottom-4 left-4 bg-slate-900/90 backdrop-blur px-3 py-1.5 rounded-lg border border-slate-700/80 text-[11px] text-slate-300 flex items-center gap-2 z-20 pointer-events-none">
-            <Compass className="w-3.5 h-3.5 text-amber-400 animate-spin" style={{ animationDuration: '8s' }} />
-            <span>{currentRegion.name}</span>
-            <span className="text-slate-600">|</span>
-            <span className="text-emerald-400 font-mono">
-              {usingGoogleSdk ? 'Google Maps SDK' : tileStyle === 'dark' ? 'Dark Ops Live' : 'Street Map Live'}
+          {/* Bottom-Left Coordinates & Open Google Maps Pill (matching PassengerMap) */}
+          <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur px-3 py-1.5 rounded-lg border border-slate-200 shadow-sm text-[11px] text-slate-700 flex items-center gap-2 z-20">
+            <Compass className="w-3.5 h-3.5 text-amber-500 animate-spin" style={{ animationDuration: '8s' }} />
+            <span className="font-mono font-semibold text-slate-800">
+              {focusTarget.lat.toFixed(4)}, {focusTarget.lng.toFixed(4)}
             </span>
             {lastTelemetryAt && (
               <>
-                <span className="text-slate-600">|</span>
-                <span className="font-mono text-slate-400">
+                <span className="text-slate-300">|</span>
+                <span className="font-mono text-slate-500">
                   Ping {new Date(lastTelemetryAt).toLocaleTimeString()}
                 </span>
               </>
             )}
+            <span className="text-slate-300">|</span>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${focusTarget.lat},${focusTarget.lng}`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-blue-600 hover:underline font-semibold flex items-center gap-1"
+            >
+              <span>Open Google Maps</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
           </div>
 
           {/* Selected Driver Drawer */}
           {selectedDriver && (
-            <div className="absolute top-4 right-4 w-72 bg-slate-900/95 backdrop-blur-md rounded-xl border border-slate-700 p-4 shadow-2xl z-30">
+            <div className="absolute top-14 right-4 w-72 bg-slate-900/95 backdrop-blur-md rounded-xl border border-slate-700 p-4 shadow-2xl z-30">
               <div className="flex items-start justify-between pb-3 border-b border-slate-800">
                 <div>
                   <h4 className="font-bold text-slate-100 text-sm">{selectedDriver.name}</h4>
@@ -1017,7 +1110,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
             <button
               type="button"
               onClick={onOpenSosTab}
-              className="absolute bottom-4 right-14 z-20 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shadow-lg flex items-center gap-1.5 animate-pulse"
+              className="absolute bottom-3 right-14 z-20 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shadow-lg flex items-center gap-1.5 animate-pulse"
             >
               <ShieldAlert className="w-3.5 h-3.5" />
               <span>{activeSosAlerts.length} Active SOS → Open Desk</span>
