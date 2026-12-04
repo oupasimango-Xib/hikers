@@ -282,6 +282,57 @@ class AuthService {
       'vehicleClass': 'standard',
       'isOnline': false,
     },
+    '+27821110006': {
+      'id': 'seed-driver-kabelo',
+      'phone': '+27821110006',
+      'name': 'Kabelo Mampa',
+      'email': 'kabelo.polokwane@hikers.co.za',
+      'saIdNumber': '9108245214082',
+      'role': 'driver',
+      'verificationStatus': 'verified',
+      'licenseNumber': 'ZA-DL-614509-LP',
+      'prdpNumber': 'PRDP-LP-2026-304',
+      'vehicleMake': 'Toyota',
+      'vehicleModel': 'Corolla Quest (Polokwane)',
+      'vehiclePlate': 'LP 412-890',
+      'vehicleColor': 'White',
+      'vehicleClass': 'standard',
+      'isOnline': true,
+    },
+    '+27821110007': {
+      'id': 'seed-driver-mpho',
+      'phone': '+27821110007',
+      'name': 'Mpho Chauke',
+      'email': 'mpho.pretoria@hikers.co.za',
+      'saIdNumber': '8711035412088',
+      'role': 'driver',
+      'verificationStatus': 'verified',
+      'licenseNumber': 'ZA-DL-509812-GP',
+      'prdpNumber': 'PRDP-GP-2026-718',
+      'vehicleMake': 'Suzuki',
+      'vehicleModel': 'Ertiga XL (Pretoria)',
+      'vehiclePlate': 'GP 718-304',
+      'vehicleColor': 'Silver',
+      'vehicleClass': 'xl',
+      'isOnline': true,
+    },
+    '+27821110008': {
+      'id': 'seed-driver-rendani',
+      'phone': '+27821110008',
+      'name': 'Rendani Netshivhazwaulu',
+      'email': 'rendani.venda@gmail.com',
+      'saIdNumber': '9306195321081',
+      'role': 'driver',
+      'verificationStatus': 'submitted',
+      'licenseNumber': 'ZA-DL-881230-LP',
+      'prdpNumber': 'PRDP-LP-2026-512',
+      'vehicleMake': 'Toyota',
+      'vehicleModel': 'Hilux Bakkie (Thohoyandou)',
+      'vehiclePlate': 'LP 908-311',
+      'vehicleColor': 'Grey',
+      'vehicleClass': 'bakkie',
+      'isOnline': false,
+    },
   };
 
   /// Normalize South African phone formats (e.g. "082 123 4567" -> "+27821234567")
@@ -867,13 +918,191 @@ class TripRecord {
   }
 }
 
+class SaRouteOption {
+  final String id;
+  final String region;
+  final String origin;
+  final String dest;
+  final double distanceKm;
+
+  const SaRouteOption({
+    required this.id,
+    required this.region,
+    required this.origin,
+    required this.dest,
+    required this.distanceKm,
+  });
+
+  String get label => '$origin -> $dest (${distanceKm.toStringAsFixed(1)} km)';
+
+  double get fareMultiplier => distanceKm <= 4.2 ? 1.0 : (0.35 + distanceKm * 0.175);
+}
+
+class SaServiceRegions {
+  static const List<String> zones = [
+    'All Areas',
+    'Limpopo',
+    'Johannesburg',
+    'Pretoria',
+    'Other SA',
+  ];
+
+  static const List<SaRouteOption> routes = [
+    SaRouteOption(
+      id: 'lp-polokwane-mall',
+      region: 'Limpopo',
+      origin: 'Polokwane CBD',
+      dest: 'Mall of the North',
+      distanceKm: 6.8,
+    ),
+    SaRouteOption(
+      id: 'lp-mankweng-plk',
+      region: 'Limpopo',
+      origin: 'Mankweng (UL Turfloop)',
+      dest: 'Polokwane Peter Mokaba',
+      distanceKm: 28.0,
+    ),
+    SaRouteOption(
+      id: 'lp-thohoyandou',
+      region: 'Limpopo',
+      origin: 'Thohoyandou CBD',
+      dest: 'UNIVEN / Sibasa',
+      distanceKm: 5.4,
+    ),
+    SaRouteOption(
+      id: 'lp-tzaneen',
+      region: 'Limpopo',
+      origin: 'Tzaneen Lifestyle Mall',
+      dest: 'Nkowankowa Township',
+      distanceKm: 14.5,
+    ),
+    SaRouteOption(
+      id: 'jhb-sandton-rosebank',
+      region: 'Johannesburg',
+      origin: 'Sandton Gautrain',
+      dest: 'Rosebank Mall',
+      distanceKm: 4.2,
+    ),
+    SaRouteOption(
+      id: 'jhb-rosebank-ortambo',
+      region: 'Johannesburg',
+      origin: 'Rosebank Station',
+      dest: 'O.R. Tambo Airport',
+      distanceKm: 22.5,
+    ),
+    SaRouteOption(
+      id: 'jhb-soweto-cbd',
+      region: 'Johannesburg',
+      origin: 'Maponya Mall Soweto',
+      dest: 'Johannesburg CBD',
+      distanceKm: 18.4,
+    ),
+    SaRouteOption(
+      id: 'pta-hatfield-menlyn',
+      region: 'Pretoria',
+      origin: 'Hatfield Gautrain',
+      dest: 'Menlyn Maine Pretoria',
+      distanceKm: 7.4,
+    ),
+    SaRouteOption(
+      id: 'pta-cbd-centurion',
+      region: 'Pretoria',
+      origin: 'Pretoria CBD',
+      dest: 'Centurion Mall',
+      distanceKm: 14.2,
+    ),
+    SaRouteOption(
+      id: 'pta-soshanguve',
+      region: 'Pretoria',
+      origin: 'Soshanguve Crossing',
+      dest: 'Wonderpark / PTA North',
+      distanceKm: 21.0,
+    ),
+    SaRouteOption(
+      id: 'sa-cpt-waterfront',
+      region: 'Other SA',
+      origin: 'V&A Waterfront',
+      dest: 'Cape Town CBD',
+      distanceKm: 3.1,
+    ),
+    SaRouteOption(
+      id: 'sa-dbn-umhlanga',
+      region: 'Other SA',
+      origin: 'Durban Umhlanga Rocks',
+      dest: 'King Shaka Airport',
+      distanceKm: 17.2,
+    ),
+  ];
+
+  static List<SaRouteOption> routesForZone(String zone) {
+    if (zone == 'All Areas' || zone == 'Custom') return routes;
+    final filtered = routes.where((r) => r.region == zone).toList();
+    return filtered.isEmpty ? routes : filtered;
+  }
+
+  static Map<String, String> driverForRegion(String region) {
+    switch (region) {
+      case 'Limpopo':
+        return {
+          'name': 'Kabelo Mampa',
+          'vehicle': 'Toyota Corolla Quest',
+          'plate': 'LP 412-890',
+          'hub': 'Polokwane / Limpopo',
+        };
+      case 'Pretoria':
+        return {
+          'name': 'Mpho Chauke',
+          'vehicle': 'Suzuki Ertiga XL',
+          'plate': 'GP 718-304 (PTA)',
+          'hub': 'Hatfield / Pretoria',
+        };
+      case 'Other SA':
+        return {
+          'name': 'Pieter van der Merwe',
+          'vehicle': 'Toyota Rumion',
+          'plate': 'CA 394-821',
+          'hub': 'National Dispatch',
+        };
+      default:
+        return {
+          'name': 'Sipho Ndlovu',
+          'vehicle': 'Toyota Corolla Quest',
+          'plate': 'GP 849-210',
+          'hub': 'Sandton / Johannesburg',
+        };
+    }
+  }
+}
+
 class TripHistoryStore {
   static const String _key = 'hikers_trip_history_v1';
 
   static final List<TripRecord> _defaultTrips = [
     const TripRecord(
+      id: 'HIK-8520',
+      routeLabel: 'Polokwane CBD -> Mall of the North',
+      vehicleClass: 'Standard',
+      paymentMethod: 'cash',
+      fareZar: 74.0,
+      counterpartName: 'Kabelo Mampa',
+      status: 'COMPLETED',
+      rating: 5,
+      timestamp: 'Today, 08:25',
+    ),
+    const TripRecord(
+      id: 'HIK-8488',
+      routeLabel: 'Hatfield Gautrain -> Menlyn Maine Pretoria',
+      vehicleClass: 'XL',
+      paymentMethod: 'ozow',
+      fareZar: 135.0,
+      counterpartName: 'Mpho Chauke',
+      status: 'COMPLETED',
+      rating: 5,
+      timestamp: 'Yesterday, 19:10',
+    ),
+    const TripRecord(
       id: 'HIK-8410',
-      routeLabel: 'Sandton Gautrain → Rosebank Mall',
+      routeLabel: 'Sandton Gautrain -> Rosebank Mall',
       vehicleClass: 'Standard',
       paymentMethod: 'ozow',
       fareZar: 48.0,
@@ -881,17 +1110,6 @@ class TripHistoryStore {
       status: 'COMPLETED',
       rating: 5,
       timestamp: 'Yesterday, 17:40',
-    ),
-    const TripRecord(
-      id: 'HIK-8392',
-      routeLabel: 'Rosebank → O.R. Tambo Airport',
-      vehicleClass: 'Comfort',
-      paymentMethod: 'peach',
-      fareZar: 245.0,
-      counterpartName: 'Nomsa Khumalo',
-      status: 'COMPLETED',
-      rating: 5,
-      timestamp: 'Mon, 08:15',
     ),
   ];
 

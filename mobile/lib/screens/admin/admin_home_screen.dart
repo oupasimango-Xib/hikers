@@ -33,9 +33,17 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       'id': 'sos-001',
       'user': 'Naledi Sithole',
       'role': 'Passenger',
-      'location': 'Sandton Gautrain Station',
+      'location': 'Sandton Gautrain (Johannesburg)',
       'time': '2 mins ago',
       'status': 'active',
+    },
+    {
+      'id': 'sos-002',
+      'user': 'Kabelo Mampa',
+      'role': 'Driver',
+      'location': 'R71 Mankweng / Polokwane (Limpopo)',
+      'time': '14 mins ago',
+      'status': 'resolved',
     },
   ];
 
@@ -135,16 +143,30 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                           child: Image.asset('assets/logo.png', width: 26, height: 26, fit: BoxFit.cover),
                         ),
                         const SizedBox(width: 8),
-                        const Flexible(
-                          child: Text(
-                            'HIKERS ADMIN',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              color: Color(0xFFF59E0B),
-                              fontSize: 15,
-                              letterSpacing: 0.8,
-                            ),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'HIKERS ADMIN',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  color: Color(0xFFF59E0B),
+                                  fontSize: 15,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                              Text(
+                                'All SA • Limpopo, JHB & PTA',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Color(0xFF94A3B8),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],

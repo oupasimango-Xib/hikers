@@ -95,8 +95,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <div className="pt-4 border-t border-slate-800/80">
         <div className="p-3 bg-slate-800/40 rounded-lg border border-slate-700/50">
-          <p className="text-xs font-semibold text-slate-300">South Africa Region</p>
-          <p className="text-[11px] text-slate-400 mt-0.5">Johannesburg • Pretoria • Cape Town • Durban</p>
+          <p className="text-xs font-semibold text-slate-300">All South Africa Active</p>
+          <p className="text-[11px] text-slate-400 mt-0.5">Limpopo • Johannesburg • Pretoria • All SA</p>
           <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-emerald-400">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
             <span>PostGIS Cluster Active</span>

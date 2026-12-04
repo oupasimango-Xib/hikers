@@ -18,8 +18,11 @@ import { PassengerAuthGate, PassengerSession } from './components/PassengerAuthG
 const API_BASE = 'http://localhost:4000';
 const TRIPS_STORAGE_KEY = 'hikers_web_trips_v1';
 
+type ServiceRegion = 'Limpopo' | 'Johannesburg' | 'Pretoria' | 'Other SA';
+
 interface RouteOption {
   id: string;
+  region: ServiceRegion;
   label: string;
   originAddress: string;
   destAddress: string;
@@ -32,8 +35,45 @@ interface RouteOption {
 
 const SA_ROUTES: RouteOption[] = [
   {
+    id: 'lp-polokwane-mall',
+    region: 'Limpopo',
+    label: '[Limpopo] Polokwane CBD → Mall of the North (6.8 km)',
+    originAddress: 'Polokwane CBD, Limpopo',
+    destAddress: 'Mall of the North, R81, Polokwane',
+    originLat: -23.9045,
+    originLng: 29.4689,
+    destLat: -23.8654,
+    destLng: 29.5032,
+    distanceKm: 6.8,
+  },
+  {
+    id: 'lp-mankweng-plk',
+    region: 'Limpopo',
+    label: '[Limpopo] Mankweng / UL Turfloop → Polokwane CBD (28.0 km)',
+    originAddress: 'University of Limpopo, Mankweng',
+    destAddress: 'Peter Mokaba Stadium / Polokwane CBD',
+    originLat: -23.8888,
+    originLng: 29.7385,
+    destLat: -23.9045,
+    destLng: 29.4689,
+    distanceKm: 28.0,
+  },
+  {
+    id: 'lp-thohoyandou',
+    region: 'Limpopo',
+    label: '[Limpopo] Thohoyandou CBD → UNIVEN / Sibasa (5.4 km)',
+    originAddress: 'Thohoyandou Mvusuludzo Centre, LP',
+    destAddress: 'University of Venda, Sibasa, LP',
+    originLat: -22.9761,
+    originLng: 30.4519,
+    destLat: -22.9781,
+    destLng: 30.4439,
+    distanceKm: 5.4,
+  },
+  {
     id: 'jhb-sandton-rosebank',
-    label: 'Sandton Gautrain → Rosebank Mall (4.2 km)',
+    region: 'Johannesburg',
+    label: '[Johannesburg] Sandton Gautrain → Rosebank Mall (4.2 km)',
     originAddress: 'Sandton Gautrain Station, JHB',
     destAddress: 'Rosebank Mall, Oxford Rd, JHB',
     originLat: -26.1076,
@@ -44,7 +84,8 @@ const SA_ROUTES: RouteOption[] = [
   },
   {
     id: 'jhb-rosebank-ortambo',
-    label: 'Rosebank → O.R. Tambo Airport (22.5 km)',
+    region: 'Johannesburg',
+    label: '[Johannesburg] Rosebank → O.R. Tambo Airport (22.5 km)',
     originAddress: 'Rosebank Gautrain Station, JHB',
     destAddress: 'O.R. Tambo International Airport, Kempton Park',
     originLat: -26.145,
@@ -54,8 +95,45 @@ const SA_ROUTES: RouteOption[] = [
     distanceKm: 22.5,
   },
   {
+    id: 'jhb-soweto-cbd',
+    region: 'Johannesburg',
+    label: '[Johannesburg] Maponya Mall Soweto → JHB CBD (18.4 km)',
+    originAddress: 'Maponya Mall, Klipspruit, Soweto',
+    destAddress: 'Gandhi Square, Johannesburg CBD',
+    originLat: -26.2597,
+    originLng: 27.9022,
+    destLat: -26.2041,
+    destLng: 28.0473,
+    distanceKm: 18.4,
+  },
+  {
+    id: 'pta-hatfield-menlyn',
+    region: 'Pretoria',
+    label: '[Pretoria] Hatfield Gautrain → Menlyn Maine (7.4 km)',
+    originAddress: 'Hatfield Gautrain Station, PTA',
+    destAddress: 'Menlyn Maine Central Square, PTA',
+    originLat: -25.7479,
+    originLng: 28.2379,
+    destLat: -25.7867,
+    destLng: 28.2797,
+    distanceKm: 7.4,
+  },
+  {
+    id: 'pta-cbd-centurion',
+    region: 'Pretoria',
+    label: '[Pretoria] Pretoria CBD → Centurion Mall (14.2 km)',
+    originAddress: 'Church Square, Pretoria CBD',
+    destAddress: 'Centurion Mall, Heuwel Ave, PTA',
+    originLat: -25.7461,
+    originLng: 28.1881,
+    destLat: -25.8594,
+    destLng: 28.1869,
+    distanceKm: 14.2,
+  },
+  {
     id: 'cpt-waterfront-cbd',
-    label: 'V&A Waterfront → Cape Town CBD (3.1 km)',
+    region: 'Other SA',
+    label: '[Other SA] V&A Waterfront → Cape Town CBD (3.1 km)',
     originAddress: 'V&A Waterfront, Cape Town',
     destAddress: 'Adderley St, Cape Town CBD',
     originLat: -33.9036,
@@ -65,6 +143,13 @@ const SA_ROUTES: RouteOption[] = [
     distanceKm: 3.1,
   },
 ];
+
+const REGION_DRIVERS: Record<ServiceRegion, { name: string; car: string; plate: string }> = {
+  Limpopo: { name: 'Kabelo Mampa', car: 'Toyota Corolla Quest', plate: 'LP 412-890' },
+  Johannesburg: { name: 'Sipho Ndlovu', car: 'Toyota Corolla Quest', plate: 'GP 849-210' },
+  Pretoria: { name: 'Mpho Chauke', car: 'Suzuki Ertiga XL', plate: 'GP 718-304 PTA' },
+  'Other SA': { name: 'Pieter van der Merwe', car: 'Toyota Rumion', plate: 'CA 394-821' },
+};
 
 interface FareEstimate {
   vehicleClass: 'standard' | 'comfort' | 'xl' | 'bakkie';
@@ -94,8 +179,30 @@ interface TripHistoryItem {
 
 const INITIAL_TRIPS: TripHistoryItem[] = [
   {
+    id: 'HIK-8520',
+    route: '[Limpopo] Polokwane CBD → Mall of the North (6.8 km)',
+    vehicleClass: 'Standard',
+    paymentMethod: 'cash',
+    driverName: 'Kabelo Mampa',
+    fareZar: 74,
+    rating: 5,
+    status: 'COMPLETED',
+    createdAt: 'Today, 08:25',
+  },
+  {
+    id: 'HIK-8488',
+    route: '[Pretoria] Hatfield Gautrain → Menlyn Maine (7.4 km)',
+    vehicleClass: 'HIKERS XL',
+    paymentMethod: 'ozow',
+    driverName: 'Mpho Chauke',
+    fareZar: 135,
+    rating: 5,
+    status: 'COMPLETED',
+    createdAt: 'Yesterday, 19:10',
+  },
+  {
     id: 'HIK-8410',
-    route: 'Sandton Gautrain → Rosebank Mall (4.2 km)',
+    route: '[Johannesburg] Sandton Gautrain → Rosebank Mall (4.2 km)',
     vehicleClass: 'Standard',
     paymentMethod: 'ozow',
     driverName: 'Sipho Ndlovu',
@@ -103,17 +210,6 @@ const INITIAL_TRIPS: TripHistoryItem[] = [
     rating: 5,
     status: 'COMPLETED',
     createdAt: 'Yesterday, 17:40',
-  },
-  {
-    id: 'HIK-8392',
-    route: 'Rosebank → O.R. Tambo Airport (22.5 km)',
-    vehicleClass: 'Comfort',
-    paymentMethod: 'peach',
-    driverName: 'Nomsa Khumalo',
-    fareZar: 245,
-    rating: 5,
-    status: 'COMPLETED',
-    createdAt: 'Mon, 08:15',
   },
 ];
 
@@ -128,7 +224,11 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState<'ride' | 'trips' | 'profile'>('ride');
+  const [zoneFilter, setZoneFilter] = useState<'All' | ServiceRegion | 'Custom'>('All');
   const [selectedRoute, setSelectedRoute] = useState<RouteOption>(SA_ROUTES[0]);
+  const [customOrigin, setCustomOrigin] = useState('Polokwane / Tzaneen Pickup');
+  const [customDest, setCustomDest] = useState('Pretoria / JHB Dropoff');
+  const [customKm, setCustomKm] = useState(8);
   const [estimates, setEstimates] = useState<FareEstimate[]>(DEFAULT_ESTIMATES);
   const [selectedClass, setSelectedClass] = useState<FareEstimate['vehicleClass']>('standard');
   const [customFare, setCustomFare] = useState<number | null>(null);
@@ -156,27 +256,30 @@ export default function App() {
 
   useEffect(() => {
     const loadEstimates = async () => {
-      try {
-        const res = await fetch(`${API_BASE}/rides/estimate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            originLat: selectedRoute.originLat,
-            originLng: selectedRoute.originLng,
-            destLat: selectedRoute.destLat,
-            destLng: selectedRoute.destLng,
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) {
-            setEstimates(data);
-            return;
+      const distanceKm = zoneFilter === 'Custom' ? customKm : selectedRoute.distanceKm;
+      if (zoneFilter !== 'Custom') {
+        try {
+          const res = await fetch(`${API_BASE}/rides/estimate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              originLat: selectedRoute.originLat,
+              originLng: selectedRoute.originLng,
+              destLat: selectedRoute.destLat,
+              destLng: selectedRoute.destLng,
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data) && data.length > 0) {
+              setEstimates(data);
+              return;
+            }
           }
-        }
-      } catch {}
+        } catch {}
+      }
 
-      const factor = Math.max(0.8, selectedRoute.distanceKm / 4.2);
+      const factor = distanceKm <= 4.2 ? 1.0 : 0.35 + distanceKm * 0.175;
       setEstimates(
         DEFAULT_ESTIMATES.map((e) => ({
           ...e,
@@ -185,7 +288,7 @@ export default function App() {
       );
     };
     loadEstimates();
-  }, [selectedRoute]);
+  }, [selectedRoute, zoneFilter, customKm]);
 
   const persistSession = (updated: PassengerSession) => {
     try {
@@ -209,6 +312,18 @@ export default function App() {
     return <PassengerAuthGate onAuthSuccess={handleAuthSuccess} />;
   }
 
+  const visibleRoutes =
+    zoneFilter === 'All' || zoneFilter === 'Custom'
+      ? SA_ROUTES
+      : SA_ROUTES.filter((r) => r.region === zoneFilter);
+  const activeRouteLabel =
+    zoneFilter === 'Custom'
+      ? `[Custom SA] ${customOrigin || 'Pickup'} → ${customDest || 'Dropoff'} (${customKm} km)`
+      : selectedRoute.label;
+  const activeOriginAddress = zoneFilter === 'Custom' ? customOrigin || 'Any SA Pickup' : selectedRoute.originAddress;
+  const activeDestAddress = zoneFilter === 'Custom' ? customDest || 'Any SA Dropoff' : selectedRoute.destAddress;
+  const matchedDriver = REGION_DRIVERS[selectedRoute.region];
+
   const activeEstimate = estimates.find((e) => e.vehicleClass === selectedClass) || estimates[0];
   const activeFare = customFare ?? activeEstimate.fareZar;
 
@@ -227,10 +342,10 @@ export default function App() {
           body: JSON.stringify({
             originLat: selectedRoute.originLat,
             originLng: selectedRoute.originLng,
-            originAddress: selectedRoute.originAddress,
+            originAddress: activeOriginAddress,
             destLat: selectedRoute.destLat,
             destLng: selectedRoute.destLng,
-            destAddress: selectedRoute.destAddress,
+            destAddress: activeDestAddress,
             vehicleClass: selectedClass,
             paymentMethod,
           }),
@@ -240,17 +355,19 @@ export default function App() {
 
     setTimeout(() => {
       setRideStatus('en_route');
-      setNotice('Verified driver Sipho Ndlovu (GP 849-210) is en route — Share PIN 4829 at pickup.');
+      setNotice(
+        `Verified driver ${matchedDriver.name} (${matchedDriver.plate}) is en route — Share PIN 4829 at pickup.`,
+      );
     }, 1500);
   };
 
   const handleSubmitRating = () => {
     const newTrip: TripHistoryItem = {
       id: `HIK-${Math.floor(1000 + Math.random() * 9000)}`,
-      route: selectedRoute.label,
+      route: activeRouteLabel,
       vehicleClass: activeEstimate.displayName,
       paymentMethod,
-      driverName: 'Sipho Ndlovu',
+      driverName: matchedDriver.name,
       fareZar: activeFare,
       rating: ratingGiven,
       status: 'COMPLETED',
@@ -356,7 +473,7 @@ export default function App() {
           <div>
             <h1 className="font-black text-lg text-amber-400 tracking-wide">HIKERS PASSENGER</h1>
             <p className="text-[11px] text-slate-400">
-              {session.name} • {session.phone}
+              {session.name} • {session.phone} • All SA (Limpopo • JHB • PTA)
             </p>
           </div>
         </div>
@@ -435,31 +552,111 @@ export default function App() {
                 </span>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1.5">
-                  Select Pickup & Dropoff Route
-                </label>
-                <div className="relative flex items-center">
-                  <MapPin className="w-4 h-4 text-amber-400 absolute left-3" />
-                  <select
-                    value={selectedRoute.id}
-                    disabled={rideStatus !== 'idle'}
-                    onChange={(e) => {
-                      const found = SA_ROUTES.find((r) => r.id === e.target.value);
-                      if (found) {
-                        setSelectedRoute(found);
-                        setCustomFare(null);
-                      }
-                    }}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-10 pr-3 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
-                  >
-                    {SA_ROUTES.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-1.5">
+                  {(['All', 'Limpopo', 'Johannesburg', 'Pretoria', 'Other SA', 'Custom'] as const).map(
+                    (zone) => (
+                      <button
+                        key={zone}
+                        type="button"
+                        disabled={rideStatus !== 'idle'}
+                        onClick={() => {
+                          setZoneFilter(zone);
+                          setCustomFare(null);
+                          if (zone !== 'All' && zone !== 'Custom') {
+                            const match = SA_ROUTES.find((r) => r.region === zone);
+                            if (match) setSelectedRoute(match);
+                          }
+                        }}
+                        className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
+                          zoneFilter === zone
+                            ? 'bg-amber-500 text-slate-950 border-amber-400'
+                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        {zone === 'Custom' ? 'Any SA Area (Custom)' : zone}
+                      </button>
+                    ),
+                  )}
                 </div>
+
+                {zoneFilter !== 'Custom' ? (
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-400 mb-1.5">
+                      Select Pickup & Dropoff Route ({zoneFilter === 'All' ? 'All South Africa' : zoneFilter})
+                    </label>
+                    <div className="relative flex items-center">
+                      <MapPin className="w-4 h-4 text-amber-400 absolute left-3" />
+                      <select
+                        value={selectedRoute.id}
+                        disabled={rideStatus !== 'idle'}
+                        onChange={(e) => {
+                          const found = SA_ROUTES.find((r) => r.id === e.target.value);
+                          if (found) {
+                            setSelectedRoute(found);
+                            setCustomFare(null);
+                          }
+                        }}
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-10 pr-3 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
+                      >
+                        {visibleRoutes.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-3.5 bg-slate-950 border border-emerald-500/30 rounded-xl space-y-2.5">
+                    <p className="text-xs font-bold text-emerald-400">
+                      Any Town, Township or Suburb Across South Africa
+                    </p>
+                    <input
+                      type="text"
+                      disabled={rideStatus !== 'idle'}
+                      value={customOrigin}
+                      onChange={(e) => setCustomOrigin(e.target.value)}
+                      placeholder="Pickup location (e.g. Giyani, Mankweng, Midrand)"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                    <input
+                      type="text"
+                      disabled={rideStatus !== 'idle'}
+                      value={customDest}
+                      onChange={(e) => setCustomDest(e.target.value)}
+                      placeholder="Destination (e.g. Polokwane CBD, Pretoria CBD)"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white"
+                    />
+                    <div className="flex items-center justify-between text-xs text-slate-300">
+                      <span>Estimated Distance: {customKm} km</span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={rideStatus !== 'idle' || customKm <= 3}
+                          onClick={() => {
+                            setCustomKm((km) => Math.max(3, km - 3));
+                            setCustomFare(null);
+                          }}
+                          className="px-2.5 py-1 rounded bg-slate-800 text-slate-200 font-bold"
+                        >
+                          -3 km
+                        </button>
+                        <button
+                          type="button"
+                          disabled={rideStatus !== 'idle'}
+                          onClick={() => {
+                            setCustomKm((km) => km + 3);
+                            setCustomFare(null);
+                          }}
+                          className="px-2.5 py-1 rounded bg-slate-800 text-amber-400 font-bold"
+                        >
+                          +3 km
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2.5">
@@ -546,7 +743,7 @@ export default function App() {
                     <span className="font-mono text-amber-400">PICKUP PIN: 4829</span>
                   </div>
                   <p className="text-sm font-bold text-white">
-                    Sipho Ndlovu • Toyota Corolla Quest (GP 849-210)
+                    {matchedDriver.name} • {matchedDriver.car} ({matchedDriver.plate})
                   </p>
                   <div className="flex gap-2">
                     <button
@@ -565,7 +762,7 @@ export default function App() {
                 </div>
               ) : rideStatus === 'rating' ? (
                 <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/40 space-y-3 text-center">
-                  <p className="text-sm font-bold text-white">Rate your trip with Sipho Ndlovu</p>
+                  <p className="text-sm font-bold text-white">Rate your trip with {matchedDriver.name}</p>
                   <div className="flex justify-center gap-2">
                     {[1, 2, 3, 4, 5].map((star) => (
                       <button key={star} onClick={() => setRatingGiven(star)}>

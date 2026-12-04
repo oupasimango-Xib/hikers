@@ -53,7 +53,7 @@ async function seed() {
     logger.log('✅ Created Safety Command Admin user');
   }
 
-  // 2. Seed Verified Active Drivers (Johannesburg & Cape Town)
+  // 2. Seed Verified Active Drivers (Limpopo, Johannesburg, Pretoria & Cape Town)
   const driversData = [
     {
       phone: '+27821110001',
@@ -154,6 +154,48 @@ async function seed() {
       rating: 5.0,
       totalRatingsCount: 0,
     },
+    {
+      phone: '+27821110006',
+      name: 'Kabelo Mampa',
+      email: 'kabelo.polokwane@hikers.co.za',
+      saIdNumber: '9108245214082',
+      role: UserRole.DRIVER,
+      status: UserStatus.ACTIVE,
+      verificationStatus: DriverVerificationStatus.VERIFIED,
+      licenseNumber: 'ZA-DL-614509-LP',
+      prdpNumber: 'PRDP-LP-2026-304',
+      vehicleMake: 'Toyota',
+      vehicleModel: 'Corolla Quest (Polokwane LP)',
+      vehiclePlate: 'LP 412-890',
+      vehicleColor: 'White',
+      vehicleClass: 'standard',
+      isOnline: true,
+      rating: 4.94,
+      totalRatingsCount: 112,
+      emergencyContactName: 'Tshepo Mampa',
+      emergencyContactPhone: '+27829990006',
+    },
+    {
+      phone: '+27821110007',
+      name: 'Mpho Chauke',
+      email: 'mpho.pretoria@hikers.co.za',
+      saIdNumber: '8711035412088',
+      role: UserRole.DRIVER,
+      status: UserStatus.ACTIVE,
+      verificationStatus: DriverVerificationStatus.VERIFIED,
+      licenseNumber: 'ZA-DL-509812-GP',
+      prdpNumber: 'PRDP-GP-2026-718',
+      vehicleMake: 'Suzuki',
+      vehicleModel: 'Ertiga XL (Pretoria)',
+      vehiclePlate: 'GP 718-304',
+      vehicleColor: 'Silver',
+      vehicleClass: 'xl',
+      isOnline: true,
+      rating: 4.91,
+      totalRatingsCount: 87,
+      emergencyContactName: 'Karabo Chauke',
+      emergencyContactPhone: '+27829990007',
+    },
   ];
 
   const savedDrivers: User[] = [];
@@ -239,6 +281,44 @@ async function seed() {
       durationMin: 11,
       paymentMethod: PaymentMethod.CASH,
       paymentStatus: PaymentStatus.PENDING,
+    },
+    {
+      passenger: savedRiders[0],
+      passengerId: savedRiders[0].id,
+      driver: savedDrivers[5], // Kabelo (Polokwane LP)
+      driverId: savedDrivers[5].id,
+      originLat: -23.9045,
+      originLng: 29.4689,
+      originAddress: 'Polokwane CBD, Limpopo',
+      destLat: -23.8654,
+      destLng: 29.5032,
+      destAddress: 'Mall of the North, R81, Polokwane',
+      status: RideStatus.IN_PROGRESS,
+      vehicleClass: VehicleClass.STANDARD,
+      fare: 74.0,
+      distanceKm: 6.8,
+      durationMin: 15,
+      paymentMethod: PaymentMethod.CASH,
+      paymentStatus: PaymentStatus.PENDING,
+    },
+    {
+      passenger: savedRiders[1],
+      passengerId: savedRiders[1].id,
+      driver: savedDrivers[6], // Mpho (Pretoria)
+      driverId: savedDrivers[6].id,
+      originLat: -25.7479,
+      originLng: 28.2379,
+      originAddress: 'Hatfield Gautrain Station, PTA',
+      destLat: -25.7867,
+      destLng: 28.2797,
+      destAddress: 'Menlyn Maine Central Square, Pretoria',
+      status: RideStatus.DRIVER_ARRIVING,
+      vehicleClass: VehicleClass.XL,
+      fare: 135.0,
+      distanceKm: 7.4,
+      durationMin: 16,
+      paymentMethod: PaymentMethod.OZOW,
+      paymentStatus: PaymentStatus.PAID,
     },
   ];
 

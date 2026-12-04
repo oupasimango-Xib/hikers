@@ -29,35 +29,19 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   HikersAuthUser? _user;
 
   int _activeTab = 0; // 0 = Ride, 1 = Trips, 2 = Profile
+  String _selectedZone = 'All Areas'; // All Areas, Limpopo, Johannesburg, Pretoria, Custom
   int _selectedRouteIdx = 0;
+  bool _useCustomRoute = false;
+  final TextEditingController _customOriginCtrl = TextEditingController(text: 'Polokwane / Any SA Area');
+  final TextEditingController _customDestCtrl = TextEditingController(text: 'Pretoria / Destination');
+  double _customDistanceKm = 8.0;
   VehicleClass _selectedClass = VehicleClass.standard;
   String _paymentMethod = 'cash';
   String _rideState = 'idle'; // 'idle', 'matching', 'en_route', 'rating'
-  String _statusText = 'Ready to Book (4.2 km)';
+  String _statusText = 'All SA • Limpopo, JHB & PTA';
   double? _customOfferFare;
   int _driverRatingGiven = 5;
   List<TripRecord> _trips = [];
-
-  final List<Map<String, dynamic>> _routes = [
-    {
-      'origin': 'Sandton Gautrain',
-      'dest': 'Rosebank Mall',
-      'distanceKm': 4.2,
-      'multiplier': 1.0,
-    },
-    {
-      'origin': 'Rosebank Station',
-      'dest': 'O.R. Tambo Airport',
-      'distanceKm': 22.5,
-      'multiplier': 4.4,
-    },
-    {
-      'origin': 'V&A Waterfront',
-      'dest': 'Cape Town CBD',
-      'distanceKm': 3.1,
-      'multiplier': 0.85,
-    },
-  ];
 
   final List<Map<String, dynamic>> _categories = [
     {
@@ -98,16 +82,54 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     _loadTrips();
   }
 
+  @override
+  void dispose() {
+    _customOriginCtrl.dispose();
+    _customDestCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadTrips() async {
     final loaded = await TripHistoryStore.loadTrips();
     if (!mounted) return;
     setState(() => _trips = loaded);
   }
 
-  Map<String, dynamic> get _route => _routes[_selectedRouteIdx];
+  List<SaRouteOption> get _zoneRoutes => SaServiceRegions.routesForZone(_selectedZone);
+
+  SaRouteOption get _selectedPresetRoute {
+    final list = _zoneRoutes;
+    final idx = _selectedRouteIdx.clamp(0, list.length - 1);
+    return list[idx];
+  }
+
+  String get _activeOrigin {
+    if (_useCustomRoute) {
+      final text = _customOriginCtrl.text.trim();
+      return text.isEmpty ? 'Any SA Pickup' : text;
+    }
+    return _selectedPresetRoute.origin;
+  }
+
+  String get _activeDest {
+    if (_useCustomRoute) {
+      final text = _customDestCtrl.text.trim();
+      return text.isEmpty ? 'Any SA Dropoff' : text;
+    }
+    return _selectedPresetRoute.dest;
+  }
+
+  double get _activeDistanceKm => _useCustomRoute ? _customDistanceKm : _selectedPresetRoute.distanceKm;
+
+  double get _activeMultiplier =>
+      _activeDistanceKm <= 4.2 ? 1.0 : (0.35 + _activeDistanceKm * 0.175);
+
+  String get _activeRegion => _useCustomRoute ? (_selectedZone == 'Custom' ? 'All Areas' : _selectedZone) : _selectedPresetRoute.region;
+
+  Map<String, String> get _matchedDriver => SaServiceRegions.driverForRegion(_activeRegion);
 
   double _priceForCategory(Map<String, dynamic> cat) {
-    final raw = (cat['basePrice'] as double) * (_route['multiplier'] as double);
+    final raw = (cat['basePrice'] as double) * _activeMultiplier;
     return raw.roundToDouble();
   }
 
@@ -144,7 +166,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   void _handleCancelRide() {
     setState(() {
       _rideState = 'idle';
-      _statusText = 'Ready to Book (${_route['distanceKm']} km)';
+      _statusText = '$_activeRegion • ${_activeDistanceKm.toStringAsFixed(1)} km';
     });
   }
 
@@ -157,13 +179,14 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   }
 
   Future<void> _submitRatingAndSaveTrip() async {
+    final driver = _matchedDriver;
     final trip = TripRecord(
       id: 'HIK-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}',
-      routeLabel: '${_route['origin']} → ${_route['dest']}',
+      routeLabel: '$_activeOrigin -> $_activeDest',
       vehicleClass: _selectedClassTitle,
       paymentMethod: _paymentMethod,
       fareZar: _activeFare,
-      counterpartName: 'Sipho Ndlovu',
+      counterpartName: driver['name'] ?? 'Sipho Ndlovu',
       status: 'COMPLETED',
       rating: _driverRatingGiven,
       timestamp: 'Just now',
@@ -174,7 +197,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
       _trips = updated;
       _rideState = 'idle';
       _customOfferFare = null;
-      _statusText = 'Trip Completed • Ready (${_route['distanceKm']} km)';
+      _statusText = 'Trip Completed • $_activeRegion';
     });
   }
 
@@ -484,57 +507,230 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
               ),
             ),
 
-          // Route Picker
+          // Operating Region Filter (All Areas, Limpopo, Johannesburg, Pretoria, Custom)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            margin: const EdgeInsets.only(bottom: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E293B),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF334155)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.route, size: 16, color: Color(0xFFF59E0B)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: DropdownButton<int>(
-                    isExpanded: true,
-                    isDense: true,
-                    value: _selectedRouteIdx,
-                    dropdownColor: const Color(0xFF1E293B),
-                    underline: const SizedBox(),
-                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
-                    items: List.generate(_routes.length, (i) {
-                      final r = _routes[i];
-                      return DropdownMenuItem(
-                        value: i,
-                        child: Text(
-                          '${r['origin']} → ${r['dest']} (${r['distanceKm']} km)',
-                          overflow: TextOverflow.ellipsis,
+            margin: const EdgeInsets.only(bottom: 8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  ...SaServiceRegions.zones.map((zone) {
+                    final selected = !_useCustomRoute && _selectedZone == zone;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: GestureDetector(
+                        onTap: isLocked
+                            ? null
+                            : () {
+                                setState(() {
+                                  _useCustomRoute = false;
+                                  _selectedZone = zone;
+                                  _selectedRouteIdx = 0;
+                                  _customOfferFare = null;
+                                  _statusText = '$zone • ${_activeDistanceKm.toStringAsFixed(1)} km';
+                                });
+                              },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: selected ? const Color(0xFFF59E0B) : const Color(0xFF1E293B),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: selected ? const Color(0xFFF59E0B) : const Color(0xFF334155),
+                            ),
+                          ),
+                          child: Text(
+                            zone,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: selected ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
+                            ),
+                          ),
                         ),
-                      );
-                    }),
-                    onChanged: isLocked
+                      ),
+                    );
+                  }),
+                  GestureDetector(
+                    onTap: isLocked
                         ? null
-                        : (val) {
-                            if (val != null) {
-                              setState(() {
-                                _selectedRouteIdx = val;
-                                _customOfferFare = null;
-                                _statusText = 'Ready to Book (${_routes[val]['distanceKm']} km)';
-                              });
-                            }
+                        : () {
+                            setState(() {
+                              _useCustomRoute = true;
+                              _customOfferFare = null;
+                              _statusText = 'Custom SA • ${_customDistanceKm.toStringAsFixed(1)} km';
+                            });
                           },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: _useCustomRoute ? const Color(0xFF10B981) : const Color(0xFF1E293B),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: _useCustomRoute ? const Color(0xFF10B981) : const Color(0xFF334155),
+                        ),
+                      ),
+                      child: Text(
+                        'Any Area',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: _useCustomRoute ? Colors.white : const Color(0xFF34D399),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
 
+          // Route Picker OR Custom Any-Area Inputs
+          if (!_useCustomRoute)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E293B),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF334155)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.route, size: 16, color: Color(0xFFF59E0B)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButton<int>(
+                      isExpanded: true,
+                      isDense: true,
+                      value: _selectedRouteIdx.clamp(0, _zoneRoutes.length - 1),
+                      dropdownColor: const Color(0xFF1E293B),
+                      underline: const SizedBox(),
+                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                      items: List.generate(_zoneRoutes.length, (i) {
+                        final r = _zoneRoutes[i];
+                        return DropdownMenuItem(
+                          value: i,
+                          child: Text(
+                            '[${r.region}] ${r.label}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }),
+                      onChanged: isLocked
+                          ? null
+                          : (val) {
+                              if (val != null) {
+                                setState(() {
+                                  _selectedRouteIdx = val;
+                                  _customOfferFare = null;
+                                  _statusText =
+                                      '${_zoneRoutes[val].region} • ${_zoneRoutes[val].distanceKm.toStringAsFixed(1)} km';
+                                });
+                              }
+                            },
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.all(10),
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E293B),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF10B981).withOpacity(0.5)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Any SA Town, Suburb or Township',
+                    style: TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.location_on, size: 14, color: Color(0xFFF59E0B)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: TextField(
+                          controller: _customOriginCtrl,
+                          enabled: !isLocked,
+                          style: const TextStyle(color: Colors.white, fontSize: 12),
+                          decoration: const InputDecoration.collapsed(
+                            hintText: 'Pickup (e.g. Giyani, Mankweng, Sandton)',
+                            hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(color: Color(0xFF334155), height: 12),
+                  Row(
+                    children: [
+                      const Icon(Icons.flag, size: 14, color: Color(0xFF10B981)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: TextField(
+                          controller: _customDestCtrl,
+                          enabled: !isLocked,
+                          style: const TextStyle(color: Colors.white, fontSize: 12),
+                          decoration: const InputDecoration.collapsed(
+                            hintText: 'Destination (e.g. Polokwane, PTA CBD)',
+                            hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Est. Distance: ${_customDistanceKm.toStringAsFixed(0)} km',
+                        style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11, fontWeight: FontWeight.w600),
+                      ),
+                      Row(
+                        children: [
+                          IconButton(
+                            constraints: const BoxConstraints(),
+                            padding: const EdgeInsets.all(4),
+                            onPressed: isLocked || _customDistanceKm <= 3
+                                ? null
+                                : () => setState(() {
+                                      _customDistanceKm -= 3;
+                                      _customOfferFare = null;
+                                    }),
+                            icon: const Icon(Icons.remove_circle_outline, size: 18, color: Color(0xFF94A3B8)),
+                          ),
+                          IconButton(
+                            constraints: const BoxConstraints(),
+                            padding: const EdgeInsets.all(4),
+                            onPressed: isLocked
+                                ? null
+                                : () => setState(() {
+                                      _customDistanceKm += 3;
+                                      _customOfferFare = null;
+                                    }),
+                            icon: const Icon(Icons.add_circle_outline, size: 18, color: Color(0xFFF59E0B)),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
           // 1. Simulated Map Viewport
           Container(
-            height: 150,
+            constraints: const BoxConstraints(minHeight: 166),
             decoration: BoxDecoration(
               color: const Color(0xFF020617),
               borderRadius: BorderRadius.circular(18),
@@ -546,9 +742,9 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                 children: [
                   const Positioned.fill(child: CustomPaint(painter: _DotGridPainter())),
                   Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(10),
                     child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -568,7 +764,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                                     const SizedBox(width: 3),
                                     Flexible(
                                       child: Text(
-                                        _route['origin'] as String,
+                                        _activeOrigin,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                           color: Color(0xFF94A3B8),
@@ -582,7 +778,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                               ),
                               const Padding(
                                 padding: EdgeInsets.symmetric(horizontal: 4),
-                                child: Text('→', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                                child: Text('->', style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
                               ),
                               Flexible(
                                 child: Row(
@@ -592,7 +788,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                                     const SizedBox(width: 3),
                                     Flexible(
                                       child: Text(
-                                        _route['dest'] as String,
+                                        _activeDest,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
                                           color: Color(0xFF94A3B8),
@@ -607,6 +803,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                             ],
                           ),
                         ),
+                        const SizedBox(height: 10),
                         Column(
                           children: [
                             ClipRRect(
@@ -615,11 +812,12 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                             ),
                             const SizedBox(height: 4),
                             const Text(
-                              'SA Live Telemetry',
-                              style: TextStyle(color: Color(0xFF475569), fontSize: 10, fontWeight: FontWeight.w600),
+                              'All SA Coverage • LP / JHB / PTA',
+                              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.w600),
                             ),
                           ],
                         ),
+                        const SizedBox(height: 10),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
@@ -716,13 +914,13 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  const Text(
-                    'Sipho Ndlovu • Toyota Corolla Quest',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                  Text(
+                    '${_matchedDriver['name']} • ${_matchedDriver['vehicle']}',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                   ),
-                  const Text(
-                    'Plate: GP 849-210 • 4.92 Rating (PrDP Verified)',
-                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                  Text(
+                    'Plate: ${_matchedDriver['plate']} • ${_matchedDriver['hub']} (PrDP Verified)',
+                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                   ),
                   const SizedBox(height: 10),
                   Row(

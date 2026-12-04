@@ -26,22 +26,35 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   HikersAuthUser? _driver;
 
   int _activeTab = 0; // 0 = Dispatch, 1 = Trips & Earnings, 2 = Profile & Docs
+  String _selectedZone = 'All Areas';
+  int _dispatchIdx = 0;
   bool _isOnline = false;
   bool _hasIncomingRequest = false;
   String _tripStage = 'idle'; // 'idle' | 'arriving' | 'in_progress'
   bool _isCheckingApproval = false;
   double _todayEarnings = 620.00;
-  double _offeredFare = 48.00;
+  double _offeredFare = 74.00;
   int _completedTrips = 5;
   List<TripRecord> _trips = [];
 
   bool get _isVerified => (_driver?.verificationStatus ?? 'verified') == 'verified';
+
+  SaRouteOption get _activeDispatchRoute {
+    final zoneRoutes = SaServiceRegions.routesForZone(_selectedZone);
+    return zoneRoutes[_dispatchIdx % zoneRoutes.length];
+  }
+
+  double get _baseDispatchFare => (_activeDispatchRoute.fareMultiplier * 48.0).roundToDouble();
 
   @override
   void initState() {
     super.initState();
     _authService = widget.authService ?? AuthService();
     _driver = widget.currentUser;
+    if ((_driver?.vehiclePlate ?? '').toUpperCase().startsWith('LP')) {
+      _selectedZone = 'Limpopo';
+    }
+    _offeredFare = _baseDispatchFare;
     _isOnline = _isVerified;
     _loadTrips();
   }
@@ -82,15 +95,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   void _declineRide() {
     setState(() {
       _hasIncomingRequest = false;
-      _offeredFare = 48.00;
+      _dispatchIdx += 1;
+      _offeredFare = _baseDispatchFare;
     });
   }
 
   Future<void> _completeTrip() async {
     final earned = _offeredFare;
+    final routeText = '${_activeDispatchRoute.origin} -> ${_activeDispatchRoute.dest}';
     final trip = TripRecord(
       id: 'HIK-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}',
-      routeLabel: 'Sandton Gautrain → Rosebank Mall',
+      routeLabel: routeText,
       vehicleClass: (_driver?.vehicleClass ?? 'standard').toUpperCase(),
       paymentMethod: 'cash',
       fareZar: earned,
@@ -107,7 +122,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       _tripStage = 'idle';
       _todayEarnings += earned;
       _completedTrips += 1;
-      _offeredFare = 48.00;
+      _dispatchIdx += 1;
+      _offeredFare = _baseDispatchFare;
     });
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
@@ -480,7 +496,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                               !_isVerified
                                   ? 'Admin verification required'
                                   : _isOnline
-                                      ? 'Receiving dispatch in Sandton'
+                                      ? 'Receiving dispatch in $_selectedZone'
                                       : 'Go online to start earning ZAR',
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
@@ -509,7 +525,47 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             ),
           ),
 
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
+
+          // Operating Zone Filter
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: SaServiceRegions.zones.map((zone) {
+                final selected = _selectedZone == zone;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: GestureDetector(
+                    onTap: () => setState(() {
+                      _selectedZone = zone;
+                      _dispatchIdx = 0;
+                      _offeredFare = _baseDispatchFare;
+                    }),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: selected ? const Color(0xFFF59E0B) : const Color(0xFF1E293B),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: selected ? const Color(0xFFF59E0B) : const Color(0xFF334155),
+                        ),
+                      ),
+                      child: Text(
+                        zone,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: selected ? const Color(0xFF0F172A) : const Color(0xFFCBD5E1),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+
+          const SizedBox(height: 12),
 
           // 2. Earnings Card
           Container(
@@ -594,9 +650,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                       fontFamily: 'monospace',
                     ),
                   ),
-                  const Text(
-                    'Sandton Gautrain → Rosebank Mall (4.2 km)',
-                    style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
+                  Text(
+                    '[${_activeDispatchRoute.region}] ${_activeDispatchRoute.label}',
+                    style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
                   ),
                   const SizedBox(height: 4),
                   const Text(

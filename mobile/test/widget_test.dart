@@ -61,6 +61,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Choose Ride Category'), findsOneWidget);
+    expect(find.text('Limpopo'), findsOneWidget);
+    expect(find.text('Johannesburg'), findsOneWidget);
+    expect(find.text('Pretoria'), findsOneWidget);
+    await tester.tap(find.text('Limpopo'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Polokwane CBD'), findsWidgets);
 
     // Check Trips tab
     await tester.tap(find.text('Trips'));
@@ -131,6 +137,12 @@ void main() {
 
     expect(find.text('HIKERS ADMIN'), findsOneWidget);
     expect(find.text('Lwazi Dlamini'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Rendani Netshivhazwaulu'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Rendani Netshivhazwaulu'), findsOneWidget);
 
     await tester.tap(find.text('Riders').last);
     await tester.pumpAndSettle();

@@ -19,37 +19,74 @@ interface FleetMapProps {
   onRefresh?: () => void;
 }
 
+type FleetRegion = 'all' | 'limpopo' | 'johannesburg' | 'pretoria' | 'coastal';
+
 export const FleetMap: React.FC<FleetMapProps> = ({ drivers, onRefresh }) => {
   const [selectedDriver, setSelectedDriver] = useState<DriverMarker | null>(null);
-  const [activeCity, setActiveCity] = useState<'johannesburg' | 'capetown'>('johannesburg');
+  const [activeRegion, setActiveRegion] = useState<FleetRegion>('all');
 
-  // South African city center anchors
-  const cityConfigs = {
+  // South African regional telemetry hubs
+  const regionConfigs: Record<
+    FleetRegion,
+    { label: string; name: string; centerLat: number; centerLng: number; latSpan: number; lngSpan: number }
+  > = {
+    all: {
+      label: 'All SA',
+      name: 'National SA Telemetry (LP • JHB • PTA)',
+      centerLat: -28.0,
+      centerLng: 25.0,
+      latSpan: 12.5,
+      lngSpan: 15.0,
+    },
+    limpopo: {
+      label: 'Limpopo (LP)',
+      name: 'Limpopo / Polokwane & Vhembe Hub',
+      centerLat: -23.9045,
+      centerLng: 29.4689,
+      latSpan: 2.2,
+      lngSpan: 2.4,
+    },
     johannesburg: {
+      label: 'Johannesburg (GP)',
       name: 'Johannesburg / Sandton Hub',
       centerLat: -26.2041,
       centerLng: 28.0473,
-      latSpan: 0.15,
-      lngSpan: 0.18,
+      latSpan: 0.25,
+      lngSpan: 0.3,
     },
-    capetown: {
-      name: 'Cape Town / Waterfront Hub',
+    pretoria: {
+      label: 'Pretoria (PTA)',
+      name: 'Pretoria / Tshwane Hub',
+      centerLat: -25.7479,
+      centerLng: 28.2293,
+      latSpan: 0.25,
+      lngSpan: 0.3,
+    },
+    coastal: {
+      label: 'Other SA',
+      name: 'Cape Town / Durban & National',
       centerLat: -33.9249,
       centerLng: 18.4241,
-      latSpan: 0.15,
-      lngSpan: 0.18,
+      latSpan: 0.2,
+      lngSpan: 0.25,
     },
   };
 
-  const currentCity = cityConfigs[activeCity];
+  const currentCity = regionConfigs[activeRegion];
 
-  // Filter drivers belonging to the active metro region
+  // Filter drivers belonging to the active region
   const cityDrivers = drivers.filter((d) => {
-    if (activeCity === 'johannesburg') {
-      return d.vehiclePlate.startsWith('GP') || d.lat > -30;
-    } else {
-      return d.vehiclePlate.startsWith('CA') || d.lat < -30;
+    if (activeRegion === 'all') return true;
+    if (activeRegion === 'limpopo') {
+      return d.vehiclePlate.startsWith('LP') || d.lat > -24.8;
     }
+    if (activeRegion === 'pretoria') {
+      return d.lat <= -24.8 && d.lat > -25.95;
+    }
+    if (activeRegion === 'johannesburg') {
+      return (d.vehiclePlate.startsWith('GP') && d.lat <= -25.95) || (d.lat <= -25.95 && d.lat > -27.5);
+    }
+    return d.vehiclePlate.startsWith('CA') || d.lat <= -27.5;
   });
 
   // Convert GPS lat/lng to percentage coordinates on map canvas
@@ -66,31 +103,24 @@ export const FleetMap: React.FC<FleetMapProps> = ({ drivers, onRefresh }) => {
     <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden flex flex-col h-[650px] shadow-2xl relative">
       {/* Top Map Controls */}
       <div className="p-4 border-b border-slate-800 bg-slate-900/90 backdrop-blur flex items-center justify-between z-10">
-        <div className="flex items-center gap-3">
-          <div className="flex bg-slate-800 p-1 rounded-lg border border-slate-700">
-            <button
-              onClick={() => setActiveCity('johannesburg')}
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
-                activeCity === 'johannesburg'
-                  ? 'bg-amber-500 text-slate-950 shadow'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Johannesburg (GP)
-            </button>
-            <button
-              onClick={() => setActiveCity('capetown')}
-              className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
-                activeCity === 'capetown'
-                  ? 'bg-amber-500 text-slate-950 shadow'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              Cape Town (WC)
-            </button>
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex flex-wrap bg-slate-800 p-1 rounded-lg border border-slate-700 gap-1">
+            {(Object.keys(regionConfigs) as FleetRegion[]).map((key) => (
+              <button
+                key={key}
+                onClick={() => setActiveRegion(key)}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
+                  activeRegion === key
+                    ? 'bg-amber-500 text-slate-950 shadow'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {regionConfigs[key].label}
+              </button>
+            ))}
           </div>
-          <span className="text-xs text-slate-400 hidden sm:inline">
-            Showing {cityDrivers.length} tracking nodes in {activeCity === 'johannesburg' ? 'Gauteng' : 'Western Cape'}
+          <span className="text-xs text-slate-400 hidden xl:inline">
+            {cityDrivers.length} nodes active
           </span>
         </div>
 

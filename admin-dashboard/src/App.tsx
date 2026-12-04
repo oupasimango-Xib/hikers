@@ -60,6 +60,30 @@ const initialDrivers: DriverMarker[] = [
     isOnline: true,
     status: 'idle',
   },
+  {
+    id: 'drv-5',
+    name: 'Kabelo Mampa',
+    vehicleMake: 'Toyota',
+    vehicleModel: 'Corolla Quest (Polokwane LP)',
+    vehiclePlate: 'LP 412-890',
+    vehicleClass: 'standard',
+    lat: -23.9045,
+    lng: 29.4689,
+    isOnline: true,
+    status: 'on_trip',
+  },
+  {
+    id: 'drv-6',
+    name: 'Mpho Chauke',
+    vehicleMake: 'Suzuki',
+    vehicleModel: 'Ertiga XL (Pretoria)',
+    vehiclePlate: 'GP 718-304',
+    vehicleClass: 'xl',
+    lat: -25.7479,
+    lng: 28.2379,
+    isOnline: true,
+    status: 'idle',
+  },
 ];
 
 const initialApplicants: DriverApplicant[] = [
@@ -93,6 +117,20 @@ const initialApplicants: DriverApplicant[] = [
   },
   {
     id: 'app-3',
+    name: 'Rendani Netshivhazwaulu',
+    phone: '+27 82 111 0008',
+    licenseNumber: 'ZA-DL-881230-LP',
+    prdpNumber: 'PRDP-LP-2026-512',
+    vehicleMake: 'Toyota',
+    vehicleModel: 'Hilux Bakkie (Thohoyandou LP)',
+    vehiclePlate: 'LP 908-311',
+    vehicleColor: 'Grey',
+    vehicleClass: 'bakkie',
+    verificationStatus: 'submitted',
+    submittedAt: new Date(Date.now() - 5400000).toISOString(),
+  },
+  {
+    id: 'app-4',
     name: 'Craig Johnson',
     phone: '+27 83 999 1234',
     licenseNumber: 'ZA-DL-651239',
@@ -108,6 +146,30 @@ const initialApplicants: DriverApplicant[] = [
 ];
 
 const initialRides: RideMonitorItem[] = [
+  {
+    id: 'ride-900l',
+    passengerName: 'Tshepo Ramaphosa',
+    driverName: 'Kabelo Mampa',
+    originAddress: 'Polokwane CBD, Limpopo',
+    destAddress: 'Mall of the North, Polokwane',
+    fareZar: 74.0,
+    vehicleClass: 'standard',
+    status: 'in_progress',
+    paymentMethod: 'cash',
+    createdAt: new Date(Date.now() - 420000).toISOString(),
+  },
+  {
+    id: 'ride-901p',
+    passengerName: 'Karabo Molefe',
+    driverName: 'Mpho Chauke',
+    originAddress: 'Hatfield Gautrain Station, PTA',
+    destAddress: 'Menlyn Maine, Pretoria',
+    fareZar: 135.0,
+    vehicleClass: 'xl',
+    status: 'driver_arriving',
+    paymentMethod: 'ozow',
+    createdAt: new Date(Date.now() - 540000).toISOString(),
+  },
   {
     id: 'ride-901a',
     passengerName: 'Naledi Sithole',
