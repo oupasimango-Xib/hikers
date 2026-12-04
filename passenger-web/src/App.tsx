@@ -1244,13 +1244,6 @@ export default function App() {
             onClose={() => setLiveCameraPurpose(null)}
           />
         )}
-
-        <PassengerFooter
-          onSelectDownload={(platform) => {
-            setAppDownloadPlatform(platform);
-            setActiveView('home');
-          }}
-        />
       </div>
     );
   }
