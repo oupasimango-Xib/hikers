@@ -263,7 +263,7 @@ export default function App() {
   const [liveCameraPurpose, setLiveCameraPurpose] = useState<
     'ride_pickup' | 'profile_selfie' | 'profile_id' | null
   >(null);
-  const [pickupSelfieUrl, setPickupSelfieUrl] = useState<string | null>(null);
+  const [pickupPhotoUrl, setPickupPhotoUrl] = useState<string | null>(null);
   const [emergencyName, setEmergencyName] = useState('');
   const [emergencyPhone, setEmergencyPhone] = useState('');
   const [tripHistory, setTripHistory] = useState<TripHistoryItem[]>(() => {
@@ -329,9 +329,23 @@ export default function App() {
   const persistSession = (updated: PassengerSession) => {
     try {
       sessionStorage.setItem('hikers_passenger_session', JSON.stringify(updated));
+      const raw = localStorage.getItem('hikers_web_passengers_v1');
+      const parsed = raw ? (JSON.parse(raw) as Record<string, PassengerSession>) : {};
+      parsed[updated.phone] = updated;
+      localStorage.setItem('hikers_web_passengers_v1', JSON.stringify(parsed));
     } catch {}
     setSession(updated);
   };
+
+  const isSessionVerified = (user: PassengerSession | null): boolean =>
+    Boolean(
+      user &&
+        user.photoVerified &&
+        user.profilePhotoUrl &&
+        user.saIdNumber &&
+        user.verificationStatus !== 'unverified',
+    );
+  const isAccountVerified = isSessionVerified(session);
 
   const handleLogout = () => {
     try {
@@ -353,7 +367,10 @@ export default function App() {
   const activeEstimate = estimates.find((e) => e.vehicleClass === selectedClass) || estimates[0];
   const activeFare = customFare ?? activeEstimate.fareZar;
 
-  const dispatchRideWithSession = async (activeSession: PassengerSession) => {
+  const dispatchRideWithSession = async (
+    activeSession: PassengerSession,
+    livePickupPhotoUrl?: string,
+  ) => {
     setRideStatus('matching');
     setNotice('Finding nearest Admin-verified HIKERS driver...');
 
@@ -374,6 +391,7 @@ export default function App() {
             destAddress: activeDestAddress,
             vehicleClass: selectedClass,
             paymentMethod,
+            ...(livePickupPhotoUrl ? { pickupPhotoUrl: livePickupPhotoUrl } : {}),
           }),
         });
       } catch {}
@@ -393,6 +411,13 @@ export default function App() {
       setAuthModalMode('login');
       return;
     }
+    if (!isAccountVerified) {
+      setNotice(
+        'Account not verified: take your profile selfie in Profile before requesting a ride.',
+      );
+      setActiveView('profile');
+      return;
+    }
     setLiveCameraPurpose('ride_pickup');
   };
 
@@ -401,7 +426,14 @@ export default function App() {
     setAuthModalMode(null);
     if (pendingDispatchAfterAuth) {
       setPendingDispatchAfterAuth(false);
-      setLiveCameraPurpose('ride_pickup');
+      if (isSessionVerified(user)) {
+        setLiveCameraPurpose('ride_pickup');
+      } else {
+        setActiveView('profile');
+        setNotice(
+          'Your account is not verified yet. Take your verification selfie in Profile before requesting a ride.',
+        );
+      }
     }
   };
 
@@ -410,13 +442,22 @@ export default function App() {
     setLiveCameraPurpose(null);
     if (!session || !purpose) return;
 
+    if (purpose === 'ride_pickup') {
+      // Keep original registration profile selfie intact; attach this live pickup picture to the ride only
+      setPickupPhotoUrl(dataUrl);
+      await dispatchRideWithSession(session, dataUrl);
+      return;
+    }
+
     const field: 'profilePhotoUrl' | 'idDocumentPhotoUrl' =
       purpose === 'profile_id' ? 'idDocumentPhotoUrl' : 'profilePhotoUrl';
 
     const updated: PassengerSession = {
       ...session,
       [field]: dataUrl,
-      ...(field === 'profilePhotoUrl' ? { photoVerified: true } : {}),
+      ...(field === 'profilePhotoUrl'
+        ? { photoVerified: true, verificationStatus: 'verified' }
+        : {}),
     };
     persistSession(updated);
 
@@ -436,16 +477,11 @@ export default function App() {
       } catch {}
     }
 
-    if (purpose === 'ride_pickup') {
-      setPickupSelfieUrl(dataUrl);
-      await dispatchRideWithSession(updated);
-    } else {
-      setNotice(
-        purpose === 'profile_selfie'
-          ? 'Live camera selfie verified and saved!'
-          : 'Live South African ID photo captured and saved!',
-      );
-    }
+    setNotice(
+      purpose === 'profile_selfie'
+        ? 'Live camera selfie verified and saved as your profile picture!'
+        : 'Live South African ID photo captured and saved!',
+    );
   };
 
   const handleSubmitRating = () => {
@@ -641,10 +677,31 @@ export default function App() {
             <section className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <h1 className="text-xl font-black text-slate-950">Get a ride</h1>
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  {session.photoVerified ? 'Selfie Verified' : 'SA ID Active'}
+                <span
+                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                    isAccountVerified
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-rose-50 text-rose-700 border-rose-200'
+                  }`}
+                >
+                  {isAccountVerified ? 'Account Verified' : 'Verification Required'}
                 </span>
               </div>
+
+              {!isAccountVerified && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-rose-800 font-semibold">
+                    Account unverified: verify your selfie before requesting a ride.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('profile')}
+                    className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold flex-shrink-0"
+                  >
+                    Verify Now
+                  </button>
+                </div>
+              )}
 
               {/* Region Filter */}
               <div className="flex flex-wrap gap-1.5">
@@ -887,10 +944,10 @@ export default function App() {
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
-                    {(pickupSelfieUrl || session.profilePhotoUrl) && (
+                    {(pickupPhotoUrl || session.profilePhotoUrl) && (
                       <img
-                        src={pickupSelfieUrl || session.profilePhotoUrl}
-                        alt="Passenger Pickup Selfie"
+                        src={pickupPhotoUrl || session.profilePhotoUrl}
+                        alt="Passenger Live Pickup Photo"
                         className="w-11 h-11 rounded-xl object-cover border-2 border-emerald-500"
                       />
                     )}
@@ -899,7 +956,7 @@ export default function App() {
                         {matchedDriver.name} • {matchedDriver.car} ({matchedDriver.plate})
                       </p>
                       <p className="text-[11px] text-emerald-700 font-semibold">
-                        Your live pickup selfie is shared so the driver can identify you easily
+                        Your live pickup picture (not a selfie) is shared so the driver can identify you easily
                       </p>
                     </div>
                   </div>
@@ -943,9 +1000,15 @@ export default function App() {
                 <button
                   onClick={handleBookRide}
                   disabled={rideStatus === 'matching'}
-                  className="w-full py-3 bg-slate-950 hover:bg-slate-800 text-white font-bold rounded-xl text-sm transition disabled:opacity-60"
+                  className={`w-full py-3 font-bold rounded-xl text-sm transition disabled:opacity-60 ${
+                    isAccountVerified
+                      ? 'bg-slate-950 hover:bg-slate-800 text-white'
+                      : 'bg-rose-600 hover:bg-rose-500 text-white'
+                  }`}
                 >
-                  {rideStatus === 'matching'
+                  {!isAccountVerified
+                    ? 'Verify Account in Profile to Request Ride'
+                    : rideStatus === 'matching'
                     ? 'Finding nearest driver...'
                     : `Request ${activeEstimate.displayName} • R${activeFare.toFixed(0)}`}
                 </button>
@@ -1152,17 +1215,19 @@ export default function App() {
           <LiveCameraModal
             title={
               liveCameraPurpose === 'ride_pickup'
-                ? 'Live Ride Verification Selfie'
+                ? 'Live Pickup Picture (Not a Selfie)'
                 : liveCameraPurpose === 'profile_selfie'
-                ? 'Passenger Live Camera Selfie'
+                ? 'Account Verification Profile Selfie'
                 : 'Capture SA ID With Camera'
             }
             subtitle={
               liveCameraPurpose === 'ride_pickup'
-                ? 'Open your camera and take a live selfie so your driver can easily identify you at pickup.'
+                ? 'Take a live picture of yourself right now (not a selfie) so your driver can easily identify your appearance at pickup.'
+                : liveCameraPurpose === 'profile_selfie'
+                ? 'Take a live front-camera selfie. This becomes your verified HIKERS profile picture.'
                 : 'Camera capture only — saved gallery uploads are disabled for passenger safety.'
             }
-            facing={liveCameraPurpose === 'profile_id' ? 'environment' : 'user'}
+            facing={liveCameraPurpose === 'profile_selfie' ? 'user' : 'environment'}
             onCapture={handleLiveCameraCapture}
             onClose={() => setLiveCameraPurpose(null)}
           />

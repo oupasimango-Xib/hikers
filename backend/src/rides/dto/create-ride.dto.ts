@@ -1,4 +1,4 @@
-import { IsEnum, IsNotEmpty, IsNumber, IsString } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
 import { VehicleClass, PaymentMethod } from '../entities/ride.entity';
 
 export class CreateRideDto {
@@ -27,4 +27,8 @@ export class CreateRideDto {
 
   @IsEnum(PaymentMethod)
   paymentMethod: PaymentMethod;
+
+  @IsOptional()
+  @IsString()
+  pickupPhotoUrl?: string;
 }

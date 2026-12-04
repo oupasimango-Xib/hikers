@@ -112,6 +112,15 @@ export class RidesService {
     if (!passenger) {
       throw new NotFoundException('Passenger account not found');
     }
+    if (
+      !passenger.photoVerified ||
+      !passenger.profilePhotoUrl ||
+      passenger.verificationStatus !== DriverVerificationStatus.VERIFIED
+    ) {
+      throw new ForbiddenException(
+        'Account verification required. Please verify your account with a live profile selfie before requesting a ride.',
+      );
+    }
 
     const estimates = this.calculateEstimates(
       dto.originLat,
@@ -134,6 +143,7 @@ export class RidesService {
       destAddress: dto.destAddress,
       vehicleClass: dto.vehicleClass,
       paymentMethod: dto.paymentMethod,
+      pickupPhotoUrl: dto.pickupPhotoUrl,
       fare,
       distanceKm,
       durationMin,
@@ -155,6 +165,8 @@ export class RidesService {
       originLng: savedRide.originLng,
       destLat: savedRide.destLat,
       destLng: savedRide.destLng,
+      pickupPhotoUrl: savedRide.pickupPhotoUrl,
+      passengerProfilePhotoUrl: passenger.profilePhotoUrl,
     });
 
     // Notify admin dispatch

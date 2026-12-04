@@ -18,9 +18,14 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const [activeFacing, setActiveFacing] = useState<'user' | 'environment'>(facing);
   const [capturedUrl, setCapturedUrl] = useState<string>('');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
+
+  useEffect(() => {
+    setActiveFacing(facing);
+  }, [facing]);
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -29,19 +34,19 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
     }
   };
 
-  const startCamera = async () => {
+  const startCamera = async (targetFacing: 'user' | 'environment' = activeFacing) => {
     setCameraError(null);
     setCameraReady(false);
     stopCamera();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraError(
-        'Live browser camera is required for selfie verification (photo file uploads are disabled).',
+        'Live browser camera is required for photo capture (saved file uploads are disabled).',
       );
       return;
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } },
+        video: { facingMode: targetFacing, width: { ideal: 640 }, height: { ideal: 480 } },
         audio: false,
       });
       streamRef.current = stream;
@@ -58,11 +63,11 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
   };
 
   useEffect(() => {
-    startCamera();
+    startCamera(activeFacing);
     return () => {
       stopCamera();
     };
-  }, [facing]);
+  }, [activeFacing]);
 
   const handleSnap = () => {
     const video = videoRef.current;
@@ -80,7 +85,7 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
 
   const handleRetake = () => {
     setCapturedUrl('');
-    startCamera();
+    startCamera(activeFacing);
   };
 
   const handleConfirm = () => {
@@ -112,22 +117,39 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
           </button>
         </div>
 
-        <div className="text-[11px] bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-          <ShieldCheck className="w-4 h-4 flex-shrink-0" />
-          <span>Live Camera Only — Saved photo uploads are blocked for passenger/driver safety.</span>
+        <div className="text-[11px] bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 px-3 py-1.5 rounded-lg flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <ShieldCheck className="w-4 h-4 flex-shrink-0" />
+            <span>
+              {activeFacing === 'environment'
+                ? 'Live Picture Camera (Not a Selfie) — Gallery uploads blocked.'
+                : 'Live Selfie Camera — Gallery uploads blocked.'}
+            </span>
+          </div>
+          {!capturedUrl && (
+            <button
+              type="button"
+              onClick={() =>
+                setActiveFacing((prev) => (prev === 'user' ? 'environment' : 'user'))
+              }
+              className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-[10px] flex-shrink-0"
+            >
+              Switch Camera
+            </button>
+          )}
         </div>
 
         {/* Live Video or Captured Frame */}
         <div className="relative h-64 rounded-xl bg-slate-950 border-2 border-amber-500/50 overflow-hidden flex items-center justify-center">
           {capturedUrl ? (
-            <img src={capturedUrl} alt="Live Selfie" className="w-full h-full object-cover" />
+            <img src={capturedUrl} alt="Live Capture" className="w-full h-full object-cover" />
           ) : cameraError ? (
             <div className="p-4 text-center space-y-2">
               <AlertTriangle className="w-8 h-8 text-rose-400 mx-auto" />
               <p className="text-xs text-rose-300">{cameraError}</p>
               <button
                 type="button"
-                onClick={startCamera}
+                onClick={() => startCamera(activeFacing)}
                 className="px-3 py-1.5 rounded-lg bg-slate-800 text-amber-400 text-xs font-bold"
               >
                 Retry Camera
@@ -140,15 +162,21 @@ export const LiveCameraModal: React.FC<LiveCameraModalProps> = ({
                 autoPlay
                 playsInline
                 muted
-                className="w-full h-full object-cover"
+                className={`w-full h-full object-cover ${
+                  activeFacing === 'user' ? '-scale-x-100' : ''
+                }`}
               />
               {!cameraReady && (
                 <div className="absolute inset-0 bg-slate-950/70 flex items-center justify-center text-xs text-slate-300">
-                  Starting camera...
+                  Starting {activeFacing === 'environment' ? 'rear' : 'front'} camera...
                 </div>
               )}
               <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div className="w-36 h-44 rounded-full border-2 border-dashed border-amber-400/70" />
+                {activeFacing === 'user' ? (
+                  <div className="w-36 h-44 rounded-full border-2 border-dashed border-amber-400/70" />
+                ) : (
+                  <div className="w-48 h-52 rounded-2xl border-2 border-dashed border-emerald-400/70" />
+                )}
               </div>
             </>
           )}

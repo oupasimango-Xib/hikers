@@ -44,9 +44,11 @@ void main() {
     await tester.tap(find.text('Take Selfie'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Selfie Verification'), findsOneWidget);
+    expect(find.text('Registration Profile Selfie'), findsOneWidget);
+    await tester.ensureVisible(find.text('Take Instant Verification Snapshot'));
     await tester.tap(find.text('Take Instant Verification Snapshot'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('CONFIRM PHOTO'));
     await tester.tap(find.text('CONFIRM PHOTO'));
     await tester.pumpAndSettle();
 
@@ -69,12 +71,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Polokwane CBD'), findsWidgets);
 
-    // Requesting a ride requires taking a live verification selfie
+    // Requesting a ride requires taking a live pickup picture (not a selfie)
     await tester.ensureVisible(find.textContaining('REQUEST RIDE'));
     await tester.tap(find.textContaining('REQUEST RIDE'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Live Ride Verification Selfie'), findsOneWidget);
+    expect(find.text('Live Pickup Identification Photo'), findsOneWidget);
     await tester.ensureVisible(find.text('Take Instant Verification Snapshot'));
     await tester.tap(find.text('Take Instant Verification Snapshot'));
     await tester.pumpAndSettle();
@@ -84,7 +86,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('DRIVER ASSIGNED'), findsOneWidget);
-    expect(find.text('Pickup Selfie Shared With Driver'), findsOneWidget);
+    expect(find.text('Live Pickup Picture Shared'), findsOneWidget);
 
     // Check Trips tab
     await tester.tap(find.text('Trips'));
@@ -200,5 +202,56 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Emergency SOS Desk'), findsOneWidget);
     expect(find.text('DISPATCH RESPONSE'), findsOneWidget);
+  });
+
+  testWidgets('Passenger App: blocks ride request for unverified account until verified in Profile', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      HikersApp(
+        appRole: 'passenger',
+        authService: AuthService(useBackend: false),
+        splashDuration: const Duration(milliseconds: 200),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '083 234 5678');
+    await tester.ensureVisible(find.text('LOGIN WITH OTP'));
+    await tester.tap(find.text('LOGIN WITH OTP'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(HikersTextInput, '123456'), '123456');
+    await tester.ensureVisible(find.text('VERIFY & LOGIN'));
+    await tester.tap(find.text('VERIFY & LOGIN'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('VERIFY ACCOUNT TO REQUEST RIDE'), findsOneWidget);
+    await tester.ensureVisible(find.text('VERIFY ACCOUNT TO REQUEST RIDE'));
+    await tester.tap(find.text('VERIFY ACCOUNT TO REQUEST RIDE'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Identity & Photo Verification'), findsOneWidget);
+    await tester.ensureVisible(find.text('TAKE VERIFICATION SELFIE'));
+    await tester.tap(find.text('TAKE VERIFICATION SELFIE'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Take Instant Verification Snapshot'));
+    await tester.tap(find.text('Take Instant Verification Snapshot'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('CONFIRM PHOTO'));
+    await tester.tap(find.text('CONFIRM PHOTO'));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Ride'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('REQUEST RIDE'), findsOneWidget);
+
+    await tester.ensureVisible(find.textContaining('REQUEST RIDE'));
+    await tester.tap(find.textContaining('REQUEST RIDE'));
+    await tester.pumpAndSettle();
+    expect(find.text('Live Pickup Identification Photo'), findsOneWidget);
   });
 }

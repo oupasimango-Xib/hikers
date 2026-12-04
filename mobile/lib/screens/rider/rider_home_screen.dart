@@ -42,7 +42,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   String _paymentMethod = 'cash';
   String _rideState = 'idle'; // 'idle', 'matching', 'en_route', 'rating'
   String _statusText = 'All SA • Limpopo, JHB & PTA';
-  String? _pickupSelfieUrl;
+  String? _pickupPhotoUrl;
   double? _customOfferFare;
   int _driverRatingGiven = 5;
   List<TripRecord> _trips = [];
@@ -154,30 +154,37 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   }
 
   Future<void> _handleRequestRide() async {
+    final isVerified = _user?.isAccountVerified ?? false;
+    if (!isVerified) {
+      ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          backgroundColor: Color(0xFFE11D48),
+          content: Text(
+            'Account not verified! Please verify your selfie profile picture in Profile before requesting a ride.',
+          ),
+        ),
+      );
+      setState(() => _activeTab = 2);
+      return;
+    }
+
     final photo = await showPhotoVerificationModal(
       context,
-      title: 'Live Ride Verification Selfie',
-      subtitle: 'Open your camera to take a live selfie so your driver can easily identify you at pickup.',
-      kind: 'selfie',
+      title: 'Live Pickup Identification Photo',
+      subtitle:
+          'Take a live picture of yourself right now (not a selfie) showing what you are wearing so your driver can easily identify you at pickup.',
+      kind: 'pickup',
+      preferFrontCamera: false,
     );
     if (photo == null || !mounted) return;
 
+    // Keep the registration selfie intact as their profile picture; only attach this picture to the pickup ride
     setState(() {
-      _pickupSelfieUrl = photo;
+      _pickupPhotoUrl = photo;
       _rideState = 'matching';
       _statusText = 'Searching verified drivers...';
     });
-
-    if (_user != null) {
-      final updated = await _authService.updateProfile(
-        current: _user!,
-        profilePhotoUrl: photo,
-        photoVerified: true,
-      );
-      if (mounted) {
-        setState(() => _user = updated);
-      }
-    }
 
     widget.onRequestRide(_selectedClass, _paymentMethod);
 
@@ -247,6 +254,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     );
     if (!mounted) return;
     setState(() => _user = updated);
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       const SnackBar(
         backgroundColor: Color(0xFF10B981),
@@ -381,10 +389,18 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: Image.asset('assets/logo.png', width: 24, height: 24, fit: BoxFit.cover),
-                        ),
+                        if (_user?.profilePhotoUrl != null && _user!.profilePhotoUrl!.isNotEmpty)
+                          VerificationPhotoThumbnail(
+                            dataUrl: _user!.profilePhotoUrl,
+                            size: 28,
+                            fallbackIcon: Icons.person,
+                            borderRadius: BorderRadius.circular(14),
+                          )
+                        else
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: Image.asset('assets/logo.png', width: 24, height: 24, fit: BoxFit.cover),
+                          ),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
@@ -1090,9 +1106,9 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                     child: Row(
                       children: [
                         VerificationPhotoThumbnail(
-                          dataUrl: _pickupSelfieUrl ?? _user?.profilePhotoUrl,
+                          dataUrl: _pickupPhotoUrl ?? _user?.profilePhotoUrl,
                           size: 38,
-                          fallbackIcon: Icons.face,
+                          fallbackIcon: Icons.person_pin_circle,
                         ),
                         const SizedBox(width: 10),
                         const Expanded(
@@ -1100,11 +1116,11 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Pickup Selfie Shared With Driver',
+                                'Live Pickup Picture Shared',
                                 style: TextStyle(color: Color(0xFF34D399), fontWeight: FontWeight.bold, fontSize: 11),
                               ),
                               Text(
-                                'Your driver uses this live photo to identify you at pickup.',
+                                'Your driver sees this live picture (not your profile selfie) to spot you easily.',
                                 style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
                               ),
                             ],
@@ -1409,20 +1425,56 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
 
           const SizedBox(height: 14),
 
+          if (_user != null && !_user!.isAccountVerified)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE11D48).withOpacity(0.14),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE11D48).withOpacity(0.5)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.verified_user_outlined, size: 18, color: Color(0xFFFB7185)),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'Account not verified: verify your profile selfie before requesting a ride.',
+                      style: TextStyle(color: Color(0xFFFECDD3), fontSize: 11, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _activeTab = 2),
+                    child: const Text(
+                      'Verify Now',
+                      style: TextStyle(color: Color(0xFFF59E0B), fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
           // 5. Main Action Button
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFF59E0B),
-              foregroundColor: const Color(0xFF0F172A),
+              backgroundColor: (_user?.isAccountVerified ?? false)
+                  ? const Color(0xFFF59E0B)
+                  : const Color(0xFFE11D48),
+              foregroundColor: (_user?.isAccountVerified ?? false)
+                  ? const Color(0xFF0F172A)
+                  : Colors.white,
               elevation: 6,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               padding: const EdgeInsets.symmetric(vertical: 15),
             ),
             onPressed: isLocked ? null : _handleRequestRide,
             child: Text(
-              _rideState == 'matching'
-                  ? 'MATCHING NEAREST DRIVER...'
-                  : 'REQUEST RIDE • R${_activeFare.toStringAsFixed(2)}',
+              !(_user?.isAccountVerified ?? false)
+                  ? 'VERIFY ACCOUNT TO REQUEST RIDE'
+                  : _rideState == 'matching'
+                      ? 'MATCHING NEAREST DRIVER...'
+                      : 'REQUEST RIDE • R${_activeFare.toStringAsFixed(2)}',
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900, letterSpacing: 0.8),
             ),
           ),

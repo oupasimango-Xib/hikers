@@ -11,6 +11,7 @@ export interface PassengerSession {
   profilePhotoUrl?: string;
   idDocumentPhotoUrl?: string;
   photoVerified?: boolean;
+  verificationStatus?: string;
   emergencyContactName?: string;
   emergencyContactPhone?: string;
   role: string;
@@ -26,6 +27,9 @@ interface PassengerAuthGateProps {
 const API_BASE = 'http://localhost:4000';
 const LOCAL_USERS_KEY = 'hikers_web_passengers_v1';
 
+const DEMO_VERIFIED_AVATAR =
+  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'><rect width='120' height='120' rx='20' fill='%230f172a'/><circle cx='60' cy='46' r='20' fill='%23e2e8f0'/><path d='M28 106c4-22 20-32 32-32s28 10 32 32' fill='%23e2e8f0'/><circle cx='96' cy='96' r='14' fill='%2310b981'/><path d='M90 96l4 4 8-8' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>";
+
 const SEEDED_PASSENGERS: Record<string, PassengerSession> = {
   '+27831234567': {
     id: 'seed-rider-naledi',
@@ -33,6 +37,9 @@ const SEEDED_PASSENGERS: Record<string, PassengerSession> = {
     phone: '+27831234567',
     saIdNumber: '9405120184083',
     email: 'naledi.sithole@wits.ac.za',
+    profilePhotoUrl: DEMO_VERIFIED_AVATAR,
+    photoVerified: true,
+    verificationStatus: 'verified',
     role: 'passenger',
   },
   '+27832345678': {
@@ -41,6 +48,8 @@ const SEEDED_PASSENGERS: Record<string, PassengerSession> = {
     phone: '+27832345678',
     saIdNumber: '8802195042081',
     email: 'david.meyer@investec.co.za',
+    photoVerified: false,
+    verificationStatus: 'unverified',
     role: 'passenger',
   },
 };
@@ -217,6 +226,9 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
           email: data.user.email,
           profilePhotoUrl: data.user.profilePhotoUrl || selfiePhoto || undefined,
           photoVerified: Boolean(data.user.photoVerified || selfiePhoto),
+          verificationStatus:
+            data.user.verificationStatus ||
+            (data.user.photoVerified || selfiePhoto ? 'verified' : 'unverified'),
           role: 'passenger',
           accessToken: data.accessToken,
         };
@@ -257,6 +269,7 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
         email: email.trim() || undefined,
         profilePhotoUrl: selfiePhoto || undefined,
         photoVerified: Boolean(selfiePhoto),
+        verificationStatus: selfiePhoto ? 'verified' : 'unverified',
         role: 'passenger',
       };
       saveLocalPassenger(newUser);
@@ -390,12 +403,17 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-200 flex items-center gap-1.5">
                       <Camera className="w-4 h-4 text-amber-400" />
-                      Selfie Picture Verification
+                      Registration Selfie (Used as Profile Picture)
                     </span>
-                    {selfiePhoto && (
-                      <span className="text-emerald-400 font-bold">Captured</span>
+                    {selfiePhoto ? (
+                      <span className="text-emerald-400 font-bold">Profile Pic Ready</span>
+                    ) : (
+                      <span className="text-amber-300 font-semibold">Required to Ride</span>
                     )}
                   </div>
+                  <p className="text-[11px] text-slate-400">
+                    The selfie taken at registration becomes your HIKERS profile picture and verifies your account. Unverified accounts cannot request rides.
+                  </p>
                   <div className="flex items-center gap-3">
                     {selfiePhoto && (
                       <img
@@ -504,8 +522,8 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
 
       {showCameraModal && (
         <LiveCameraModal
-          title="Registration Live Selfie"
-          subtitle="Take a live selfie with your camera so drivers can verify your identity."
+          title="Registration Profile Selfie"
+          subtitle="Take a live selfie with your front camera. This becomes your verified profile picture."
           facing="user"
           onCapture={(url) => {
             setSelfiePhoto(url);

@@ -1,38 +1,51 @@
+import { ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { RidesService } from './rides.service';
-import { Ride, VehicleClass } from './entities/ride.entity';
-import { User } from '../users/entities/user.entity';
+import { Ride, VehicleClass, PaymentMethod } from './entities/ride.entity';
+import { User, DriverVerificationStatus } from '../users/entities/user.entity';
 import { DriversGateway } from '../drivers/drivers.gateway';
 
 describe('RidesService', () => {
   let service: RidesService;
+  let userRepoMock: { findOne: jest.Mock };
+  let rideRepoMock: {
+    create: jest.Mock;
+    save: jest.Mock;
+    findOne: jest.Mock;
+    find: jest.Mock;
+  };
+  let gatewayMock: { broadcast: jest.Mock; emitToRoom: jest.Mock };
 
   beforeEach(async () => {
+    rideRepoMock = {
+      create: jest.fn().mockImplementation((dto) => ({ id: 'ride-1', ...dto })),
+      save: jest.fn().mockImplementation((ride) => Promise.resolve(ride)),
+      findOne: jest.fn(),
+      find: jest.fn(),
+    };
+    userRepoMock = {
+      findOne: jest.fn(),
+    };
+    gatewayMock = {
+      broadcast: jest.fn(),
+      emitToRoom: jest.fn(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         RidesService,
         {
           provide: getRepositoryToken(Ride),
-          useValue: {
-            create: jest.fn(),
-            save: jest.fn(),
-            findOne: jest.fn(),
-            find: jest.fn(),
-          },
+          useValue: rideRepoMock,
         },
         {
           provide: getRepositoryToken(User),
-          useValue: {
-            findOne: jest.fn(),
-          },
+          useValue: userRepoMock,
         },
         {
           provide: DriversGateway,
-          useValue: {
-            broadcast: jest.fn(),
-            emitToRoom: jest.fn(),
-          },
+          useValue: gatewayMock,
         },
       ],
     }).compile();
@@ -42,6 +55,53 @@ describe('RidesService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('createRide verification gate', () => {
+    const sampleDto = {
+      originLat: -26.145,
+      originLng: 28.056,
+      originAddress: 'Rosebank',
+      destLat: -26.1076,
+      destLng: 28.0567,
+      destAddress: 'Sandton',
+      vehicleClass: VehicleClass.STANDARD,
+      paymentMethod: PaymentMethod.CASH,
+      pickupPhotoUrl: 'data:image/jpeg;base64,pickupPhoto',
+    };
+
+    it('should block ride request when passenger account is unverified', async () => {
+      userRepoMock.findOne.mockResolvedValue({
+        id: 'passenger-unverified',
+        photoVerified: false,
+        profilePhotoUrl: null,
+        verificationStatus: DriverVerificationStatus.UNVERIFIED,
+      });
+
+      await expect(service.createRide('passenger-unverified', sampleDto)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(rideRepoMock.save).not.toHaveBeenCalled();
+    });
+
+    it('should create ride with separate pickupPhotoUrl for verified passenger', async () => {
+      userRepoMock.findOne.mockResolvedValue({
+        id: 'passenger-verified',
+        photoVerified: true,
+        profilePhotoUrl: 'data:image/jpeg;base64,profileSelfie',
+        verificationStatus: DriverVerificationStatus.VERIFIED,
+      });
+
+      const ride = await service.createRide('passenger-verified', sampleDto);
+      expect(ride.pickupPhotoUrl).toBe('data:image/jpeg;base64,pickupPhoto');
+      expect(gatewayMock.broadcast).toHaveBeenCalledWith(
+        'ride:new_request',
+        expect.objectContaining({
+          pickupPhotoUrl: 'data:image/jpeg;base64,pickupPhoto',
+          passengerProfilePhotoUrl: 'data:image/jpeg;base64,profileSelfie',
+        }),
+      );
+    });
   });
 
   describe('calculateEstimates', () => {

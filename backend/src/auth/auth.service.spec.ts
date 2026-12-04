@@ -133,8 +133,22 @@ describe('AuthService', () => {
     });
     expect(result.user).toBeDefined();
     expect(result.user.saIdNumber).toBe('9001015009087');
+    expect(result.user.photoVerified).toBe(false);
     expect(result.isNewUser).toBe(true);
     expect(result.accessToken).toBe('mock-jwt-token');
     expect(result.refreshToken).toBe('mock-jwt-token');
+  });
+
+  it('should store registration selfie as verified profile picture when provided', async () => {
+    await service.requestOtp('+27829998866', UserRole.PASSENGER, 'register');
+
+    const result = await service.verifyOtp('+27829998866', '123456', 'Verified Rider', {
+      mode: 'register',
+      saIdNumber: '9001015009087',
+      profilePhotoUrl: 'data:image/jpeg;base64,selfie123',
+    });
+    expect(result.user.profilePhotoUrl).toBe('data:image/jpeg;base64,selfie123');
+    expect(result.user.photoVerified).toBe(true);
+    expect(result.user.verificationStatus).toBe('verified');
   });
 });

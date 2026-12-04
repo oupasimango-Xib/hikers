@@ -60,8 +60,9 @@ Future<String?> showPhotoVerificationModal(
   BuildContext context, {
   required String title,
   required String subtitle,
-  required String kind, // 'selfie' | 'id' | 'vehicle'
+  required String kind, // 'selfie' | 'pickup' | 'id' | 'vehicle'
   String? existingPhoto,
+  bool? preferFrontCamera,
 }) {
   return showDialog<String>(
     context: context,
@@ -70,6 +71,7 @@ Future<String?> showPhotoVerificationModal(
       subtitle: subtitle,
       kind: kind,
       existingPhoto: existingPhoto,
+      preferFrontCamera: preferFrontCamera ?? (kind == 'selfie'),
     ),
   );
 }
@@ -79,12 +81,14 @@ class _PhotoVerificationDialog extends StatefulWidget {
   final String subtitle;
   final String kind;
   final String? existingPhoto;
+  final bool preferFrontCamera;
 
   const _PhotoVerificationDialog({
     required this.title,
     required this.subtitle,
     required this.kind,
     this.existingPhoto,
+    this.preferFrontCamera = true,
   });
 
   @override
@@ -104,7 +108,7 @@ class _PhotoVerificationDialogState extends State<_PhotoVerificationDialog> {
   Future<void> _openDeviceCameraOrPicker() async {
     setState(() => _isBusy = true);
     final picked = await pickDevicePhotoDataUrl(
-      preferFrontCamera: widget.kind == 'selfie',
+      preferFrontCamera: widget.preferFrontCamera,
     );
     if (!mounted) return;
     setState(() {

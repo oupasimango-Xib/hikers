@@ -33,6 +33,13 @@ export class UsersService {
   async updateProfile(id: string, dto: UpdateProfileDto): Promise<User> {
     const user = await this.findById(id);
     Object.assign(user, dto);
+    if (
+      user.role === UserRole.PASSENGER &&
+      (dto.profilePhotoUrl || dto.photoVerified)
+    ) {
+      user.photoVerified = true;
+      user.verificationStatus = DriverVerificationStatus.VERIFIED;
+    }
     return this.userRepository.save(user);
   }
 

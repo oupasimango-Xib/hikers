@@ -234,10 +234,18 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: Image.asset('assets/logo.png', width: 24, height: 24, fit: BoxFit.cover),
-                        ),
+                        if (_driver?.profilePhotoUrl != null && _driver!.profilePhotoUrl!.isNotEmpty)
+                          VerificationPhotoThumbnail(
+                            dataUrl: _driver!.profilePhotoUrl,
+                            size: 28,
+                            fallbackIcon: Icons.person,
+                            borderRadius: BorderRadius.circular(14),
+                          )
+                        else
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: Image.asset('assets/logo.png', width: 24, height: 24, fit: BoxFit.cover),
+                          ),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
@@ -724,7 +732,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   Row(
                     children: [
                       VerificationPhotoThumbnail(
-                        dataUrl: buildVerifiedSnapshotDataUrl(kind: 'selfie'),
+                        dataUrl: buildVerifiedSnapshotDataUrl(kind: 'pickup'),
                         size: 42,
                         fallbackIcon: Icons.person,
                       ),
@@ -738,7 +746,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                               style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                             ),
                             Text(
-                              'Live Pickup Selfie Shared • Easy Pickup ID',
+                              'Live Pickup Picture Shared (Not Selfie) • Easy Pickup ID',
                               style: TextStyle(color: Color(0xFF34D399), fontSize: 10, fontWeight: FontWeight.w600),
                             ),
                           ],
@@ -833,7 +841,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   Row(
                     children: [
                       VerificationPhotoThumbnail(
-                        dataUrl: buildVerifiedSnapshotDataUrl(kind: 'selfie'),
+                        dataUrl: buildVerifiedSnapshotDataUrl(kind: 'pickup'),
                         size: 40,
                         fallbackIcon: Icons.person,
                       ),
@@ -847,7 +855,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                               style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                             ),
                             Text(
-                              'Verify Passenger Face via Live Selfie at Pickup',
+                              'Verify Passenger via Live Pickup Picture at Pickup',
                               style: TextStyle(color: Color(0xFF34D399), fontSize: 10, fontWeight: FontWeight.w600),
                             ),
                           ],

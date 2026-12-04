@@ -650,8 +650,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                   onPressed: () async {
                                     final res = await showPhotoVerificationModal(
                                       context,
-                                      title: 'Selfie Verification',
-                                      subtitle: 'Center your face clearly to verify your identity.',
+                                      title: 'Registration Profile Selfie',
+                                      subtitle: 'Take a live selfie with your front camera. This becomes your verified HIKERS profile picture.',
                                       kind: 'selfie',
                                       existingPhoto: _selfiePhotoUrl,
                                     );

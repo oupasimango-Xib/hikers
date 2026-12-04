@@ -118,6 +118,9 @@ export class Ride {
   @Column({ type: 'varchar', length: 255, nullable: true })
   cancellationReason: string;
 
+  @Column({ type: 'text', nullable: true })
+  pickupPhotoUrl: string;
+
   @Column({ type: 'timestamp', nullable: true })
   startedAt: Date;
 

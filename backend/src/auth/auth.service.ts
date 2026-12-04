@@ -184,7 +184,9 @@ export class AuthService {
         verificationStatus:
           entry.role === UserRole.DRIVER
             ? DriverVerificationStatus.SUBMITTED
-            : DriverVerificationStatus.VERIFIED,
+            : profileData?.profilePhotoUrl
+              ? DriverVerificationStatus.VERIFIED
+              : DriverVerificationStatus.UNVERIFIED,
         vehicleMake: profileData?.vehicleMake,
         vehicleModel: profileData?.vehicleModel,
         vehiclePlate: profileData?.vehiclePlate,
