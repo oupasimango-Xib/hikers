@@ -65,7 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
       case 'driver':
         return 'Driver Partner Enrolment & Dispatch';
       case 'admin':
-        return 'Restricted HQ Security & Enrolment';
+        return 'HIKERS Fleet & Safety Command Portal';
       default:
         return 'ZA • South African Passenger Portal';
     }
@@ -527,21 +527,41 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 14),
                   ] else ...[
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: const Color(0xFF1E293B),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: const Color(0xFF334155)),
                       ),
-                      child: const Row(
+                      child: const Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.lock, size: 15, color: Color(0xFFF59E0B)),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Admin accounts are pre-authorized. Self-registration is disabled.',
-                              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
-                            ),
+                          Row(
+                            children: [
+                              Icon(Icons.lock, size: 15, color: Color(0xFFF59E0B)),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Admin accounts are pre-authorized. Self-registration is disabled.',
+                                  style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 11, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
+                          ),
+                          SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              _AdminFeaturePill(label: 'Live Car Map'),
+                              _AdminFeaturePill(label: 'Selfie + SA ID KYC'),
+                              _AdminFeaturePill(label: '24/7 SOS Desk'),
+                            ],
+                          ),
+                          SizedBox(height: 8),
+                          Text(
+                            'HQ Support: support@hikers.co.za • WhatsApp: 076 556 8165',
+                            style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
                           ),
                         ],
                       ),
@@ -1402,6 +1422,31 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AdminFeaturePill extends StatelessWidget {
+  final String label;
+  const _AdminFeaturePill({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F172A),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.35)),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Color(0xFFFCD34D),
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
         ),
       ),
     );

@@ -37,12 +37,21 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   List<AdminSignupNotification> _notifications = [];
   Timer? _pollTimer;
 
-  final List<Map<String, dynamic>> _sosAlerts = [
+  double _mapOriginLat = -26.1952;
+  double _mapOriginLng = 28.0345;
+  double _mapDestLat = -25.7479;
+  double _mapDestLng = 28.2293;
+  String _mapOriginLabel = 'Johannesburg Fleet Hub';
+  String _mapDestLabel = 'Pretoria & Limpopo Corridor';
+
+  List<Map<String, dynamic>> _sosAlerts = [
     {
       'id': 'sos-001',
       'user': 'Naledi Sithole',
       'role': 'Passenger',
       'location': 'Sandton Gautrain (Johannesburg)',
+      'lat': -26.1076,
+      'lng': 28.0567,
       'time': '2 mins ago',
       'status': 'active',
     },
@@ -51,6 +60,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       'user': 'Kabelo Mampa',
       'role': 'Driver',
       'location': 'R71 Mankweng / Polokwane (Limpopo)',
+      'lat': -23.9045,
+      'lng': 29.4689,
       'time': '14 mins ago',
       'status': 'resolved',
     },
@@ -259,8 +270,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     final results = await Future.wait([
       _authService.listDriversForAdmin(widget.currentUser),
       _authService.listPassengersForAdmin(widget.currentUser),
-      TripHistoryStore.loadTrips(),
+      _authService.listRidesForAdmin(widget.currentUser),
       _authService.listAdminNotifications(widget.currentUser),
+      _authService.listSosAlertsForAdmin(widget.currentUser),
     ]);
     if (!mounted) return;
     setState(() {
@@ -268,7 +280,59 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       _passengers = results[1] as List<HikersAuthUser>;
       _trips = results[2] as List<TripRecord>;
       _notifications = results[3] as List<AdminSignupNotification>;
+      final fetchedSos = results[4] as List<Map<String, dynamic>>;
+      if (fetchedSos.isNotEmpty) {
+        _sosAlerts = fetchedSos.map((e) => Map<String, dynamic>.from(e)).toList();
+      }
       _isLoading = false;
+    });
+  }
+
+  Future<void> _handleCancelRide(TripRecord trip) async {
+    setState(() {
+      _trips = _trips
+          .map((t) => t.id == trip.id ? t.copyWith(status: 'CANCELLED') : t)
+          .toList();
+    });
+    await _authService.updateRideStatusForAdmin(
+      admin: widget.currentUser,
+      rideId: trip.id,
+      status: 'cancelled',
+      reason: 'Cancelled by HQ Mobile Admin',
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFFE11D48),
+        content: Text('Trip ${trip.id} cancelled by Admin.'),
+      ),
+    );
+  }
+
+  Future<void> _handleResolveSos(Map<String, dynamic> alert, String status) async {
+    setState(() => alert['status'] = status);
+    await _authService.resolveSosAlertForAdmin(
+      admin: widget.currentUser,
+      alertId: (alert['id'] ?? '').toString(),
+      status: status,
+    );
+  }
+
+  void _focusMapOn({
+    required double lat,
+    required double lng,
+    double? destLat,
+    double? destLng,
+    required String originLabel,
+    String? destLabel,
+  }) {
+    setState(() {
+      _mapOriginLat = lat;
+      _mapOriginLng = lng;
+      _mapDestLat = destLat ?? lat;
+      _mapDestLng = destLng ?? lng;
+      _mapOriginLabel = originLabel;
+      _mapDestLabel = destLabel ?? originLabel;
     });
   }
 
@@ -1252,9 +1316,17 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     Text('${p.phone} • SA ID: ${p.saIdNumber ?? 'N/A'}',
                         style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
                     Text(
-                      p.photoVerified ? 'Selfie Verified' : 'Selfie Unverified',
+                      p.isAccountVerified
+                          ? 'Selfie + ID Verified'
+                          : (p.profilePhotoUrl != null && p.profilePhotoUrl!.isNotEmpty) || p.photoVerified
+                              ? 'Missing SA ID Photo'
+                              : 'Unverified KYC',
                       style: TextStyle(
-                        color: p.photoVerified ? const Color(0xFF34D399) : const Color(0xFFF59E0B),
+                        color: p.isAccountVerified
+                            ? const Color(0xFF34D399)
+                            : (p.profilePhotoUrl != null && p.profilePhotoUrl!.isNotEmpty) || p.photoVerified
+                                ? const Color(0xFFF59E0B)
+                                : const Color(0xFFFB7185),
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                       ),
@@ -1282,9 +1354,13 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   }
 
   Widget _buildTripsAndSos() {
-    final grossZar = _trips.fold<double>(0, (s, t) => s + t.fareZar);
-    final commissionZar = grossZar * 0.15;
-    final payoutZar = grossZar * 0.85;
+    final activeTrips = _trips.where((t) => t.status.toUpperCase() != 'CANCELLED').toList();
+    final grossZar = activeTrips.fold<double>(0, (s, t) => s + t.fareZar);
+    final subMrrZar = _drivers.fold<double>(0, (s, d) {
+      if (d.subscriptionStatus == 'expired') return s;
+      final fee = d.subscriptionFeeZar;
+      return s + (d.subscriptionPlan == 'weekly_starter' ? fee * 4 : fee);
+    });
 
     return ListView(
       key: const ValueKey('sos-list'),
@@ -1299,52 +1375,74 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.35)),
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Gross ZAR', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
-                  Text(
-                    'R${grossZar.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                      color: Color(0xFFF59E0B),
-                      fontWeight: FontWeight.w900,
-                      fontSize: 14,
-                      fontFamily: 'monospace',
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Trips (100%)',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
                     ),
-                  ),
-                ],
+                    Text(
+                      'R${grossZar.toStringAsFixed(0)}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF34D399),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Driver 85%', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
-                  Text(
-                    'R${payoutZar.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                      color: Color(0xFF34D399),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      fontFamily: 'monospace',
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Sub MRR',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
                     ),
-                  ),
-                ],
+                    Text(
+                      'R${subMrrZar.toStringAsFixed(0)}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFF59E0B),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Fee 15%', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
-                  Text(
-                    'R${commissionZar.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                      color: Color(0xFF60A5FA),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      fontFamily: 'monospace',
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    const Text(
+                      'Active Trips',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
                     ),
-                  ),
-                ],
+                    Text(
+                      '${activeTrips.length}/${_trips.length}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF60A5FA),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -1407,39 +1505,53 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 ),
                 if (status != 'resolved') ...[
                   const SizedBox(height: 8),
-                  Row(
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
-                      if (isActive) ...[
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => setState(() => alert['status'] = 'dispatched'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFFF59E0B),
-                              side: const BorderSide(color: Color(0xFFF59E0B)),
-                              padding: const EdgeInsets.symmetric(vertical: 7),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            child: const Text(
-                              'DISPATCH RESPONSE',
-                              style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
-                            ),
+                      if (alert['lat'] != null && alert['lng'] != null)
+                        OutlinedButton(
+                          onPressed: () => _focusMapOn(
+                            lat: (alert['lat'] as num).toDouble(),
+                            lng: (alert['lng'] as num).toDouble(),
+                            originLabel: 'SOS: ${alert['user']}',
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () => setState(() => alert['status'] = 'resolved'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF10B981),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 7),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF60A5FA),
+                            side: const BorderSide(color: Color(0xFF334155)),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
                           child: const Text(
-                            'MARK RESOLVED',
+                            'LOCATE',
                             style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
                           ),
+                        ),
+                      if (isActive)
+                        OutlinedButton(
+                          onPressed: () => _handleResolveSos(alert, 'dispatched'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFF59E0B),
+                            side: const BorderSide(color: Color(0xFFF59E0B)),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          child: const Text(
+                            'DISPATCH RESPONSE',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ElevatedButton(
+                        onPressed: () => _handleResolveSos(alert, 'resolved'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF10B981),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        child: const Text(
+                          'MARK RESOLVED',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],
@@ -1459,12 +1571,12 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
           valueListenable: _liveLocationService.liveDrivers,
           builder: (context, drivers, _) => HikersLiveGoogleMap(
             height: 200,
-            originLat: -26.1952,
-            originLng: 28.0345,
-            destLat: -25.7479,
-            destLng: 28.2293,
-            originLabel: 'Johannesburg Fleet Hub',
-            destLabel: 'Pretoria & Limpopo Corridor',
+            originLat: _mapOriginLat,
+            originLng: _mapOriginLng,
+            destLat: _mapDestLat,
+            destLng: _mapDestLng,
+            originLabel: _mapOriginLabel,
+            destLabel: _mapDestLabel,
             statusText: 'National SA Live Fleet',
             regionLabel: 'LP • JHB • PTA • CPT',
             liveDrivers: drivers,
@@ -1478,13 +1590,17 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         ),
         const SizedBox(height: 8),
         ..._trips.map((trip) {
+          final isCancelled = trip.status.toUpperCase() == 'CANCELLED';
+          final isDone = trip.status.toUpperCase() == 'COMPLETED';
           return Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: const Color(0xFF1E293B),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFF334155)),
+              border: Border.all(
+                color: isCancelled ? const Color(0xFFE11D48).withOpacity(0.5) : const Color(0xFF334155),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1496,7 +1612,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                       child: Text(
                         '${trip.id} • ${trip.status}',
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Color(0xFF60A5FA), fontWeight: FontWeight.bold, fontSize: 11),
+                        style: TextStyle(
+                          color: isCancelled ? const Color(0xFFFB7185) : const Color(0xFF60A5FA),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -1517,6 +1637,49 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                   '${trip.counterpartName} • ${trip.vehicleClass} (${trip.paymentMethod.toUpperCase()})',
                   style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                 ),
+                if (trip.originLat != null || (!isDone && !isCancelled)) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (trip.originLat != null && trip.originLng != null)
+                        OutlinedButton(
+                          onPressed: () => _focusMapOn(
+                            lat: trip.originLat!,
+                            lng: trip.originLng!,
+                            destLat: trip.destLat,
+                            destLng: trip.destLng,
+                            originLabel: trip.routeLabel.split('->').first.trim(),
+                            destLabel: trip.routeLabel.contains('->')
+                                ? trip.routeLabel.split('->').last.trim()
+                                : trip.routeLabel,
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF60A5FA),
+                            side: const BorderSide(color: Color(0xFF334155)),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            minimumSize: Size.zero,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          child: const Text('MAP', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                        ),
+                      if (!isDone && !isCancelled) ...[
+                        const SizedBox(width: 6),
+                        OutlinedButton(
+                          onPressed: () => _handleCancelRide(trip),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFFB7185),
+                            side: const BorderSide(color: Color(0xFFE11D48)),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            minimumSize: Size.zero,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          child: const Text('CANCEL', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
               ],
             ),
           );

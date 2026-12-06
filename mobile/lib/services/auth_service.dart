@@ -1197,6 +1197,131 @@ class AuthService {
       }
     } catch (_) {}
   }
+
+  /// Admin: Fetch platform rides for Dispatch Monitor
+  Future<List<TripRecord>> listRidesForAdmin(HikersAuthUser admin) async {
+    if (useBackend && admin.accessToken != null) {
+      try {
+        final response = await _dio.get(
+          '/rides',
+          options: Options(headers: {'Authorization': 'Bearer ${admin.accessToken}'}),
+        );
+        if (response.data is List && (response.data as List).isNotEmpty) {
+          return (response.data as List).map((raw) {
+            final r = Map<String, dynamic>.from(raw as Map);
+            final passenger = r['passenger'] as Map?;
+            final driver = r['driver'] as Map?;
+            return TripRecord(
+              id: (r['id'] ?? '').toString(),
+              routeLabel: '${r['originAddress'] ?? 'Pickup'} -> ${r['destAddress'] ?? 'Dropoff'}',
+              vehicleClass: (r['vehicleClass'] ?? 'standard').toString(),
+              paymentMethod: (r['paymentMethod'] ?? 'cash').toString(),
+              fareZar: double.tryParse('${r['fare'] ?? 0}') ?? 0.0,
+              counterpartName:
+                  '${passenger?['name'] ?? 'Rider'} • ${driver?['name'] ?? 'Assigning'}',
+              status: (r['status'] ?? 'pending').toString().toUpperCase(),
+              timestamp: (r['createdAt'] ?? DateTime.now().toIso8601String()).toString(),
+              originLat: (r['originLat'] as num?)?.toDouble(),
+              originLng: (r['originLng'] as num?)?.toDouble(),
+              destLat: (r['destLat'] as num?)?.toDouble(),
+              destLng: (r['destLng'] as num?)?.toDouble(),
+            );
+          }).toList();
+        }
+      } catch (_) {}
+    }
+    return TripHistoryStore.loadTrips();
+  }
+
+  /// Admin: Cancel or update ride dispatch status
+  Future<bool> updateRideStatusForAdmin({
+    required HikersAuthUser admin,
+    required String rideId,
+    required String status,
+    String? reason,
+  }) async {
+    if (useBackend && admin.accessToken != null) {
+      try {
+        await _dio.patch(
+          '/rides/$rideId/status',
+          data: {
+            'status': status,
+            if (reason != null && reason.isNotEmpty) 'cancellationReason': reason,
+          },
+          options: Options(headers: {'Authorization': 'Bearer ${admin.accessToken}'}),
+        );
+        return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  /// Admin: List live SOS emergency alerts
+  Future<List<Map<String, dynamic>>> listSosAlertsForAdmin(HikersAuthUser admin) async {
+    if (useBackend && admin.accessToken != null) {
+      try {
+        final response = await _dio.get(
+          '/safety/alerts',
+          options: Options(headers: {'Authorization': 'Bearer ${admin.accessToken}'}),
+        );
+        if (response.data is List && (response.data as List).isNotEmpty) {
+          return (response.data as List).map((raw) {
+            final a = Map<String, dynamic>.from(raw as Map);
+            final u = a['user'] as Map?;
+            return <String, dynamic>{
+              'id': (a['id'] ?? '').toString(),
+              'user': (u?['name'] ?? 'HIKERS User').toString(),
+              'role': (a['userRole'] ?? u?['role'] ?? 'passenger').toString(),
+              'location': (a['incidentDetails'] ?? 'Emergency SOS triggered').toString(),
+              'lat': (a['latitude'] as num?)?.toDouble() ?? -26.1989,
+              'lng': (a['longitude'] as num?)?.toDouble() ?? 28.0289,
+              'time': 'Live',
+              'status': (a['status'] == 'triggered' ? 'active' : (a['status'] ?? 'active')).toString(),
+            };
+          }).toList();
+        }
+      } catch (_) {}
+    }
+    return const [
+      {
+        'id': 'sos-001',
+        'user': 'Naledi Sithole',
+        'role': 'Passenger',
+        'location': 'Sandton Gautrain (Johannesburg)',
+        'lat': -26.1076,
+        'lng': 28.0567,
+        'time': '2 mins ago',
+        'status': 'active',
+      },
+      {
+        'id': 'sos-002',
+        'user': 'Kabelo Mampa',
+        'role': 'Driver',
+        'location': 'R71 Mankweng / Polokwane (Limpopo)',
+        'lat': -23.9045,
+        'lng': 29.4689,
+        'time': '14 mins ago',
+        'status': 'resolved',
+      },
+    ];
+  }
+
+  /// Admin: Dispatch armed response / resolve SOS beacon
+  Future<void> resolveSosAlertForAdmin({
+    required HikersAuthUser admin,
+    required String alertId,
+    required String status, // 'dispatched' | 'resolved'
+  }) async {
+    if (useBackend && admin.accessToken != null) {
+      try {
+        await _dio.patch(
+          '/safety/alerts/$alertId',
+          data: {'status': status},
+          options: Options(headers: {'Authorization': 'Bearer ${admin.accessToken}'}),
+        );
+      } catch (_) {}
+    }
+  }
 }
 
 class AdminSignupNotification {
@@ -1258,9 +1383,13 @@ class TripRecord {
   final String paymentMethod;
   final double fareZar;
   final String counterpartName; // Driver name (for passenger) or Passenger name (for driver)
-  final String status; // 'COMPLETED' | 'CANCELLED'
+  final String status; // 'COMPLETED' | 'CANCELLED' | 'PENDING' | 'IN_PROGRESS'
   final int? rating;
   final String timestamp;
+  final double? originLat;
+  final double? originLng;
+  final double? destLat;
+  final double? destLng;
 
   const TripRecord({
     required this.id,
@@ -1272,7 +1401,27 @@ class TripRecord {
     required this.status,
     this.rating,
     required this.timestamp,
+    this.originLat,
+    this.originLng,
+    this.destLat,
+    this.destLng,
   });
+
+  TripRecord copyWith({String? status}) => TripRecord(
+        id: id,
+        routeLabel: routeLabel,
+        vehicleClass: vehicleClass,
+        paymentMethod: paymentMethod,
+        fareZar: fareZar,
+        counterpartName: counterpartName,
+        status: status ?? this.status,
+        rating: rating,
+        timestamp: timestamp,
+        originLat: originLat,
+        originLng: originLng,
+        destLat: destLat,
+        destLng: destLng,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -1284,6 +1433,10 @@ class TripRecord {
         'status': status,
         if (rating != null) 'rating': rating,
         'timestamp': timestamp,
+        if (originLat != null) 'originLat': originLat,
+        if (originLng != null) 'originLng': originLng,
+        if (destLat != null) 'destLat': destLat,
+        if (destLng != null) 'destLng': destLng,
       };
 
   factory TripRecord.fromJson(Map<String, dynamic> json) {
@@ -1297,6 +1450,10 @@ class TripRecord {
       status: (json['status'] ?? 'COMPLETED').toString(),
       rating: json['rating'] as int?,
       timestamp: (json['timestamp'] ?? '').toString(),
+      originLat: (json['originLat'] as num?)?.toDouble(),
+      originLng: (json['originLng'] as num?)?.toDouble(),
+      destLat: (json['destLat'] as num?)?.toDouble(),
+      destLng: (json['destLng'] as num?)?.toDouble(),
     );
   }
 }
