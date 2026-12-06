@@ -1244,10 +1244,10 @@ export default function App() {
                     </h4>
                     <div className="grid grid-cols-2 gap-2.5 text-xs">
                       {[
-                        { name: 'Standard', desc: 'Polo / Corolla Quest', fare: 'from R48' },
-                        { name: 'Comfort', desc: 'Extra legroom & AC', fare: 'from R65' },
-                        { name: 'HIKERS XL', desc: '6-seater & luggage', fare: 'from R82' },
-                        { name: 'HIKERS Bakkie', desc: 'Hilux / D-Max Cargo', fare: 'from R95' },
+                        { name: 'Standard', desc: 'Polo / Corolla Quest • R15 base + R7.50/km + R1.00/min', fare: 'Min R28' },
+                        { name: 'Comfort', desc: 'Extra legroom & AC • R22 base + R9.50/km + R1.25/min', fare: 'Min R40' },
+                        { name: 'HIKERS XL', desc: '6-seater & luggage • R30 base + R11.50/km + R1.50/min', fare: 'Min R55' },
+                        { name: 'HIKERS Bakkie', desc: 'Hilux / D-Max Cargo • R45 base + R13.00/km + R1.60/min', fare: 'Min R75' },
                       ].map((v) => (
                         <div key={v.name} className="p-3 rounded-lg bg-[#111C2E] border border-[#1E2D44]">
                           <div className="flex items-center justify-between">

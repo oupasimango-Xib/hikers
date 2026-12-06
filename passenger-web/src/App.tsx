@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { io } from 'socket.io-client';
 import {
   ShieldAlert,
   Car,
@@ -24,6 +25,7 @@ import { LocationSearchInput } from './components/LocationSearchInput';
 import {
   calculateRoadDistanceKm,
   detectCurrentLocation,
+  fetchRoadRoute,
   inferRegionFromCoords,
   reverseGeocodeLocation,
   SaPlaceSuggestion,
@@ -172,12 +174,34 @@ interface FareEstimate {
   fareZar: number;
 }
 
-const DEFAULT_ESTIMATES: FareEstimate[] = [
-  { vehicleClass: 'standard', displayName: 'Standard', description: 'Polo, Corolla Quest', fareZar: 48 },
-  { vehicleClass: 'comfort', displayName: 'Comfort', description: 'Extra legroom & AC', fareZar: 65 },
-  { vehicleClass: 'xl', displayName: 'HIKERS XL', description: '6-seater group & luggage', fareZar: 82 },
-  { vehicleClass: 'bakkie', displayName: 'HIKERS Bakkie', description: 'Hilux / D-Max Cargo', fareZar: 95 },
-];
+const SA_TARIFFS: Record<
+  FareEstimate['vehicleClass'],
+  { displayName: string; description: string; baseFare: number; perKm: number; perMin: number; minFare: number }
+> = {
+  standard: { displayName: 'Standard', description: 'Polo, Corolla Quest', baseFare: 15, perKm: 7.5, perMin: 1.0, minFare: 28 },
+  comfort: { displayName: 'Comfort', description: 'Extra legroom & AC', baseFare: 22, perKm: 9.5, perMin: 1.25, minFare: 40 },
+  xl: { displayName: 'HIKERS XL', description: '6-seater group & luggage', baseFare: 30, perKm: 11.5, perMin: 1.5, minFare: 55 },
+  bakkie: { displayName: 'HIKERS Bakkie', description: 'Hilux / D-Max Cargo', baseFare: 45, perKm: 13.0, perMin: 1.6, minFare: 75 },
+};
+
+function computeLocalSaEstimates(distanceKm: number): FareEstimate[] {
+  const durationMin = Math.max(3, Math.round((distanceKm / 35) * 60 + 3));
+  return (Object.keys(SA_TARIFFS) as FareEstimate['vehicleClass'][]).map((vehicleClass) => {
+    const t = SA_TARIFFS[vehicleClass];
+    const fareZar = Math.max(
+      t.minFare,
+      Math.round(t.baseFare + distanceKm * t.perKm + durationMin * t.perMin),
+    );
+    return {
+      vehicleClass,
+      displayName: t.displayName,
+      description: t.description,
+      fareZar,
+    };
+  });
+}
+
+const DEFAULT_ESTIMATES: FareEstimate[] = computeLocalSaEstimates(SA_ROUTES[0].distanceKm);
 
 interface TripHistoryItem {
   id: string;
@@ -261,6 +285,28 @@ export default function App() {
   const [customFare, setCustomFare] = useState<number | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'ozow' | 'peach'>('cash');
   const [rideStatus, setRideStatus] = useState<'idle' | 'matching' | 'en_route' | 'rating'>('idle');
+  const [activeRideId, setActiveRideId] = useState<string | null>(null);
+  const [pickupPin, setPickupPin] = useState<string>('4829');
+  const [liveTripStage, setLiveTripStage] = useState<'matched' | 'driver_arriving' | 'in_progress'>('matched');
+  const [routeDurationMin, setRouteDurationMin] = useState<number>(12);
+  const [liveMatchedDriver, setLiveMatchedDriver] = useState<{
+    name: string;
+    car: string;
+    plate: string;
+    rating?: number;
+  } | null>(null);
+  const [driverOffers, setDriverOffers] = useState<
+    Array<{
+      id: string;
+      driverId: string;
+      driverName: string;
+      vehiclePlate: string;
+      vehicleModel: string;
+      rating: number;
+      offeredFare: number;
+      etaMin: number;
+    }>
+  >([]);
   const [ratingGiven, setRatingGiven] = useState<number>(5);
   const [notice, setNotice] = useState<string | null>(null);
   const [appDownloadPlatform, setAppDownloadPlatform] = useState<'android' | 'apple' | null>(null);
@@ -315,13 +361,7 @@ export default function App() {
         }
       } catch {}
 
-      const factor = distanceKm <= 4.2 ? 1.0 : 0.35 + distanceKm * 0.175;
-      setEstimates(
-        DEFAULT_ESTIMATES.map((e) => ({
-          ...e,
-          fareZar: Math.round(e.fareZar * factor),
-        })),
-      );
+      setEstimates(computeLocalSaEstimates(distanceKm));
     };
     loadEstimates();
   }, [activeOriginLat, activeOriginLng, activeDestLat, activeDestLng, tripKm]);
@@ -446,7 +486,101 @@ export default function App() {
   const activeOriginAddress = pickupInput.trim() || 'Pickup address';
   const activeDestAddress = dropoffInput.trim() || 'Dropoff address';
   const activeRouteLabel = `${activeOriginAddress} → ${activeDestAddress} (${tripKm.toFixed(1)} km)`;
-  const matchedDriver = REGION_DRIVERS[activeRegion];
+  // Fetch real OSRM road distance & ETA whenever pickup or destination coordinates change
+  useEffect(() => {
+    let active = true;
+    const loadRoadRoute = async () => {
+      const route = await fetchRoadRoute(
+        API_BASE,
+        activeOriginLat,
+        activeOriginLng,
+        activeDestLat,
+        activeDestLng,
+      );
+      if (!active) return;
+      setRouteDurationMin(route.durationMin);
+      if (route.source === 'osrm') {
+        setTripKm(Number(route.distanceKm.toFixed(1)));
+      }
+    };
+    loadRoadRoute();
+    return () => {
+      active = false;
+    };
+  }, [activeOriginLat, activeOriginLng, activeDestLat, activeDestLng]);
+
+  // Real-time Socket.IO subscription for live driver counter-offers, match, and trip stage updates
+  useEffect(() => {
+    if (!session?.id && !activeRideId) return;
+    const socket = io(API_BASE, { transports: ['websocket', 'polling'] });
+    socket.on('connect', () => {
+      if (session?.id) {
+        socket.emit('join_room', { room: `rider:${session.id}` });
+      }
+      if (activeRideId) {
+        socket.emit('join_room', { room: `ride:${activeRideId}` });
+      }
+    });
+
+    socket.on('ride:counter_offer', (payload: any) => {
+      if (!payload || (activeRideId && payload.rideId !== activeRideId)) return;
+      if (Array.isArray(payload.counterOffers)) {
+        setDriverOffers(payload.counterOffers);
+      } else if (payload.offer) {
+        setDriverOffers((prev) => [
+          payload.offer,
+          ...prev.filter((o) => o.driverId !== payload.offer.driverId),
+        ]);
+      }
+      setNotice(
+        `New driver offer: ${payload.offer?.driverName || 'Verified Driver'} offered R${payload.offer?.offeredFare ?? ''}!`,
+      );
+    });
+
+    socket.on('ride:matched', (payload: any) => {
+      if (!payload || (activeRideId && payload.rideId !== activeRideId)) return;
+      setLiveMatchedDriver({
+        name: payload.driverName || 'Verified Driver',
+        car: payload.vehicleModel || 'HIKERS Sedan',
+        plate: payload.vehiclePlate || 'GP 849-210',
+        rating: payload.rating,
+      });
+      if (payload.pickupPin) setPickupPin(String(payload.pickupPin));
+      if (typeof payload.fare === 'number') setCustomFare(payload.fare);
+      setDriverOffers([]);
+      setLiveTripStage('matched');
+      setRideStatus('en_route');
+      setNotice(
+        `Matched! ${payload.driverName || 'Driver'} (${payload.vehiclePlate || ''}) is on the way — Share PIN ${payload.pickupPin || pickupPin} at pickup.`,
+      );
+    });
+
+    socket.on('ride:status_changed', (updated: any) => {
+      if (!updated || (activeRideId && updated.id !== activeRideId)) return;
+      if (updated.status === 'driver_arriving') {
+        setLiveTripStage('driver_arriving');
+        setNotice('Your driver has arrived at pickup! Share your 4-digit PIN to start.');
+      } else if (updated.status === 'in_progress') {
+        setLiveTripStage('in_progress');
+        setNotice('PIN verified! Your HIKERS trip is now in progress.');
+      } else if (updated.status === 'completed') {
+        setRideStatus('rating');
+        setNotice('You have arrived! Please rate your driver to save your ZAR receipt.');
+      } else if (updated.status === 'cancelled') {
+        setRideStatus('idle');
+        setActiveRideId(null);
+        setDriverOffers([]);
+        setLiveMatchedDriver(null);
+        setNotice(updated.cancellationReason || 'Ride was cancelled.');
+      }
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [session?.id, activeRideId, pickupPin]);
+
+  const matchedDriver = liveMatchedDriver ?? REGION_DRIVERS[activeRegion];
 
   const activeEstimate = estimates.find((e) => e.vehicleClass === selectedClass) || estimates[0];
   const activeFare = customFare ?? activeEstimate.fareZar;
@@ -456,11 +590,14 @@ export default function App() {
     livePickupPhotoUrl?: string,
   ) => {
     setRideStatus('matching');
-    setNotice('Finding nearest Admin-verified HIKERS driver...');
+    setDriverOffers([]);
+    setLiveMatchedDriver(null);
+    setLiveTripStage('matched');
+    setNotice('Broadcasting your trip & fare offer to nearby verified HIKERS drivers...');
 
     if (activeSession.accessToken) {
       try {
-        await fetch(`${API_BASE}/rides`, {
+        const res = await fetch(`${API_BASE}/rides`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -475,18 +612,96 @@ export default function App() {
             destAddress: activeDestAddress,
             vehicleClass: selectedClass,
             paymentMethod,
+            offeredFare: activeFare,
             ...(livePickupPhotoUrl ? { pickupPhotoUrl: livePickupPhotoUrl } : {}),
+          }),
+        });
+        if (res.ok) {
+          const saved = await res.json();
+          if (saved?.id) {
+            setActiveRideId(saved.id);
+            if (saved.pickupPin) setPickupPin(String(saved.pickupPin));
+            setNotice(
+              `Request live! Waiting for verified drivers to accept R${activeFare.toFixed(0)} or send a counter-offer (Your PIN: ${saved.pickupPin || pickupPin}).`,
+            );
+            return;
+          }
+        }
+      } catch {}
+    }
+
+    // Offline demo fallback when backend is unreachable
+    const demoPin = String(Math.floor(1000 + Math.random() * 9000));
+    setPickupPin(demoPin);
+    setTimeout(() => {
+      setRideStatus('en_route');
+      setNotice(
+        `Verified driver ${REGION_DRIVERS[activeRegion].name} (${REGION_DRIVERS[activeRegion].plate}) is en route — Share PIN ${demoPin} at pickup.`,
+      );
+    }, 1400);
+  };
+
+  const handleAcceptDriverOffer = async (offer: {
+    id: string;
+    driverId: string;
+    driverName: string;
+    vehiclePlate: string;
+    vehicleModel: string;
+    rating: number;
+    offeredFare: number;
+  }) => {
+    if (!session?.accessToken || !activeRideId) return;
+    try {
+      const res = await fetch(`${API_BASE}/rides/${activeRideId}/accept-offer`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.accessToken}`,
+        },
+        body: JSON.stringify({ offerId: offer.id }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setLiveMatchedDriver({
+          name: offer.driverName,
+          car: offer.vehicleModel,
+          plate: offer.vehiclePlate,
+          rating: offer.rating,
+        });
+        setCustomFare(offer.offeredFare);
+        if (updated?.pickupPin) setPickupPin(String(updated.pickupPin));
+        setDriverOffers([]);
+        setRideStatus('en_route');
+        setNotice(
+          `Offer accepted! ${offer.driverName} (${offer.vehiclePlate}) is en route for R${offer.offeredFare} — Share PIN ${updated?.pickupPin || pickupPin}.`,
+        );
+      }
+    } catch {
+      setNotice('Could not accept offer — check network connection.');
+    }
+  };
+
+  const handleCancelActiveRide = async () => {
+    if (session?.accessToken && activeRideId) {
+      try {
+        await fetch(`${API_BASE}/rides/${activeRideId}/status`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.accessToken}`,
+          },
+          body: JSON.stringify({
+            status: 'cancelled',
+            cancellationReason: 'Cancelled by passenger',
           }),
         });
       } catch {}
     }
-
-    setTimeout(() => {
-      setRideStatus('en_route');
-      setNotice(
-        `Verified driver ${matchedDriver.name} (${matchedDriver.plate}) is en route — Share PIN 4829 at pickup.`,
-      );
-    }, 1400);
+    setRideStatus('idle');
+    setActiveRideId(null);
+    setDriverOffers([]);
+    setLiveMatchedDriver(null);
+    setNotice('Ride request cancelled.');
   };
 
   const handleBookRide = async () => {
@@ -998,7 +1213,11 @@ export default function App() {
                   <button
                     type="button"
                     disabled={rideStatus !== 'idle'}
-                    onClick={() => setCustomFare(Math.max(30, activeFare - 5))}
+                    onClick={() =>
+                      setCustomFare(
+                        Math.max(Math.max(25, Math.round(activeEstimate.fareZar * 0.8)), activeFare - 5),
+                      )
+                    }
                     className="w-6 h-6 rounded bg-white border border-slate-300 font-bold text-slate-800"
                   >
                     -
@@ -1032,13 +1251,68 @@ export default function App() {
                 </select>
               </div>
 
-              {/* Request / En Route / Rating State */}
-              {rideStatus === 'en_route' ? (
+              {/* Request / Matching / En Route / Rating State */}
+              {rideStatus === 'matching' ? (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px] font-bold">
+                    <span className="text-amber-800 flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+                      FINDING VERIFIED DRIVERS...
+                    </span>
+                    <span className="font-mono text-slate-700">~{routeDurationMin} min trip</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600">
+                    Your R{activeFare.toFixed(0)} request is live. Drivers can accept directly or send a counter-offer below.
+                  </p>
+                  {driverOffers.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Live Driver Offers ({driverOffers.length})
+                      </p>
+                      {driverOffers.map((offer) => (
+                        <div
+                          key={offer.id}
+                          className="p-2.5 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 truncate">
+                              {offer.driverName} • ★ {offer.rating.toFixed(1)}
+                            </p>
+                            <p className="text-[10px] text-slate-500 truncate">
+                              {offer.vehicleModel} ({offer.vehiclePlate}) • {offer.etaMin} min away
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleAcceptDriverOffer(offer)}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shrink-0"
+                          >
+                            Accept R{offer.offeredFare}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleCancelActiveRide}
+                    className="w-full py-2 bg-white border border-slate-300 text-rose-600 hover:bg-rose-50 font-bold rounded-lg text-xs"
+                  >
+                    Cancel Request
+                  </button>
+                </div>
+              ) : rideStatus === 'en_route' ? (
                 <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 space-y-2.5">
                   <div className="flex justify-between text-[11px] font-bold">
-                    <span className="text-blue-700">DRIVER EN ROUTE</span>
-                    <span className="font-mono text-amber-700 bg-amber-100 px-2 py-0.5 rounded">
-                      PIN: 4829
+                    <span className="text-blue-700">
+                      {liveTripStage === 'in_progress'
+                        ? 'TRIP IN PROGRESS'
+                        : liveTripStage === 'driver_arriving'
+                          ? 'DRIVER AT PICKUP'
+                          : 'DRIVER EN ROUTE'}
+                    </span>
+                    <span className="font-mono text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
+                      PIN: {pickupPin}
                     </span>
                   </div>
                   <div className="flex items-center gap-3">
@@ -1054,7 +1328,7 @@ export default function App() {
                         {matchedDriver.name} • {matchedDriver.car} ({matchedDriver.plate})
                       </p>
                       <p className="text-[11px] text-emerald-700 font-semibold">
-                        Your live pickup picture (not a selfie) is shared so the driver can identify you easily
+                        Share PIN {pickupPin} with your driver before starting • Fare R{activeFare.toFixed(0)}
                       </p>
                     </div>
                   </div>
@@ -1066,7 +1340,7 @@ export default function App() {
                       Arrived • Rate Trip
                     </button>
                     <button
-                      onClick={() => setRideStatus('idle')}
+                      onClick={handleCancelActiveRide}
                       className="px-3 py-2 bg-white border border-slate-300 text-rose-600 font-bold rounded-lg text-xs"
                     >
                       Cancel
@@ -1097,7 +1371,6 @@ export default function App() {
               ) : (
                 <button
                   onClick={handleBookRide}
-                  disabled={rideStatus === 'matching'}
                   className={`w-full py-3 font-bold rounded-xl text-sm transition disabled:opacity-60 ${
                     isAccountVerified
                       ? 'bg-slate-950 hover:bg-slate-800 text-white'
@@ -1106,8 +1379,6 @@ export default function App() {
                 >
                   {!isAccountVerified
                     ? 'Verify Account in Profile to Request Ride'
-                    : rideStatus === 'matching'
-                    ? 'Finding nearest driver...'
                     : `Request ${activeEstimate.displayName} • R${activeFare.toFixed(0)}`}
                 </button>
               )}
@@ -1165,7 +1436,7 @@ export default function App() {
                 destLat={activeDestLat}
                 destLng={activeDestLng}
                 distanceKm={tripKm}
-                nearbyCount={matchedDriver.nearby}
+                nearbyCount={REGION_DRIVERS[activeRegion].nearby}
                 driverName={matchedDriver.name}
                 driverPlate={matchedDriver.plate}
                 rideStatus={rideStatus}
@@ -1660,14 +1931,18 @@ export default function App() {
                       <div>
                         <span className="text-xs font-bold text-white block">Where to &amp; for how much?</span>
                         <span className="text-[10px] text-slate-400">
-                          Min fare R{Math.max(30, Math.round(activeEstimate.fareZar * 0.75))}
+                          Min fare R{Math.max(25, Math.round(activeEstimate.fareZar * 0.8))}
                         </span>
                       </div>
                       <div className="flex items-center gap-2.5">
                         <button
                           type="button"
                           disabled={rideStatus !== 'idle'}
-                          onClick={() => setCustomFare(Math.max(30, activeFare - 5))}
+                          onClick={() =>
+                      setCustomFare(
+                        Math.max(Math.max(25, Math.round(activeEstimate.fareZar * 0.8)), activeFare - 5),
+                      )
+                    }
                           className="w-7 h-7 rounded-lg bg-slate-800 text-amber-400 font-bold"
                         >
                           -
@@ -1706,8 +1981,14 @@ export default function App() {
                   {rideStatus === 'en_route' ? (
                     <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/40 space-y-3">
                       <div className="flex justify-between text-xs font-bold">
-                        <span className="text-blue-400">VERIFIED DRIVER EN ROUTE</span>
-                        <span className="font-mono text-amber-400">PICKUP PIN: 4829</span>
+                        <span className="text-blue-400">
+                          {liveTripStage === 'in_progress'
+                            ? 'TRIP IN PROGRESS'
+                            : liveTripStage === 'driver_arriving'
+                              ? 'DRIVER AT PICKUP'
+                              : 'VERIFIED DRIVER EN ROUTE'}
+                        </span>
+                        <span className="font-mono text-amber-400">PICKUP PIN: {pickupPin}</span>
                       </div>
                       <p className="text-sm font-bold text-white">
                         {matchedDriver.name} • {matchedDriver.car} ({matchedDriver.plate})
@@ -1720,7 +2001,7 @@ export default function App() {
                           ARRIVED • RATE &amp; SAVE RECEIPT
                         </button>
                         <button
-                          onClick={() => setRideStatus('idle')}
+                          onClick={handleCancelActiveRide}
                           className="px-4 py-2.5 bg-slate-800 text-rose-400 font-bold rounded-xl text-xs"
                         >
                           Cancel
@@ -1778,7 +2059,7 @@ export default function App() {
                   destLat={activeDestLat}
                   destLng={activeDestLng}
                   distanceKm={tripKm}
-                  nearbyCount={matchedDriver.nearby}
+                  nearbyCount={REGION_DRIVERS[activeRegion].nearby}
                   driverName={matchedDriver.name}
                   driverPlate={matchedDriver.plate}
                   rideStatus={rideStatus}

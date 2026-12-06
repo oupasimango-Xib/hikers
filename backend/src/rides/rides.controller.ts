@@ -17,6 +17,7 @@ import { User, UserRole } from '../users/entities/user.entity';
 import { EstimateFareDto } from './dto/estimate-fare.dto';
 import { CreateRideDto } from './dto/create-ride.dto';
 import { UpdateRideStatusDto } from './dto/update-ride-status.dto';
+import { AcceptOfferDto, CounterOfferDto } from './dto/counter-offer.dto';
 import { RideStatus } from './entities/ride.entity';
 
 @Controller('rides')
@@ -33,6 +34,16 @@ export class RidesController {
     );
   }
 
+  @Post('route')
+  async getRoadRoute(@Body() dto: EstimateFareDto) {
+    return this.ridesService.getRoadRoute(
+      dto.originLat,
+      dto.originLng,
+      dto.destLat,
+      dto.destLng,
+    );
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.PASSENGER)
@@ -41,6 +52,28 @@ export class RidesController {
     @Body() dto: CreateRideDto,
   ) {
     return this.ridesService.createRide(passengerId, dto);
+  }
+
+  @Post(':id/offer')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.DRIVER)
+  async submitCounterOffer(
+    @CurrentUser('id') driverId: string,
+    @Param('id') rideId: string,
+    @Body() dto: CounterOfferDto,
+  ) {
+    return this.ridesService.submitCounterOffer(driverId, rideId, dto);
+  }
+
+  @Post(':id/accept-offer')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.PASSENGER)
+  async acceptCounterOffer(
+    @CurrentUser('id') passengerId: string,
+    @Param('id') rideId: string,
+    @Body() dto: AcceptOfferDto,
+  ) {
+    return this.ridesService.acceptCounterOffer(passengerId, rideId, dto.offerId);
   }
 
   @Post(':id/accept')

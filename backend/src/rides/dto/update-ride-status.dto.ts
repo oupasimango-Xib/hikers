@@ -8,4 +8,8 @@ export class UpdateRideStatusDto {
   @IsOptional()
   @IsString()
   cancellationReason?: string;
+
+  @IsOptional()
+  @IsString()
+  pickupPin?: string;
 }

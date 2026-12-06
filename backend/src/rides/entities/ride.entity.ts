@@ -121,6 +121,26 @@ export class Ride {
   @Column({ type: 'text', nullable: true })
   pickupPhotoUrl: string;
 
+  @Column({ type: 'varchar', length: 6, nullable: true })
+  pickupPin: string;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true })
+  offeredFare: number;
+
+  @Column({ type: 'jsonb', nullable: true })
+  counterOffers: Array<{
+    id: string;
+    driverId: string;
+    driverName: string;
+    driverPhone: string;
+    vehiclePlate: string;
+    vehicleModel: string;
+    rating: number;
+    offeredFare: number;
+    etaMin: number;
+    createdAt: string;
+  }>;
+
   @Column({ type: 'timestamp', nullable: true })
   startedAt: Date;
 

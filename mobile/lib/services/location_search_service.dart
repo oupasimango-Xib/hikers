@@ -1,5 +1,20 @@
 import 'dart:math' as math;
 import 'package:dio/dio.dart';
+import 'auth_service.dart';
+
+class RoadRouteData {
+  final double distanceKm;
+  final int durationMin;
+  final List<(double, double)> points;
+  final bool isOsrm;
+
+  const RoadRouteData({
+    required this.distanceKm,
+    required this.durationMin,
+    required this.points,
+    this.isOsrm = false,
+  });
+}
 
 class SaLocationPlace {
   final String id;
@@ -305,5 +320,90 @@ class LocationSearchService {
     } catch (_) {
       return null;
     }
+  }
+
+  static Future<RoadRouteData> fetchRoadRoute(
+    double originLat,
+    double originLng,
+    double destLat,
+    double destLng,
+  ) async {
+    final fallbackKm = calculateRoadDistanceKm(originLat, originLng, destLat, destLng);
+    final fallbackMin = math.max(3, ((fallbackKm / 35.0) * 60 + 3).round());
+    final fallback = RoadRouteData(
+      distanceKm: fallbackKm,
+      durationMin: fallbackMin,
+      points: [(originLat, originLng), (destLat, destLng)],
+      isOsrm: false,
+    );
+
+    // 1. Try HIKERS backend OSRM proxy first
+    try {
+      final res = await _dio.post<Map<String, dynamic>>(
+        '${AuthService.baseUrl}/rides/route',
+        data: {
+          'originLat': originLat,
+          'originLng': originLng,
+          'destLat': destLat,
+          'destLng': destLng,
+        },
+      );
+      final data = res.data;
+      if (data != null && data['polyline'] is List) {
+        final pts = <(double, double)>[];
+        for (final pair in data['polyline'] as List) {
+          if (pair is List && pair.length >= 2) {
+            final lat = (pair[0] as num?)?.toDouble();
+            final lng = (pair[1] as num?)?.toDouble();
+            if (lat != null && lng != null) pts.add((lat, lng));
+          }
+        }
+        if (pts.length >= 2) {
+          return RoadRouteData(
+            distanceKm: ((data['distanceKm'] as num?)?.toDouble() ?? fallbackKm),
+            durationMin: ((data['durationMin'] as num?)?.toInt() ?? fallbackMin),
+            points: pts,
+            isOsrm: data['source'] == 'osrm',
+          );
+        }
+      }
+    } catch (_) {}
+
+    // 2. Fallback to direct public OSRM routing
+    try {
+      final res = await _dio.get<Map<String, dynamic>>(
+        'https://router.project-osrm.org/route/v1/driving/$originLng,$originLat;$destLng,$destLat',
+        queryParameters: {'overview': 'full', 'geometries': 'geojson'},
+      );
+      final routes = res.data?['routes'];
+      if (routes is List && routes.isNotEmpty) {
+        final first = routes.first as Map;
+        final geom = first['geometry'];
+        final coords = geom is Map ? geom['coordinates'] : null;
+        if (coords is List && coords.length >= 2) {
+          final step = coords.length > 140 ? (coords.length / 140).ceil() : 1;
+          final pts = <(double, double)>[];
+          for (var i = 0; i < coords.length; i += step) {
+            final c = coords[i] as List;
+            pts.add(((c[1] as num).toDouble(), (c[0] as num).toDouble()));
+          }
+          final last = coords.last as List;
+          pts.add(((last[1] as num).toDouble(), (last[0] as num).toDouble()));
+          final distKm = math.max(
+            1.0,
+            double.parse((((first['distance'] as num).toDouble()) / 1000.0).toStringAsFixed(1)),
+          );
+          final durMin = math.max(3, (((first['duration'] as num).toDouble()) / 60.0).round());
+          return RoadRouteData(
+            distanceKm: distKm,
+            durationMin: durMin,
+            points: pts,
+            isOsrm: true,
+          );
+        }
+      }
+    } catch (_) {}
+
+    return fallback;
   }
 }

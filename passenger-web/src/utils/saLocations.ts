@@ -345,3 +345,69 @@ export async function detectCurrentLocation(options?: {
     source,
   };
 }
+
+export interface RoadRouteInfo {
+  distanceKm: number;
+  durationMin: number;
+  polyline: Array<[number, number]>;
+  source: 'osrm' | 'fallback';
+}
+
+export async function fetchRoadRoute(
+  apiBase: string,
+  originLat: number,
+  originLng: number,
+  destLat: number,
+  destLng: number,
+): Promise<RoadRouteInfo> {
+  const fallbackKm = calculateRoadDistanceKm(originLat, originLng, destLat, destLng);
+  const fallbackMin = Math.max(3, Math.round((fallbackKm / 35) * 60 + 3));
+  const fallback: RoadRouteInfo = {
+    distanceKm: fallbackKm,
+    durationMin: fallbackMin,
+    polyline: [
+      [originLat, originLng],
+      [destLat, destLng],
+    ],
+    source: 'fallback',
+  };
+
+  try {
+    const res = await fetch(`${apiBase}/rides/route`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ originLat, originLng, destLat, destLng }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as RoadRouteInfo;
+      if (typeof data?.distanceKm === 'number' && Array.isArray(data?.polyline)) {
+        return data;
+      }
+    }
+  } catch {}
+
+  try {
+    const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destLng},${destLat}?overview=full&geometries=geojson`;
+    const res = await fetch(osrmUrl, { headers: { Accept: 'application/json' } });
+    if (res.ok) {
+      const data = (await res.json()) as {
+        routes?: Array<{
+          distance: number;
+          duration: number;
+          geometry?: { coordinates?: Array<[number, number]> };
+        }>;
+      };
+      const first = data?.routes?.[0];
+      if (first && Array.isArray(first.geometry?.coordinates)) {
+        return {
+          distanceKm: Math.max(1, Number((first.distance / 1000).toFixed(1))),
+          durationMin: Math.max(3, Math.round(first.duration / 60)),
+          polyline: first.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+          source: 'osrm',
+        };
+      }
+    }
+  } catch {}
+
+  return fallback;
+}

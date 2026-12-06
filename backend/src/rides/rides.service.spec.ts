@@ -1,9 +1,9 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { RidesService } from './rides.service';
-import { Ride, VehicleClass, PaymentMethod } from './entities/ride.entity';
-import { User, DriverVerificationStatus } from '../users/entities/user.entity';
+import { Ride, RideStatus, VehicleClass, PaymentMethod } from './entities/ride.entity';
+import { User, UserRole, DriverVerificationStatus } from '../users/entities/user.entity';
 import { DriversGateway } from '../drivers/drivers.gateway';
 
 describe('RidesService', () => {
@@ -130,8 +130,89 @@ describe('RidesService', () => {
       // Bakkie should have a higher base/minimum fare than standard
       expect(bakkie!.fareZar).toBeGreaterThan(standard!.fareZar);
       expect(xl!.fareZar).toBeGreaterThan(standard!.fareZar);
-      expect(standard!.fareZar).toBeGreaterThanOrEqual(35); // minimum standard fare in ZAR
-      expect(bakkie!.fareZar).toBeGreaterThanOrEqual(85); // minimum bakkie fare in ZAR
+      expect(standard!.fareZar).toBeGreaterThanOrEqual(28); // minimum standard fare in ZAR
+      expect(bakkie!.fareZar).toBeGreaterThanOrEqual(75); // minimum bakkie fare in ZAR
+    });
+  });
+
+  describe('counter-offers & pickup PIN verification', () => {
+    it('should allow verified driver counter-offer and passenger acceptance', async () => {
+      const pendingRide = {
+        id: 'ride-offer-1',
+        passengerId: 'pass-1',
+        status: RideStatus.PENDING,
+        fare: 65,
+        pickupPin: '4829',
+        originAddress: 'Polokwane CBD',
+        destAddress: 'Mall of the North',
+        counterOffers: [],
+      };
+      const verifiedDriver = {
+        id: 'drv-1',
+        name: 'Kabelo Mampa',
+        phone: '+27821112222',
+        role: UserRole.DRIVER,
+        verificationStatus: DriverVerificationStatus.VERIFIED,
+        vehiclePlate: 'LP 412-890',
+        vehicleMake: 'Toyota',
+        vehicleModel: 'Corolla Quest',
+        rating: 4.9,
+      };
+      rideRepoMock.findOne.mockResolvedValue(pendingRide);
+      userRepoMock.findOne.mockResolvedValue(verifiedDriver);
+
+      const withOffer = await service.submitCounterOffer('drv-1', 'ride-offer-1', {
+        offeredFare: 75,
+        etaMin: 3,
+      });
+      expect(withOffer.counterOffers).toHaveLength(1);
+      expect(withOffer.counterOffers[0].offeredFare).toBe(75);
+      expect(gatewayMock.emitToRoom).toHaveBeenCalledWith(
+        'rider:pass-1',
+        'ride:counter_offer',
+        expect.objectContaining({ rideId: 'ride-offer-1' }),
+      );
+
+      const matched = await service.acceptCounterOffer(
+        'pass-1',
+        'ride-offer-1',
+        withOffer.counterOffers[0].id,
+      );
+      expect(matched.status).toBe(RideStatus.MATCHED);
+      expect(matched.driverId).toBe('drv-1');
+      expect(matched.fare).toBe(75);
+    });
+
+    it('should enforce 4-digit pickup PIN before driver starts trip', async () => {
+      const matchedRide = {
+        id: 'ride-pin-1',
+        passengerId: 'pass-1',
+        driverId: 'drv-1',
+        status: RideStatus.MATCHED,
+        pickupPin: '7391',
+      };
+      const driverActor = {
+        id: 'drv-1',
+        role: UserRole.DRIVER,
+      } as User;
+
+      rideRepoMock.findOne.mockResolvedValue(matchedRide);
+
+      await expect(
+        service.updateStatus(
+          'ride-pin-1',
+          { status: RideStatus.IN_PROGRESS, pickupPin: '0000' },
+          driverActor,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      const started = await service.updateStatus(
+        'ride-pin-1',
+        { status: RideStatus.IN_PROGRESS, pickupPin: '7391' },
+        driverActor,
+      );
+      expect(started.status).toBe(RideStatus.IN_PROGRESS);
+      expect(started.startedAt).toBeDefined();
     });
   });
 });

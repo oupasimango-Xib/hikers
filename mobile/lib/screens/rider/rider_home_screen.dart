@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/ride.dart';
 import '../../services/auth_service.dart';
+import '../../services/live_dispatch_service.dart';
 import '../../services/live_location_service.dart';
 import '../../services/location_search_service.dart';
 import '../../widgets/hikers_live_google_map.dart';
@@ -52,40 +53,58 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   int _driverRatingGiven = 5;
   List<TripRecord> _trips = [];
   final LiveLocationService _liveLocationService = LiveLocationService();
+  final LiveDispatchService _liveDispatch = LiveDispatchService();
   double? _gpsOriginLat;
   double? _gpsOriginLng;
   double? _selectedDestLat;
   double? _selectedDestLng;
   String? _searchedRegion;
   bool _isLocatingGps = false;
+  String? _activeRideId;
+  String _pickupPin = '4829';
+  String _liveTripStage = 'matched';
+  Map<String, String>? _liveMatchedDriver;
+  List<DriverCounterOffer> _driverOffers = const [];
 
   final List<Map<String, dynamic>> _categories = [
     {
       'class': VehicleClass.standard,
       'title': 'Standard',
       'desc': 'Polo, Corolla Quest',
-      'basePrice': 48.0,
+      'baseFare': 15.0,
+      'perKm': 7.5,
+      'perMin': 1.0,
+      'minFare': 28.0,
       'icon': Icons.directions_car,
     },
     {
       'class': VehicleClass.comfort,
       'title': 'Comfort',
       'desc': 'Extra legroom & AC',
-      'basePrice': 65.0,
+      'baseFare': 22.0,
+      'perKm': 9.5,
+      'perMin': 1.25,
+      'minFare': 40.0,
       'icon': Icons.auto_awesome,
     },
     {
       'class': VehicleClass.xl,
       'title': 'HIKERS XL',
       'desc': '6-seater group & luggage',
-      'basePrice': 82.0,
+      'baseFare': 30.0,
+      'perKm': 11.5,
+      'perMin': 1.5,
+      'minFare': 55.0,
       'icon': Icons.airport_shuttle,
     },
     {
       'class': VehicleClass.bakkie,
       'title': 'HIKERS Bakkie',
       'desc': 'Hilux / D-Max Cargo',
-      'basePrice': 95.0,
+      'baseFare': 45.0,
+      'perKm': 13.0,
+      'perMin': 1.6,
+      'minFare': 75.0,
       'icon': Icons.local_shipping,
     },
   ];
@@ -100,8 +119,85 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     _customDistanceKm = _selectedPresetRoute.distanceKm;
     _loadTrips();
     _syncLiveDrivers();
+    _connectPassengerDispatch();
     // Auto-detect current GPS location silently on launch
     _handleUseMyGps(silent: true);
+  }
+
+  void _connectPassengerDispatch() {
+    final uid = _user?.id;
+    if (uid == null || uid.isEmpty) return;
+    _liveDispatch.connectForPassenger(
+      passengerId: uid,
+      activeRideId: _activeRideId,
+      onCounterOffer: (offers, latest) {
+        if (!mounted) return;
+        setState(() {
+          if (offers.isNotEmpty) {
+            _driverOffers = offers;
+          } else if (latest != null) {
+            _driverOffers = [
+              latest,
+              ..._driverOffers.where((o) => o.driverId != latest.driverId),
+            ];
+          }
+          if (latest != null) {
+            _statusText = '${latest.driverName} offered R${latest.offeredFare.toStringAsFixed(0)}';
+          }
+        });
+      },
+      onMatched: (matched) {
+        if (!mounted) return;
+        setState(() {
+          _liveMatchedDriver = {
+            'name': '${matched['driverName'] ?? 'Verified Driver'}',
+            'vehicle': '${matched['vehicleModel'] ?? 'HIKERS Sedan'}',
+            'plate': '${matched['vehiclePlate'] ?? 'GP 849-210'}',
+            'hub': _activeRegion,
+          };
+          if (matched['pickupPin'] != null) {
+            _pickupPin = '${matched['pickupPin']}';
+          }
+          final agreedFare = double.tryParse('${matched['fare'] ?? ''}');
+          if (agreedFare != null && agreedFare > 0) {
+            _customOfferFare = agreedFare;
+          }
+          _driverOffers = const [];
+          _liveTripStage = 'matched';
+          _rideState = 'en_route';
+          _statusText = 'Matched • Share PIN $_pickupPin at pickup';
+        });
+      },
+      onStatusChanged: (payload) {
+        if (!mounted) return;
+        final status = '${payload['status'] ?? ''}';
+        if (status == 'driver_arriving') {
+          setState(() {
+            _liveTripStage = 'driver_arriving';
+            _statusText = 'Driver arrived • Share PIN $_pickupPin';
+          });
+        } else if (status == 'in_progress') {
+          setState(() {
+            _liveTripStage = 'in_progress';
+            _statusText = 'PIN Verified • Trip In Progress';
+          });
+        } else if (status == 'completed') {
+          setState(() {
+            _rideState = 'rating';
+            _driverRatingGiven = 5;
+            _statusText = 'Arrived • Rate your trip';
+          });
+        } else if (status == 'cancelled') {
+          setState(() {
+            _rideState = 'idle';
+            _activeRideId = null;
+            _driverOffers = const [];
+            _liveMatchedDriver = null;
+            _statusText = 'Ride cancelled';
+          });
+        }
+      },
+    );
   }
 
   double get _activeOriginLat => _gpsOriginLat ?? _selectedPresetRoute.originLat;
@@ -259,6 +355,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   @override
   void dispose() {
     _liveLocationService.dispose();
+    _liveDispatch.dispose();
     _customOriginCtrl.dispose();
     _stopCtrl.dispose();
     _customDestCtrl.dispose();
@@ -292,18 +389,26 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
 
   double get _activeDistanceKm => _customDistanceKm;
 
-  double get _activeMultiplier =>
-      _activeDistanceKm <= 4.2 ? 1.0 : (0.35 + _activeDistanceKm * 0.175);
+  int get _activeDurationMin {
+    final est = ((_activeDistanceKm / 35.0) * 60 + 3).round();
+    return est < 3 ? 3 : est;
+  }
 
   String get _activeRegion =>
       _searchedRegion ??
       (_useCustomRoute ? (_selectedZone == 'Custom' ? 'All Areas' : _selectedZone) : _selectedPresetRoute.region);
 
-  Map<String, String> get _matchedDriver => SaServiceRegions.driverForRegion(_activeRegion);
+  Map<String, String> get _matchedDriver =>
+      _liveMatchedDriver ?? SaServiceRegions.driverForRegion(_activeRegion);
 
   double _priceForCategory(Map<String, dynamic> cat) {
-    final raw = (cat['basePrice'] as double) * _activeMultiplier;
-    return raw.roundToDouble();
+    final baseFare = cat['baseFare'] as double;
+    final perKm = cat['perKm'] as double;
+    final perMin = cat['perMin'] as double;
+    final minFare = cat['minFare'] as double;
+    final raw = baseFare + (_activeDistanceKm * perKm) + (_activeDurationMin * perMin);
+    final rounded = raw.roundToDouble();
+    return rounded < minFare ? minFare : rounded;
   }
 
   double get _standardPrice {
@@ -348,11 +453,42 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     setState(() {
       _pickupPhotoUrl = photo;
       _rideState = 'matching';
-      _statusText = 'Searching verified drivers...';
+      _driverOffers = const [];
+      _liveMatchedDriver = null;
+      _liveTripStage = 'matched';
+      _statusText = 'Broadcasting to verified drivers...';
     });
 
     widget.onRequestRide(_selectedClass, _paymentMethod);
 
+    final token = _user?.accessToken;
+    if (token != null && token.isNotEmpty) {
+      final created = await _liveDispatch.createRide(
+        accessToken: token,
+        originLat: _activeOriginLat,
+        originLng: _activeOriginLng,
+        originAddress: _activeOrigin,
+        destLat: _activeDestLat,
+        destLng: _activeDestLng,
+        destAddress: _activeDest,
+        vehicleClass: _selectedClass.name,
+        paymentMethod: _paymentMethod,
+        offeredFare: _activeFare,
+        pickupPhotoUrl: photo,
+      );
+      if (!mounted) return;
+      if (created != null) {
+        _liveDispatch.joinRideRoom(created.rideId);
+        setState(() {
+          _activeRideId = created.rideId;
+          _pickupPin = created.pickupPin;
+          _statusText = 'Request live (PIN ${created.pickupPin}) • Waiting for driver offers...';
+        });
+        return;
+      }
+    }
+
+    // Offline fallback when backend API is unreachable
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted && _rideState == 'matching') {
         setState(() {
@@ -363,9 +499,54 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     });
   }
 
-  void _handleCancelRide() {
+  Future<void> _acceptDriverOffer(DriverCounterOffer offer) async {
+    final token = _user?.accessToken;
+    final rideId = _activeRideId;
+    if (token == null || rideId == null) return;
+    final err = await _liveDispatch.acceptCounterOffer(
+      accessToken: token,
+      rideId: rideId,
+      offerId: offer.id,
+    );
+    if (!mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(backgroundColor: const Color(0xFFE11D48), content: Text(err)),
+      );
+      return;
+    }
+    setState(() {
+      _liveMatchedDriver = {
+        'name': offer.driverName,
+        'vehicle': offer.vehicleModel,
+        'plate': offer.vehiclePlate,
+        'hub': _activeRegion,
+      };
+      _customOfferFare = offer.offeredFare;
+      _driverOffers = const [];
+      _liveTripStage = 'matched';
+      _rideState = 'en_route';
+      _statusText = '${offer.driverName} matched • Share PIN $_pickupPin';
+    });
+  }
+
+  Future<void> _handleCancelRide() async {
+    final token = _user?.accessToken;
+    final rideId = _activeRideId;
+    if (token != null && rideId != null) {
+      await _liveDispatch.updateRideStatus(
+        accessToken: token,
+        rideId: rideId,
+        status: 'cancelled',
+        cancellationReason: 'Cancelled by passenger',
+      );
+    }
+    if (!mounted) return;
     setState(() {
       _rideState = 'idle';
+      _activeRideId = null;
+      _driverOffers = const [];
+      _liveMatchedDriver = null;
       _statusText = '$_activeRegion • ${_activeDistanceKm.toStringAsFixed(1)} km';
     });
   }
@@ -1054,24 +1235,86 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: const Color(0xFFF59E0B)),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFF59E0B)),
+                  Row(
+                    children: [
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFFF59E0B)),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _driverOffers.isEmpty
+                              ? 'Request live (R${_activeFare.toStringAsFixed(0)}) • Waiting for verified drivers...'
+                              : '${_driverOffers.length} Live Driver Offer${_driverOffers.length == 1 ? '' : 's'} Received!',
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _handleCancelRide,
+                        child: const Text('Cancel', style: TextStyle(color: Color(0xFFFB7185), fontSize: 12)),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text(
-                      'Matching nearest Admin-verified driver...',
-                      style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                  if (_driverOffers.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    ..._driverOffers.map(
+                      (offer) => Container(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F172A),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFF334155)),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${offer.driverName} • ★ ${offer.rating.toStringAsFixed(1)}',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${offer.vehicleModel} (${offer.vehiclePlate}) • ${offer.etaMin}m away',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF10B981),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
+                              onPressed: () => _acceptDriverOffer(offer),
+                              child: Text(
+                                'Accept R${offer.offeredFare.toStringAsFixed(0)}',
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: _handleCancelRide,
-                    child: const Text('Cancel', style: TextStyle(color: Color(0xFFFB7185), fontSize: 12)),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -1091,11 +1334,15 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'DRIVER ASSIGNED',
+                          _liveTripStage == 'in_progress'
+                              ? 'TRIP IN PROGRESS'
+                              : _liveTripStage == 'driver_arriving'
+                                  ? 'DRIVER AT PICKUP'
+                                  : 'DRIVER ASSIGNED',
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: Color(0xFF60A5FA), fontWeight: FontWeight.bold, fontSize: 11),
+                          style: const TextStyle(color: Color(0xFF60A5FA), fontWeight: FontWeight.bold, fontSize: 11),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1105,9 +1352,9 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                           color: const Color(0xFFF59E0B).withOpacity(0.2),
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: const Text(
-                          'TRIP PIN: 4829',
-                          style: TextStyle(
+                        child: Text(
+                          'TRIP PIN: $_pickupPin',
+                          style: const TextStyle(
                             color: Color(0xFFF59E0B),
                             fontWeight: FontWeight.w900,
                             fontSize: 11,
@@ -1376,7 +1623,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                       onPressed: isLocked
                           ? null
                           : () => setState(() {
-                                final minFare = (_standardPrice * 0.75).roundToDouble();
+                                final minFare = (_standardPrice * 0.8).roundToDouble().clamp(25.0, 9999.0);
                                 _customOfferFare = (_activeFare - 5).clamp(minFare, 9999.0);
                               }),
                       icon: const Icon(Icons.remove_circle_outline, size: 18, color: Color(0xFFF59E0B)),

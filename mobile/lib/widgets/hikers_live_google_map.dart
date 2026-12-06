@@ -5,6 +5,7 @@ import 'package:flutter_map_cancellable_tile_provider/flutter_map_cancellable_ti
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import '../services/live_location_service.dart';
+import '../services/location_search_service.dart';
 import '../services/maps_env.dart';
 
 /// Unified real-time interactive map widget for Passenger, Driver & Admin mobile apps:
@@ -55,6 +56,31 @@ class _HikersLiveGoogleMapState extends State<HikersLiveGoogleMap> {
   double _fmZoom = 13.2;
   bool _darkStyle = false;
   LiveDriverPin? _selectedDriver;
+  List<(double, double)> _roadPolyline = const [];
+  int? _roadEtaMin;
+  int _routeFetchNonce = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRoadPolyline();
+  }
+
+  Future<void> _loadRoadPolyline() async {
+    if (_isWidgetTest) return;
+    final nonce = ++_routeFetchNonce;
+    final route = await LocationSearchService.fetchRoadRoute(
+      widget.originLat,
+      widget.originLng,
+      widget.destLat,
+      widget.destLng,
+    );
+    if (!mounted || nonce != _routeFetchNonce) return;
+    setState(() {
+      _roadPolyline = route.points;
+      _roadEtaMin = route.durationMin;
+    });
+  }
 
   @override
   void dispose() {
@@ -100,13 +126,16 @@ class _HikersLiveGoogleMapState extends State<HikersLiveGoogleMap> {
   }
 
   Set<Polyline> _buildGooglePolylines() {
+    final pts = _roadPolyline.length >= 2
+        ? _roadPolyline.map((p) => LatLng(p.$1, p.$2)).toList()
+        : [
+            LatLng(widget.originLat, widget.originLng),
+            LatLng(widget.destLat, widget.destLng),
+          ];
     return {
       Polyline(
         polylineId: const PolylineId('active_route'),
-        points: [
-          LatLng(widget.originLat, widget.originLng),
-          LatLng(widget.destLat, widget.destLng),
-        ],
+        points: pts,
         color: const Color(0xFFF59E0B),
         width: 4,
       ),
@@ -216,6 +245,7 @@ class _HikersLiveGoogleMapState extends State<HikersLiveGoogleMap> {
         oldWidget.destLat != widget.destLat || oldWidget.destLng != widget.destLng;
     if (originChanged || destChanged) {
       _focusRouteOnMap();
+      _loadRoadPolyline();
     }
   }
 
@@ -281,10 +311,12 @@ class _HikersLiveGoogleMapState extends State<HikersLiveGoogleMap> {
                       fm.PolylineLayer(
                         polylines: [
                           fm.Polyline(
-                            points: [
-                              ll.LatLng(widget.originLat, widget.originLng),
-                              ll.LatLng(widget.destLat, widget.destLng),
-                            ],
+                            points: _roadPolyline.length >= 2
+                                ? _roadPolyline.map((p) => ll.LatLng(p.$1, p.$2)).toList()
+                                : [
+                                    ll.LatLng(widget.originLat, widget.originLng),
+                                    ll.LatLng(widget.destLat, widget.destLng),
+                                  ],
                             color: widget.isEnRoute
                                 ? const Color(0xFF2563EB)
                                 : const Color(0xFF0F172A),
@@ -455,7 +487,9 @@ class _HikersLiveGoogleMapState extends State<HikersLiveGoogleMap> {
                           child: Text(
                             _selectedDriver != null
                                 ? '${_selectedDriver!.driverName} • ${_selectedDriver!.vehiclePlate}'
-                                : widget.statusText,
+                                : _roadEtaMin != null
+                                    ? '${widget.statusText} • ~${_roadEtaMin}m'
+                                    : widget.statusText,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Color(0xFFFCD34D),

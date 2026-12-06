@@ -31,4 +31,8 @@ export class CreateRideDto {
   @IsOptional()
   @IsString()
   pickupPhotoUrl?: string;
+
+  @IsOptional()
+  @IsNumber()
+  offeredFare?: number;
 }

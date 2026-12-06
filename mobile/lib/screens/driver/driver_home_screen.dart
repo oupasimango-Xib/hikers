@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
+import '../../services/external_nav_launcher.dart';
+import '../../services/live_dispatch_service.dart';
 import '../../services/live_location_service.dart';
 import '../../services/location_search_service.dart';
 import '../../services/photo_picker.dart';
 import '../../widgets/hikers_live_google_map.dart';
+import '../../widgets/hikers_text_input.dart';
 import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
@@ -41,10 +44,16 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   int _completedTrips = 5;
   List<TripRecord> _trips = [];
   final LiveLocationService _liveLocationService = LiveLocationService();
+  final LiveDispatchService _liveDispatch = LiveDispatchService();
   double? _driverGpsLat;
   double? _driverGpsLng;
   String? _driverGpsLabel;
   bool _isLocatingDriver = false;
+  LiveRideRequest? _liveIncomingRequest;
+  String? _activeLiveRideId;
+  bool _counterOfferSent = false;
+  String _activePassengerName = 'Naledi Sithole';
+  String? _activePickupPhotoUrl;
 
   bool get _isVerified => (_driver?.verificationStatus ?? 'verified') == 'verified';
 
@@ -68,8 +77,90 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     _loadTrips();
     if (_isOnline) {
       _startGpsBroadcast();
+      _connectDriverDispatch();
     }
     _detectDriverLocation(silent: true);
+  }
+
+  Future<void> _connectDriverDispatch() async {
+    final drvId = _driver?.id ?? 'seed-driver-sipho';
+    _liveDispatch.connectForDriver(
+      driverId: drvId,
+      onNewRequest: (req) {
+        if (!mounted || !_isOnline || _tripStage != 'idle') return;
+        setState(() {
+          _liveIncomingRequest = req;
+          _activePassengerName = req.passengerName;
+          _activePickupPhotoUrl = req.pickupPhotoUrl;
+          _offeredFare = req.fare;
+          _counterOfferSent = false;
+          _hasIncomingRequest = true;
+        });
+      },
+      onRideTaken: (takenRideId) {
+        if (!mounted) return;
+        if (_liveIncomingRequest?.rideId == takenRideId && _activeLiveRideId != takenRideId) {
+          setState(() {
+            _liveIncomingRequest = null;
+            _hasIncomingRequest = false;
+            _counterOfferSent = false;
+          });
+        }
+      },
+      onMatched: (matched) {
+        if (!mounted) return;
+        setState(() {
+          _activeLiveRideId = '${matched['rideId'] ?? _liveIncomingRequest?.rideId ?? ''}';
+          _activePassengerName = '${matched['passengerName'] ?? _activePassengerName}';
+          final agreed = double.tryParse('${matched['fare'] ?? ''}');
+          if (agreed != null && agreed > 0) _offeredFare = agreed;
+          _hasIncomingRequest = false;
+          _counterOfferSent = false;
+          _tripStage = 'arriving';
+        });
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF10B981),
+            content: Text(
+              'Passenger accepted your R${_offeredFare.toStringAsFixed(0)} offer! Head to pickup.',
+            ),
+          ),
+        );
+      },
+      onStatusChanged: (payload) {
+        if (!mounted) return;
+        final status = '${payload['status'] ?? ''}';
+        if (status == 'cancelled' && payload['id'] == _activeLiveRideId) {
+          setState(() {
+            _tripStage = 'idle';
+            _activeLiveRideId = null;
+            _liveIncomingRequest = null;
+          });
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            const SnackBar(
+              backgroundColor: Color(0xFFE11D48),
+              content: Text('Passenger cancelled the active ride.'),
+            ),
+          );
+        }
+      },
+    );
+
+    final token = _driver?.accessToken;
+    if (token != null && token.isNotEmpty && _tripStage == 'idle') {
+      final pending = await _liveDispatch.fetchPendingRides(token);
+      if (mounted && pending.isNotEmpty && !_hasIncomingRequest && _tripStage == 'idle') {
+        final first = pending.first;
+        setState(() {
+          _liveIncomingRequest = first;
+          _activePassengerName = first.passengerName;
+          _activePickupPhotoUrl = first.pickupPhotoUrl;
+          _offeredFare = first.fare;
+          _counterOfferSent = false;
+          _hasIncomingRequest = true;
+        });
+      }
+    }
   }
 
   Future<void> _detectDriverLocation({bool silent = false}) async {
@@ -139,6 +230,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   @override
   void dispose() {
     _liveLocationService.dispose();
+    _liveDispatch.dispose();
     super.dispose();
   }
 
@@ -162,9 +254,23 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     });
   }
 
-  void _acceptRide() {
+  Future<void> _acceptRide() async {
+    final liveReq = _liveIncomingRequest;
+    final token = _driver?.accessToken;
+    if (liveReq != null && token != null && token.isNotEmpty) {
+      final err = await _liveDispatch.acceptRide(token, liveReq.rideId);
+      if (!mounted) return;
+      if (err != null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(backgroundColor: const Color(0xFFE11D48), content: Text(err)),
+        );
+        return;
+      }
+      _activeLiveRideId = liveReq.rideId;
+    }
     setState(() {
       _hasIncomingRequest = false;
+      _counterOfferSent = false;
       _tripStage = 'arriving';
     });
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -175,24 +281,187 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     );
   }
 
+  Future<void> _sendCounterOffer() async {
+    final liveReq = _liveIncomingRequest;
+    final token = _driver?.accessToken;
+    if (liveReq == null || token == null || token.isEmpty) {
+      setState(() => _offeredFare += 10);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          backgroundColor: const Color(0xFFF59E0B),
+          content: Text('Counter-offer updated to R${_offeredFare.toStringAsFixed(0)}'),
+        ),
+      );
+      return;
+    }
+
+    final err = await _liveDispatch.submitCounterOffer(
+      accessToken: token,
+      rideId: liveReq.rideId,
+      offeredFare: _offeredFare,
+      etaMin: 4,
+    );
+    if (!mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(backgroundColor: const Color(0xFFE11D48), content: Text(err)),
+      );
+      return;
+    }
+    setState(() => _counterOfferSent = true);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFFF59E0B),
+        content: Text(
+          'Counter-offer R${_offeredFare.toStringAsFixed(0)} sent to ${liveReq.passengerName}! Waiting for acceptance...',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _promptPinAndStartTrip() async {
+    final liveRideId = _activeLiveRideId;
+    final token = _driver?.accessToken;
+
+    if (liveRideId == null || token == null || token.isEmpty) {
+      setState(() => _tripStage = 'in_progress');
+      return;
+    }
+
+    final pinCtrl = TextEditingController();
+    final enteredPin = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0F172A),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Verify 4-Digit Pickup PIN',
+          style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Ask $_activePassengerName for their 4-digit HIKERS Trip PIN before starting.',
+              style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E293B),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF334155)),
+              ),
+              child: HikersTextInput(
+                controller: pinCtrl,
+                keyboardType: TextInputType.number,
+                hintText: 'Enter 4-digit PIN (e.g. 4829)',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  fontFamily: 'monospace',
+                ),
+                hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel', style: TextStyle(color: Color(0xFF94A3B8))),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF10B981),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(pinCtrl.text.trim()),
+            child: const Text('Verify & Start'),
+          ),
+        ],
+      ),
+    );
+    pinCtrl.dispose();
+
+    if (enteredPin == null || enteredPin.isEmpty || !mounted) return;
+    final err = await _liveDispatch.updateRideStatus(
+      accessToken: token,
+      rideId: liveRideId,
+      status: 'in_progress',
+      pickupPin: enteredPin,
+    );
+    if (!mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(backgroundColor: const Color(0xFFE11D48), content: Text(err)),
+      );
+      return;
+    }
+    setState(() => _tripStage = 'in_progress');
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      const SnackBar(
+        backgroundColor: Color(0xFF10B981),
+        content: Text('Pickup PIN verified! Trip is now in progress.'),
+      ),
+    );
+  }
+
+  Future<void> _openTurnByTurnNavigation() async {
+    final isPickupLeg = _tripStage == 'arriving';
+    final targetLat = isPickupLeg
+        ? (_liveIncomingRequest?.originLat ?? _activeDispatchRoute.originLat)
+        : (_liveIncomingRequest?.destLat ?? _activeDispatchRoute.destLat);
+    final targetLng = isPickupLeg
+        ? (_liveIncomingRequest?.originLng ?? _activeDispatchRoute.originLng)
+        : (_liveIncomingRequest?.destLng ?? _activeDispatchRoute.destLng);
+    final url =
+        'https://www.google.com/maps/dir/?api=1&destination=$targetLat,$targetLng&travelmode=driving';
+    final opened = await launchExternalNavigationUrl(url);
+    if (!mounted) return;
+    if (!opened) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text('Google Maps route link copied: $url'),
+        ),
+      );
+    }
+  }
+
   void _declineRide() {
     setState(() {
       _hasIncomingRequest = false;
+      _liveIncomingRequest = null;
+      _counterOfferSent = false;
       _dispatchIdx += 1;
       _offeredFare = _baseDispatchFare;
     });
   }
 
   Future<void> _completeTrip() async {
+    final liveRideId = _activeLiveRideId;
+    final token = _driver?.accessToken;
+    if (liveRideId != null && token != null && token.isNotEmpty) {
+      await _liveDispatch.updateRideStatus(
+        accessToken: token,
+        rideId: liveRideId,
+        status: 'completed',
+      );
+    }
     final earned = _offeredFare;
-    final routeText = '${_activeDispatchRoute.origin} -> ${_activeDispatchRoute.dest}';
+    final routeText = _liveIncomingRequest != null
+        ? '${_liveIncomingRequest!.originAddress} -> ${_liveIncomingRequest!.destAddress}'
+        : '${_activeDispatchRoute.origin} -> ${_activeDispatchRoute.dest}';
     final trip = TripRecord(
       id: 'HIK-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}',
       routeLabel: routeText,
       vehicleClass: (_driver?.vehicleClass ?? 'standard').toUpperCase(),
-      paymentMethod: 'cash',
+      paymentMethod: _liveIncomingRequest?.paymentMethod ?? 'cash',
       fareZar: earned,
-      counterpartName: 'Naledi Sithole',
+      counterpartName: _activePassengerName,
       status: 'COMPLETED',
       rating: 5,
       timestamp: AuthService.formatTimestamp(DateTime.now()),
@@ -203,6 +472,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     setState(() {
       _trips = updated;
       _tripStage = 'idle';
+      _activeLiveRideId = null;
+      _liveIncomingRequest = null;
       _todayEarnings += earned;
       _completedTrips += 1;
       _dispatchIdx += 1;
@@ -639,6 +910,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                           setState(() => _isOnline = !_isOnline);
                           if (_isOnline) {
                             _startGpsBroadcast();
+                            _connectDriverDispatch();
                           }
                         }
                       : null,
@@ -734,12 +1006,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             valueListenable: _liveLocationService.liveDrivers,
             builder: (context, drivers, _) => HikersLiveGoogleMap(
               height: 192,
-              originLat: _driverGpsLat ?? _activeDispatchRoute.originLat,
-              originLng: _driverGpsLng ?? _activeDispatchRoute.originLng,
-              destLat: _activeDispatchRoute.destLat,
-              destLng: _activeDispatchRoute.destLng,
-              originLabel: _driverGpsLabel ?? _activeDispatchRoute.origin,
-              destLabel: _activeDispatchRoute.dest,
+              originLat: _liveIncomingRequest?.originLat ?? _driverGpsLat ?? _activeDispatchRoute.originLat,
+              originLng: _liveIncomingRequest?.originLng ?? _driverGpsLng ?? _activeDispatchRoute.originLng,
+              destLat: _liveIncomingRequest?.destLat ?? _activeDispatchRoute.destLat,
+              destLng: _liveIncomingRequest?.destLng ?? _activeDispatchRoute.destLng,
+              originLabel: _liveIncomingRequest?.originAddress ?? _driverGpsLabel ?? _activeDispatchRoute.origin,
+              destLabel: _liveIncomingRequest?.destAddress ?? _activeDispatchRoute.dest,
               statusText: _tripStage != 'idle'
                   ? 'Active Route Navigation'
                   : _isOnline
@@ -806,24 +1078,24 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Row(
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'INCOMING DISPATCH',
-                        style: TextStyle(
+                        _liveIncomingRequest != null ? 'LIVE PASSENGER REQUEST' : 'INCOMING DISPATCH',
+                        style: const TextStyle(
                           color: Color(0xFFF59E0B),
                           fontWeight: FontWeight.w900,
                           fontSize: 12,
                         ),
                       ),
                       Text(
-                        '15s',
+                        _counterOfferSent ? 'OFFER SENT' : 'LIVE',
                         style: TextStyle(
-                          color: Color(0xFFFB7185),
+                          color: _counterOfferSent ? const Color(0xFF10B981) : const Color(0xFFFB7185),
                           fontWeight: FontWeight.w900,
                           fontFamily: 'monospace',
-                          fontSize: 13,
+                          fontSize: 12,
                         ),
                       ),
                     ],
@@ -839,27 +1111,29 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     ),
                   ),
                   Text(
-                    '[${_activeDispatchRoute.region}] ${_activeDispatchRoute.label}',
+                    _liveIncomingRequest != null
+                        ? '${_liveIncomingRequest!.originAddress} -> ${_liveIncomingRequest!.destAddress} (${_liveIncomingRequest!.distanceKm.toStringAsFixed(1)} km)'
+                        : '[${_activeDispatchRoute.region}] ${_activeDispatchRoute.label}',
                     style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
                   ),
                   const SizedBox(height: 8),
                   Row(
                     children: [
                       VerificationPhotoThumbnail(
-                        dataUrl: buildVerifiedSnapshotDataUrl(kind: 'pickup'),
+                        dataUrl: _activePickupPhotoUrl ?? buildVerifiedSnapshotDataUrl(kind: 'pickup'),
                         size: 42,
                         fallbackIcon: Icons.person,
                       ),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Passenger: Naledi Sithole • 4.95 Rating',
-                              style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                              'Passenger: $_activePassengerName • Verified Account',
+                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                             ),
-                            Text(
+                            const Text(
                               'Live Pickup Picture Shared (Not Selfie) • Easy Pickup ID',
                               style: TextStyle(color: Color(0xFF34D399), fontSize: 10, fontWeight: FontWeight.w600),
                             ),
@@ -896,7 +1170,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                             padding: const EdgeInsets.symmetric(vertical: 11),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
-                          onPressed: () => setState(() => _offeredFare += 10),
+                          onPressed: () {
+                            setState(() => _offeredFare += 10);
+                          },
                           child: const Text(
                             '+R10',
                             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
@@ -921,6 +1197,28 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                       ),
                     ],
                   ),
+                  if (_liveIncomingRequest != null) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.local_offer, size: 14, color: Color(0xFFF59E0B)),
+                      label: Text(
+                        _counterOfferSent
+                            ? 'RESEND COUNTER-OFFER • R${_offeredFare.toStringAsFixed(0)}'
+                            : 'SEND COUNTER-OFFER • R${_offeredFare.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                          color: Color(0xFFF59E0B),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFFF59E0B)),
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onPressed: _sendCounterOffer,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -955,20 +1253,20 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                   Row(
                     children: [
                       VerificationPhotoThumbnail(
-                        dataUrl: buildVerifiedSnapshotDataUrl(kind: 'pickup'),
+                        dataUrl: _activePickupPhotoUrl ?? buildVerifiedSnapshotDataUrl(kind: 'pickup'),
                         size: 40,
                         fallbackIcon: Icons.person,
                       ),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Naledi Sithole (+27 83 123 4567) • PIN: 4829',
-                              style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                              '$_activePassengerName • ${_activeLiveRideId != null ? "Ask Passenger for 4-Digit PIN" : "Demo PIN: 4829"}',
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                             ),
-                            Text(
+                            const Text(
                               'Verify Passenger via Live Pickup Picture at Pickup',
                               style: TextStyle(color: Color(0xFF34D399), fontSize: 10, fontWeight: FontWeight.w600),
                             ),
@@ -977,7 +1275,27 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.navigation, size: 15, color: Color(0xFF60A5FA)),
+                    label: Text(
+                      _tripStage == 'arriving'
+                          ? 'NAVIGATE TO PICKUP (GOOGLE MAPS)'
+                          : 'NAVIGATE TO DROPOFF (GOOGLE MAPS)',
+                      style: const TextStyle(
+                        color: Color(0xFF93C5FD),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: const Color(0xFF3B82F6).withOpacity(0.6)),
+                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                    onPressed: _openTurnByTurnNavigation,
+                  ),
+                  const SizedBox(height: 8),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _tripStage == 'arriving'
@@ -988,12 +1306,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                     onPressed: _tripStage == 'arriving'
-                        ? () => setState(() => _tripStage = 'in_progress')
+                        ? _promptPinAndStartTrip
                         : _completeTrip,
                     child: Text(
                       _tripStage == 'arriving'
-                          ? 'ARRIVED & START TRIP (PIN 4829)'
-                          : 'COMPLETE TRIP & COLLECT CASH',
+                          ? 'VERIFY PICKUP PIN & START TRIP'
+                          : 'COMPLETE TRIP & COLLECT FARE',
                       style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
                     ),
                   ),
