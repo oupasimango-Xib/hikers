@@ -47,23 +47,13 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   List<Map<String, dynamic>> _sosAlerts = [
     {
       'id': 'sos-001',
-      'user': 'Naledi Sithole',
-      'role': 'Passenger',
-      'location': 'Sandton Gautrain (Johannesburg)',
-      'lat': -26.1076,
-      'lng': 28.0567,
-      'time': '2 mins ago',
+      'user': 'Lerato Zulu',
+      'role': 'passenger',
+      'location': 'Emergency Beacon triggered: Vehicle diverted unexpectedly from route',
+      'lat': -26.1989,
+      'lng': 28.0289,
+      'time': '5 mins ago',
       'status': 'active',
-    },
-    {
-      'id': 'sos-002',
-      'user': 'Kabelo Mampa',
-      'role': 'Driver',
-      'location': 'R71 Mankweng / Polokwane (Limpopo)',
-      'lat': -23.9045,
-      'lng': 29.4689,
-      'time': '14 mins ago',
-      'status': 'resolved',
     },
   ];
 
@@ -74,7 +64,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     _loadData();
     _liveLocationService.startAdminFleetMonitor(accessToken: widget.currentUser.accessToken);
     _pollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      _refreshNotificationsOnly();
+      _loadData(silent: true);
     });
   }
 
@@ -84,12 +74,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     _liveLocationService.dispose();
     _searchCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _refreshNotificationsOnly() async {
-    final latest = await _authService.listAdminNotifications(widget.currentUser);
-    if (!mounted) return;
-    setState(() => _notifications = latest);
   }
 
   bool _matchesQuery(HikersAuthUser user) {
@@ -265,8 +249,10 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     );
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadData({bool silent = false}) async {
+    if (!silent) {
+      setState(() => _isLoading = true);
+    }
     final results = await Future.wait([
       _authService.listDriversForAdmin(widget.currentUser),
       _authService.listPassengersForAdmin(widget.currentUser),

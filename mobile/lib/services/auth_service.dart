@@ -316,6 +316,32 @@ class AuthService {
       'verificationStatus': 'unverified',
       'photoVerified': false,
     },
+    '+27725550192': {
+      'id': 'pax-2',
+      'phone': '+27725550192',
+      'name': 'Tshepo Ramaphosa',
+      'email': 'tshepo.polokwane@gmail.com',
+      'saIdNumber': '9208145109081',
+      'role': 'passenger',
+      'verificationStatus': 'verified',
+      'photoVerified': true,
+      'profilePhotoUrl': buildVerifiedSnapshotDataUrl(kind: 'selfie'),
+      'idDocumentPhotoUrl': buildVerifiedSnapshotDataUrl(kind: 'id'),
+      'emergencyContactName': 'Mmapula Ramaphosa',
+      'emergencyContactPhone': '+27829012233',
+    },
+    '+27849123344': {
+      'id': 'pax-3',
+      'phone': '+27849123344',
+      'name': 'Karabo Molefe',
+      'email': 'karabo.hatfield@tuks.co.za',
+      'saIdNumber': '9803210234085',
+      'role': 'passenger',
+      'verificationStatus': 'unverified',
+      'photoVerified': false,
+      'emergencyContactName': 'Thandi Molefe',
+      'emergencyContactPhone': '+27837771234',
+    },
     '+27821110001': {
       'id': 'seed-driver-sipho',
       'phone': '+27821110001',
@@ -359,6 +385,50 @@ class AuthService {
       'vehiclePlanType': 'vehicle_finance',
       'isOnline': true,
     },
+    '+27821110003': {
+      'id': 'seed-driver-pieter',
+      'phone': '+27821110003',
+      'name': 'Pieter van der Merwe',
+      'email': 'pieter.vdm@outlook.com',
+      'saIdNumber': '8405195201083',
+      'role': 'driver',
+      'verificationStatus': 'verified',
+      'licenseNumber': 'ZA-DL-651239-C',
+      'prdpNumber': 'PRDP-WC-2025-102',
+      'vehicleMake': 'Toyota',
+      'vehicleModel': 'Rumion 7-Seater',
+      'vehiclePlate': 'CA 394-821',
+      'vehicleColor': 'Metallic Grey',
+      'vehicleClass': 'xl',
+      'subscriptionPlan': 'monthly_pro',
+      'subscriptionStatus': 'active',
+      'subscriptionFeeZar': 999.0,
+      'subscriptionExpiresAt': '2026-12-28',
+      'vehiclePlanType': 'own_car',
+      'isOnline': true,
+    },
+    '+27821110004': {
+      'id': 'seed-driver-nomsa',
+      'phone': '+27821110004',
+      'name': 'Nomsa Khumalo',
+      'email': 'nomsa.khumalo@gmail.com',
+      'saIdNumber': '9008140194085',
+      'role': 'driver',
+      'verificationStatus': 'verified',
+      'licenseNumber': 'ZA-DL-918234-A',
+      'prdpNumber': 'PRDP-WC-2026-215',
+      'vehicleMake': 'Volkswagen',
+      'vehicleModel': 'Polo Sedan',
+      'vehiclePlate': 'CA 712-441',
+      'vehicleColor': 'Deep Blue',
+      'vehicleClass': 'comfort',
+      'subscriptionPlan': 'monthly_pro',
+      'subscriptionStatus': 'active',
+      'subscriptionFeeZar': 999.0,
+      'subscriptionExpiresAt': '2026-12-26',
+      'vehiclePlanType': 'own_car',
+      'isOnline': true,
+    },
     '+27821110005': {
       'id': 'seed-driver-lwazi',
       'phone': '+27821110005',
@@ -380,6 +450,26 @@ class AuthService {
       'vehiclePlanType': 'own_car',
       'isOnline': false,
     },
+    '+27712345678': {
+      'id': 'app-2',
+      'phone': '+27712345678',
+      'name': 'Kagiso Radebe',
+      'saIdNumber': '9204105112084',
+      'role': 'driver',
+      'verificationStatus': 'submitted',
+      'licenseNumber': 'ZA-DL-773412',
+      'prdpNumber': 'PRDP-GP-2026-440',
+      'vehicleMake': 'Isuzu',
+      'vehicleModel': 'D-Max Bakkie',
+      'vehiclePlate': 'GP 901-523',
+      'vehicleColor': 'White',
+      'vehicleClass': 'bakkie',
+      'subscriptionPlan': 'monthly_pro',
+      'subscriptionStatus': 'trial',
+      'subscriptionFeeZar': 999.0,
+      'vehiclePlanType': 'vehicle_finance',
+      'isOnline': false,
+    },
     '+27821110006': {
       'id': 'seed-driver-kabelo',
       'phone': '+27821110006',
@@ -395,10 +485,10 @@ class AuthService {
       'vehiclePlate': 'LP 412-890',
       'vehicleColor': 'White',
       'vehicleClass': 'standard',
-      'subscriptionPlan': 'weekly_starter',
+      'subscriptionPlan': 'monthly_pro',
       'subscriptionStatus': 'active',
-      'subscriptionFeeZar': 299.0,
-      'subscriptionExpiresAt': '2026-12-10',
+      'subscriptionFeeZar': 999.0,
+      'subscriptionExpiresAt': '2026-12-25',
       'vehiclePlanType': 'long_term_rental',
       'monthlyKmPackage': 6000,
       'isOnline': true,
@@ -1169,12 +1259,36 @@ class AuthService {
       final raw = prefs.getString(_notificationsKey);
       if (raw != null && raw.isNotEmpty) {
         final list = jsonDecode(raw) as List;
-        return list
-            .map((e) => AdminSignupNotification.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList();
+        if (list.isNotEmpty) {
+          return list
+              .map((e) => AdminSignupNotification.fromJson(Map<String, dynamic>.from(e as Map)))
+              .toList();
+        }
       }
     } catch (_) {}
-    return [];
+    return [
+      AdminSignupNotification(
+        id: 'notif-seed-driver',
+        title: 'New Driver Signed Up',
+        message: 'Lwazi Dlamini (+27821110005) registered as a driver (weekly_starter). Awaiting Admin review.',
+        targetRole: 'driver',
+        userName: 'Lwazi Dlamini',
+        userPhone: '+27821110005',
+        subscriptionPlan: 'weekly_starter',
+        isRead: false,
+        createdAt: DateTime.now().subtract(const Duration(minutes: 7)).toIso8601String(),
+      ),
+      AdminSignupNotification(
+        id: 'notif-seed-pax',
+        title: 'New Passenger Signed Up',
+        message: 'Naledi Sithole (+27831234567) registered as a verified passenger.',
+        targetRole: 'passenger',
+        userName: 'Naledi Sithole',
+        userPhone: '+27831234567',
+        isRead: true,
+        createdAt: DateTime.now().subtract(const Duration(hours: 1)).toIso8601String(),
+      ),
+    ];
   }
 
   Future<void> markAllAdminNotificationsRead(HikersAuthUser admin) async {
@@ -1230,7 +1344,81 @@ class AuthService {
         }
       } catch (_) {}
     }
-    return TripHistoryStore.loadTrips();
+    // Fallback matching Admin Web initialRides 1:1 (+ any rider trips saved locally)
+    final savedTrips = await TripHistoryStore.loadTripsIfStored();
+    final seedAdminRides = <TripRecord>[
+      TripRecord(
+        id: 'ride-900l',
+        routeLabel: 'Polokwane CBD, Limpopo -> Mall of the North, Polokwane',
+        vehicleClass: 'standard',
+        paymentMethod: 'cash',
+        fareZar: 74.0,
+        counterpartName: 'Tshepo Ramaphosa • Kabelo Mampa',
+        status: 'IN_PROGRESS',
+        timestamp: DateTime.now().subtract(const Duration(minutes: 7)).toIso8601String(),
+        originLat: -23.9045,
+        originLng: 29.4689,
+        destLat: -23.8781,
+        destLng: 29.5008,
+      ),
+      TripRecord(
+        id: 'ride-901p',
+        routeLabel: 'Hatfield Gautrain Station, PTA -> Menlyn Maine, Pretoria',
+        vehicleClass: 'xl',
+        paymentMethod: 'ozow',
+        fareZar: 135.0,
+        counterpartName: 'Karabo Molefe • Mpho Chauke',
+        status: 'DRIVER_ARRIVING',
+        timestamp: DateTime.now().subtract(const Duration(minutes: 9)).toIso8601String(),
+        originLat: -25.7479,
+        originLng: 28.2379,
+        destLat: -25.7867,
+        destLng: 28.2797,
+      ),
+      TripRecord(
+        id: 'ride-901a',
+        routeLabel: 'Rosebank Gautrain Station, JHB -> Sandton City Mall, JHB',
+        vehicleClass: 'bakkie',
+        paymentMethod: 'ozow',
+        fareZar: 85.0,
+        counterpartName: 'Naledi Sithole • Thabo Mokoena',
+        status: 'IN_PROGRESS',
+        timestamp: DateTime.now().subtract(const Duration(minutes: 10)).toIso8601String(),
+        originLat: -26.1467,
+        originLng: 28.0416,
+        destLat: -26.1076,
+        destLng: 28.0567,
+      ),
+      TripRecord(
+        id: 'ride-902b',
+        routeLabel: 'Braamfontein, JHB -> Maboneng Precinct, JHB',
+        vehicleClass: 'standard',
+        paymentMethod: 'cash',
+        fareZar: 55.0,
+        counterpartName: 'David Meyer • Sipho Ndlovu',
+        status: 'DRIVER_ARRIVING',
+        timestamp: DateTime.now().subtract(const Duration(minutes: 20)).toIso8601String(),
+        originLat: -26.1929,
+        originLng: 28.0305,
+        destLat: -26.2044,
+        destLng: 28.0603,
+      ),
+      TripRecord(
+        id: 'ride-903c',
+        routeLabel: 'V&A Waterfront, Cape Town -> Camps Bay Beach, Cape Town',
+        vehicleClass: 'comfort',
+        paymentMethod: 'peach',
+        fareZar: 110.0,
+        counterpartName: 'Amina Patel • Assigning...',
+        status: 'PENDING',
+        timestamp: DateTime.now().subtract(const Duration(minutes: 3)).toIso8601String(),
+        originLat: -33.9036,
+        originLng: 18.4205,
+        destLat: -33.9508,
+        destLng: 18.3782,
+      ),
+    ];
+    return [...savedTrips, ...seedAdminRides];
   }
 
   /// Admin: Cancel or update ride dispatch status
@@ -1285,23 +1473,13 @@ class AuthService {
     return const [
       {
         'id': 'sos-001',
-        'user': 'Naledi Sithole',
-        'role': 'Passenger',
-        'location': 'Sandton Gautrain (Johannesburg)',
-        'lat': -26.1076,
-        'lng': 28.0567,
-        'time': '2 mins ago',
+        'user': 'Lerato Zulu',
+        'role': 'passenger',
+        'location': 'Emergency Beacon triggered: Vehicle diverted unexpectedly from route',
+        'lat': -26.1989,
+        'lng': 28.0289,
+        'time': '5 mins ago',
         'status': 'active',
-      },
-      {
-        'id': 'sos-002',
-        'user': 'Kabelo Mampa',
-        'role': 'Driver',
-        'location': 'R71 Mankweng / Polokwane (Limpopo)',
-        'lat': -23.9045,
-        'lng': 29.4689,
-        'time': '14 mins ago',
-        'status': 'resolved',
       },
     ];
   }
@@ -1776,6 +1954,20 @@ class TripHistoryStore {
       timestamp: 'Yesterday, 17:40',
     ),
   ];
+
+  static Future<List<TripRecord>> loadTripsIfStored() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_key);
+      if (raw != null && raw.isNotEmpty) {
+        final list = jsonDecode(raw) as List;
+        return list
+            .map((e) => TripRecord.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList();
+      }
+    } catch (_) {}
+    return [];
+  }
 
   static Future<List<TripRecord>> loadTrips() async {
     try {
