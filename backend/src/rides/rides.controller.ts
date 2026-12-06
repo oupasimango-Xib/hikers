@@ -18,6 +18,7 @@ import { EstimateFareDto } from './dto/estimate-fare.dto';
 import { CreateRideDto } from './dto/create-ride.dto';
 import { UpdateRideStatusDto } from './dto/update-ride-status.dto';
 import { AcceptOfferDto, CounterOfferDto } from './dto/counter-offer.dto';
+import { SendRideMessageDto, TipRideDto } from './dto/ride-chat.dto';
 import { RideStatus } from './entities/ride.entity';
 
 @Controller('rides')
@@ -86,6 +87,16 @@ export class RidesController {
     return this.ridesService.acceptRide(driverId, rideId);
   }
 
+  @Post(':id/assign-driver')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SAFETY_OPS)
+  async adminAssignDriver(
+    @Param('id') rideId: string,
+    @Body() body: { driverId: string },
+  ) {
+    return this.ridesService.adminAssignDriver(rideId, body.driverId);
+  }
+
   @Patch(':id/status')
   @UseGuards(JwtAuthGuard)
   async updateStatus(
@@ -94,6 +105,33 @@ export class RidesController {
     @CurrentUser() user: User,
   ) {
     return this.ridesService.updateStatus(rideId, dto, user);
+  }
+
+  @Post(':id/messages')
+  @UseGuards(JwtAuthGuard)
+  async sendMessage(
+    @Param('id') rideId: string,
+    @Body() dto: SendRideMessageDto,
+    @CurrentUser() user: User,
+  ) {
+    return this.ridesService.sendMessage(rideId, user, dto);
+  }
+
+  @Get(':id/messages')
+  @UseGuards(JwtAuthGuard)
+  async getMessages(@Param('id') rideId: string, @CurrentUser() user: User) {
+    return this.ridesService.getMessages(rideId, user);
+  }
+
+  @Post(':id/tip')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.PASSENGER)
+  async tipAndRateRide(
+    @Param('id') rideId: string,
+    @CurrentUser('id') passengerId: string,
+    @Body() dto: TipRideDto,
+  ) {
+    return this.ridesService.tipAndRateRide(rideId, passengerId, dto);
   }
 
   @Get(':id')

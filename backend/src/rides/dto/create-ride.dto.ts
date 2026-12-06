@@ -1,4 +1,4 @@
-import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
 import { VehicleClass, PaymentMethod } from '../entities/ride.entity';
 
 export class CreateRideDto {
@@ -35,4 +35,9 @@ export class CreateRideDto {
   @IsOptional()
   @IsNumber()
   offeredFare?: number;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  ridePreferences?: string[];
 }

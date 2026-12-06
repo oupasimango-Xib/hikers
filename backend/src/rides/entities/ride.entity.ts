@@ -141,6 +141,25 @@ export class Ride {
     createdAt: string;
   }>;
 
+  @Column({ type: 'jsonb', nullable: true })
+  ridePreferences: string[];
+
+  @Column({ type: 'jsonb', nullable: true })
+  chatMessages: Array<{
+    id: string;
+    senderId: string;
+    senderRole: 'passenger' | 'driver';
+    senderName: string;
+    text: string;
+    createdAt: string;
+  }>;
+
+  @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
+  driverTipZar: number;
+
+  @Column({ type: 'int', nullable: true })
+  passengerRating: number;
+
   @Column({ type: 'timestamp', nullable: true })
   startedAt: Date;
 

@@ -30,7 +30,11 @@ export class DriversGateway
     @Optional() private readonly notificationsService?: NotificationsService,
   ) {
     this.notificationsService?.registerBroadcaster((room, event, payload) => {
-      this.emitToRoom(room, event, payload);
+      if (room === '*') {
+        this.broadcast(event, payload);
+      } else {
+        this.emitToRoom(room, event, payload);
+      }
     });
   }
 
@@ -84,6 +88,32 @@ export class DriversGateway
     }
 
     return { status: 'acknowledged', timestamp: updated.updatedAt };
+  }
+
+  @SubscribeMessage('ride:send_message')
+  handleRideChatMessage(
+    @ConnectedSocket() _client: Socket,
+    @MessageBody()
+    data: {
+      rideId: string;
+      senderRole: 'passenger' | 'driver';
+      senderName: string;
+      text: string;
+    },
+  ) {
+    if (!data?.rideId || !data?.text?.trim()) {
+      return { status: 'ignored' };
+    }
+    const payload = {
+      id: `ws-msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      rideId: data.rideId,
+      senderRole: data.senderRole,
+      senderName: data.senderName,
+      text: data.text.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    this.server.to(`ride:${data.rideId}`).emit('ride:message', payload);
+    return { status: 'sent', message: payload };
   }
 
   // Helper method for other services to dispatch messages

@@ -22,6 +22,7 @@ import { DriversGateway } from '../drivers/drivers.gateway';
 import { CreateRideDto } from './dto/create-ride.dto';
 import { UpdateRideStatusDto } from './dto/update-ride-status.dto';
 import { CounterOfferDto } from './dto/counter-offer.dto';
+import { SendRideMessageDto, TipRideDto } from './dto/ride-chat.dto';
 
 export interface RoadRouteResult {
   distanceKm: number;
@@ -245,6 +246,9 @@ export class RidesService {
       pickupPin,
       offeredFare: finalFare,
       counterOffers: [],
+      ridePreferences: Array.isArray(dto.ridePreferences) ? dto.ridePreferences.slice(0, 6) : [],
+      chatMessages: [],
+      driverTipZar: 0,
       fare: finalFare,
       distanceKm,
       durationMin,
@@ -267,6 +271,7 @@ export class RidesService {
       durationMin: savedRide.durationMin,
       vehicleClass: savedRide.vehicleClass,
       paymentMethod: savedRide.paymentMethod,
+      ridePreferences: savedRide.ridePreferences ?? [],
       originLat: Number(savedRide.originLat),
       originLng: Number(savedRide.originLng),
       destLat: Number(savedRide.destLat),
@@ -276,10 +281,64 @@ export class RidesService {
       createdAt: savedRide.createdAt,
     });
 
-    // Notify admin dispatch
-    this.driversGateway.emitToRoom('admin:dashboard', 'ride:created', savedRide);
+    // Notify admin dispatch (include passenger details so Admin Web & Mobile display the real name immediately)
+    this.driversGateway.emitToRoom('admin:dashboard', 'ride:created', {
+      ...savedRide,
+      passenger: {
+        id: passenger.id,
+        name: passenger.name,
+        phone: passenger.phone,
+      },
+    });
 
     return savedRide;
+  }
+
+  async adminAssignDriver(rideId: string, driverId: string): Promise<Ride> {
+    const ride = await this.findById(rideId);
+    if (ride.status !== RideStatus.PENDING && ride.status !== RideStatus.MATCHED) {
+      throw new BadRequestException('Only pending or matched rides can be manually dispatched.');
+    }
+    const driver = await this.userRepository.findOne({ where: { id: driverId } });
+    if (!driver || driver.role !== UserRole.DRIVER) {
+      throw new BadRequestException('Selected user is not a valid driver.');
+    }
+    if (driver.verificationStatus !== DriverVerificationStatus.VERIFIED) {
+      throw new BadRequestException('Selected driver must be verified before dispatch.');
+    }
+
+    ride.driverId = driver.id;
+    ride.driver = driver;
+    ride.status = RideStatus.MATCHED;
+    const updated = await this.rideRepository.save(ride);
+
+    const matchedPayload = {
+      rideId: updated.id,
+      driverId: driver.id,
+      driverName: driver.name,
+      driverPhone: driver.phone,
+      vehiclePlate: driver.vehiclePlate || 'GP 849-210',
+      vehicleModel: `${driver.vehicleMake || 'Toyota'} ${driver.vehicleModel || 'Corolla Quest'}`.trim(),
+      rating: Number(driver.rating || 4.9),
+      fare: Number(updated.fare),
+      pickupPin: updated.pickupPin,
+      originAddress: updated.originAddress,
+      destAddress: updated.destAddress,
+      assignedByAdmin: true,
+    };
+
+    this.driversGateway.emitToRoom(`rider:${ride.passengerId}`, 'ride:matched', matchedPayload);
+    this.driversGateway.emitToRoom(`ride:${ride.id}`, 'ride:matched', matchedPayload);
+    this.driversGateway.emitToRoom(`driver:${driver.id}`, 'ride:matched', {
+      ...matchedPayload,
+      pickupPin: undefined,
+      passengerName: ride.passenger?.name || 'Passenger',
+      passengerPhone: ride.passenger?.phone,
+    });
+    this.driversGateway.broadcast('ride:taken', { rideId: updated.id, driverId: driver.id });
+    this.driversGateway.emitToRoom('admin:dashboard', 'ride:status_changed', updated);
+
+    return updated;
   }
 
   async submitCounterOffer(
@@ -488,6 +547,71 @@ export class RidesService {
     }
     this.driversGateway.emitToRoom('admin:dashboard', 'ride:status_changed', updated);
 
+    return updated;
+  }
+
+  async sendMessage(
+    rideId: string,
+    actor: User,
+    dto: SendRideMessageDto,
+  ) {
+    const ride = await this.findById(rideId);
+    const isAdmin =
+      actor.role === UserRole.ADMIN || actor.role === UserRole.SAFETY_OPS;
+    if (!isAdmin && ride.passengerId !== actor.id && ride.driverId !== actor.id) {
+      throw new ForbiddenException('Only participants on this ride can send chat messages.');
+    }
+
+    const senderRole: 'passenger' | 'driver' =
+      actor.role === UserRole.DRIVER ? 'driver' : 'passenger';
+    const message = {
+      id: `msg-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      rideId: ride.id,
+      senderId: actor.id,
+      senderRole,
+      senderName: actor.name || (senderRole === 'driver' ? 'Driver' : 'Passenger'),
+      text: dto.text.trim(),
+      createdAt: new Date().toISOString(),
+    };
+
+    const existing = Array.isArray(ride.chatMessages) ? [...ride.chatMessages] : [];
+    ride.chatMessages = [...existing, message].slice(-100);
+    await this.rideRepository.save(ride);
+
+    this.driversGateway.emitToRoom(`ride:${ride.id}`, 'ride:message', message);
+    this.driversGateway.emitToRoom(`rider:${ride.passengerId}`, 'ride:message', message);
+    if (ride.driverId) {
+      this.driversGateway.emitToRoom(`driver:${ride.driverId}`, 'ride:message', message);
+    }
+
+    return message;
+  }
+
+  async getMessages(rideId: string, actor: User) {
+    const ride = await this.findByIdForUser(rideId, actor);
+    return Array.isArray(ride.chatMessages) ? ride.chatMessages : [];
+  }
+
+  async tipAndRateRide(rideId: string, passengerId: string, dto: TipRideDto): Promise<Ride> {
+    const ride = await this.findById(rideId);
+    if (ride.passengerId !== passengerId) {
+      throw new ForbiddenException('Only the passenger on this ride can rate or tip the driver.');
+    }
+    ride.driverTipZar = Number(dto.tipZar.toFixed(2));
+    if (dto.rating) {
+      ride.passengerRating = dto.rating;
+    }
+    const updated = await this.rideRepository.save(ride);
+
+    if (ride.driverId) {
+      this.driversGateway.emitToRoom(`driver:${ride.driverId}`, 'ride:tip_received', {
+        rideId: updated.id,
+        tipZar: Number(updated.driverTipZar),
+        rating: updated.passengerRating ?? 5,
+        passengerName: ride.passenger?.name || 'Passenger',
+      });
+    }
+    this.driversGateway.emitToRoom('admin:dashboard', 'ride:status_changed', updated);
     return updated;
   }
 

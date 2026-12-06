@@ -20,6 +20,55 @@ export class NotificationsService {
     this.broadcasters.push(fn);
   }
 
+  emitEvent(room: string, event: string, payload: any) {
+    for (const emit of this.broadcasters) {
+      try {
+        emit(room, event, payload);
+      } catch {}
+    }
+  }
+
+  async sendFleetBroadcast(params: {
+    title: string;
+    message: string;
+    audience: 'all' | 'drivers' | 'passengers';
+    region?: string;
+    senderName?: string;
+    senderId?: string;
+  }) {
+    const cleanTitle = params.title.trim() || 'HIKERS HQ Dispatch Notice';
+    const cleanMsg = params.message.trim();
+    const regionLabel = params.region?.trim() || 'All SA';
+    const payload = {
+      id: `bcast-${Date.now()}`,
+      title: cleanTitle,
+      message: cleanMsg,
+      audience: params.audience,
+      region: regionLabel,
+      senderName: params.senderName || 'HIKERS Safety Command',
+      createdAt: new Date().toISOString(),
+    };
+
+    const saved = await this.saveAndBroadcast({
+      type: 'hq_broadcast',
+      title: `[${regionLabel}] ${cleanTitle}`,
+      message: `(${params.audience.toUpperCase()}) ${cleanMsg}`,
+      targetRole: params.audience,
+      userId: params.senderId || 'hq-admin',
+      userName: params.senderName || 'HIKERS Safety Command',
+      userPhone: '+27820000001',
+    });
+
+    if (params.audience === 'drivers') {
+      this.emitEvent('drivers:live', 'hq:broadcast', payload);
+    } else {
+      this.emitEvent('*', 'hq:broadcast', payload);
+    }
+    this.emitEvent('admin:dashboard', 'hq:broadcast', payload);
+
+    return { broadcast: payload, notification: saved };
+  }
+
   private async saveAndBroadcast(
     data: Partial<AdminNotification> & {
       type: string;

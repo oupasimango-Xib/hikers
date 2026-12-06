@@ -4,13 +4,13 @@ import { Header, AdminNotificationItem } from './components/Header';
 import { Sidebar, DashboardTab } from './components/Sidebar';
 import { FleetMap, DriverMarker } from './components/FleetMap';
 import { DriverVerificationQueue, DriverApplicant } from './components/DriverVerificationQueue';
-import { RideMonitor, RideMonitorItem } from './components/RideMonitor';
+import { RideMonitor, RideMonitorItem, RideChatAuditItem } from './components/RideMonitor';
 import { SosIncidentDesk, SosAlertItem } from './components/SosIncidentDesk';
 import { MetricsCards } from './components/MetricsCards';
 import { AdminLoginGate, AdminSession } from './components/AdminLoginGate';
 import { PassengerDirectory, PassengerRecord } from './components/PassengerDirectory';
 import { DriverSubscriptions } from './components/DriverSubscriptions';
-import { RefreshCw, Download } from 'lucide-react';
+import { RefreshCw, Download, Radio, Send } from 'lucide-react';
 
 const API_BASE = 'http://localhost:4000';
 
@@ -388,6 +388,11 @@ export default function App() {
     label: string;
     nonce: number;
   } | null>(null);
+  const [broadcastAudience, setBroadcastAudience] = useState<'all' | 'drivers' | 'passengers'>('drivers');
+  const [broadcastRegion, setBroadcastRegion] = useState<'All SA' | 'Limpopo' | 'Johannesburg' | 'Pretoria'>('All SA');
+  const [broadcastMsg, setBroadcastMsg] = useState('');
+  const [broadcastSending, setBroadcastSending] = useState(false);
+  const [broadcastStatus, setBroadcastStatus] = useState<string | null>(null);
 
   const syncFromBackend = async () => {
     if (!adminSession?.accessToken) {
@@ -503,6 +508,10 @@ export default function App() {
               destLat: r.destLat !== undefined ? Number(r.destLat) : undefined,
               destLng: r.destLng !== undefined ? Number(r.destLng) : undefined,
               fareZar: Number(r.fare || 0),
+              driverTipZar: r.driverTipZar !== undefined ? Number(r.driverTipZar) : undefined,
+              pickupPin: r.pickupPin || undefined,
+              ridePreferences: Array.isArray(r.ridePreferences) ? r.ridePreferences : undefined,
+              counterOffersCount: Array.isArray(r.counterOffers) ? r.counterOffers.length : 0,
               distanceKm: r.distanceKm !== undefined ? Number(r.distanceKm) : undefined,
               vehicleClass: r.vehicleClass || 'standard',
               status: r.status,
@@ -527,7 +536,7 @@ export default function App() {
               userRole: a.user?.role || 'passenger',
               latitude: Number(a.latitude || -26.1989),
               longitude: Number(a.longitude || 28.0289),
-              incidentDetails: a.notes || 'Emergency SOS triggered',
+              incidentDetails: a.incidentDetails || a.notes || 'Emergency SOS triggered',
               status: a.status || 'triggered',
               createdAt: a.createdAt || new Date().toISOString(),
             })),
@@ -569,6 +578,20 @@ export default function App() {
     });
     socket.on('admin:new_signup', handleIncomingNotification);
     socket.on('admin:notification', handleIncomingNotification);
+    socket.on('admin:user_updated', () => {
+      syncFromBackend();
+    });
+    socket.on('ride:counter_offer', (payload: any) => {
+      if (!payload?.rideId) return;
+      const count = Array.isArray(payload.counterOffers) ? payload.counterOffers.length : undefined;
+      setRides((prev) =>
+        prev.map((r) =>
+          r.id === payload.rideId
+            ? { ...r, counterOffersCount: count ?? (r.counterOffersCount || 0) + 1 }
+            : r,
+        ),
+      );
+    });
 
     socket.on('driver:location_changed', (loc: any) => {
       if (typeof loc?.lat !== 'number' || typeof loc?.lng !== 'number') return;
@@ -615,6 +638,10 @@ export default function App() {
         destLat: r.destLat !== undefined ? Number(r.destLat) : undefined,
         destLng: r.destLng !== undefined ? Number(r.destLng) : undefined,
         fareZar: Number(r.fare || 0),
+        driverTipZar: r.driverTipZar !== undefined ? Number(r.driverTipZar) : undefined,
+        pickupPin: r.pickupPin || undefined,
+        ridePreferences: Array.isArray(r.ridePreferences) ? r.ridePreferences : undefined,
+        counterOffersCount: Array.isArray(r.counterOffers) ? r.counterOffers.length : 0,
         distanceKm: r.distanceKm !== undefined ? Number(r.distanceKm) : undefined,
         vehicleClass: r.vehicleClass || 'standard',
         status: r.status || 'pending',
@@ -644,6 +671,15 @@ export default function App() {
           destLat: r.destLat !== undefined ? Number(r.destLat) : prev[idx]?.destLat,
           destLng: r.destLng !== undefined ? Number(r.destLng) : prev[idx]?.destLng,
           fareZar: Number(r.fare ?? prev[idx]?.fareZar ?? 0),
+          driverTipZar:
+            r.driverTipZar !== undefined ? Number(r.driverTipZar) : prev[idx]?.driverTipZar,
+          pickupPin: r.pickupPin || prev[idx]?.pickupPin,
+          ridePreferences: Array.isArray(r.ridePreferences)
+            ? r.ridePreferences
+            : prev[idx]?.ridePreferences,
+          counterOffersCount: Array.isArray(r.counterOffers)
+            ? r.counterOffers.length
+            : prev[idx]?.counterOffersCount,
           distanceKm:
             r.distanceKm !== undefined ? Number(r.distanceKm) : prev[idx]?.distanceKm,
           vehicleClass: r.vehicleClass || prev[idx]?.vehicleClass || 'standard',
@@ -993,6 +1029,85 @@ export default function App() {
     ];
   })();
 
+  const handleAssignDriverToRide = async (rideId: string, driverId: string) => {
+    const chosen = applicants.find((a) => a.id === driverId);
+    setRides((prev) =>
+      prev.map((r) =>
+        r.id === rideId
+          ? { ...r, driverId, driverName: chosen?.name || 'Assigned Driver', status: 'matched' }
+          : r,
+      ),
+    );
+    if (adminSession?.accessToken) {
+      try {
+        await fetch(`${API_BASE}/rides/${rideId}/assign-driver`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminSession.accessToken}`,
+          },
+          body: JSON.stringify({ driverId }),
+        });
+        syncFromBackend();
+      } catch {}
+    }
+  };
+
+  const handleFetchRideChat = async (rideId: string): Promise<RideChatAuditItem[]> => {
+    if (!adminSession?.accessToken) return [];
+    try {
+      const res = await fetch(`${API_BASE}/rides/${rideId}/messages`, {
+        headers: { Authorization: `Bearer ${adminSession.accessToken}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+      }
+    } catch {}
+    return [];
+  };
+
+  const handleSendBroadcast = async () => {
+    const text = broadcastMsg.trim();
+    if (!text || broadcastSending) return;
+    setBroadcastSending(true);
+    setBroadcastStatus(null);
+    try {
+      if (adminSession?.accessToken) {
+        const res = await fetch(`${API_BASE}/notifications/broadcast`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminSession.accessToken}`,
+          },
+          body: JSON.stringify({
+            title: `HQ ${broadcastRegion} Dispatch Alert`,
+            message: text,
+            audience: broadcastAudience,
+            region: broadcastRegion,
+          }),
+        });
+        if (res.ok) {
+          setBroadcastMsg('');
+          setBroadcastStatus(
+            `Sent live to ${broadcastAudience.toUpperCase()} (${broadcastRegion}) at ${new Date().toLocaleTimeString()}`,
+          );
+          syncFromBackend();
+          return;
+        }
+      }
+      setBroadcastStatus('Could not broadcast — verify backend connection.');
+    } catch {
+      setBroadcastStatus('Network error sending broadcast.');
+    } finally {
+      setBroadcastSending(false);
+    }
+  };
+
+  const verifiedDriversList = applicants
+    .filter((a) => a.verificationStatus === 'verified' && a.status !== 'suspended')
+    .map((a) => ({ id: a.id, name: a.name, vehiclePlate: a.vehiclePlate }));
+
   return (
     <div className="min-h-screen bg-[#0B1320] flex flex-col font-sans">
       <Header
@@ -1091,6 +1206,69 @@ export default function App() {
           {/* Tab Views */}
           {currentTab === 'fleet' && (
             <div className="space-y-4">
+              {/* Live HQ Fleet Broadcast Composer */}
+              <div className="bg-[#111C2E] border border-[#1E2D44] rounded-xl p-4 space-y-2.5 shadow-lg">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Radio className="w-4 h-4 text-amber-400" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-200">
+                      Live HQ Operations Broadcast
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs">
+                    <select
+                      value={broadcastAudience}
+                      onChange={(e) =>
+                        setBroadcastAudience(e.target.value as 'all' | 'drivers' | 'passengers')
+                      }
+                      className="bg-[#0B1320] border border-[#1E2D44] rounded-lg px-2 py-1 text-[11px] font-semibold text-slate-200"
+                    >
+                      <option value="drivers">Online Drivers</option>
+                      <option value="all">All Drivers &amp; Passengers</option>
+                      <option value="passengers">Passengers Only</option>
+                    </select>
+                    <select
+                      value={broadcastRegion}
+                      onChange={(e) =>
+                        setBroadcastRegion(
+                          e.target.value as 'All SA' | 'Limpopo' | 'Johannesburg' | 'Pretoria',
+                        )
+                      }
+                      className="bg-[#0B1320] border border-[#1E2D44] rounded-lg px-2 py-1 text-[11px] font-semibold text-amber-400"
+                    >
+                      <option value="All SA">All SA</option>
+                      <option value="Limpopo">Limpopo</option>
+                      <option value="Johannesburg">Johannesburg</option>
+                      <option value="Pretoria">Pretoria</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={broadcastMsg}
+                    onChange={(e) => setBroadcastMsg(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleSendBroadcast();
+                    }}
+                    placeholder="Send live dispatch alert (e.g. High demand at Polokwane CBD / Sandton Gautrain — go online!)"
+                    className="flex-1 bg-[#0B1320] border border-[#1E2D44] rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={broadcastSending || !broadcastMsg.trim()}
+                    onClick={handleSendBroadcast}
+                    className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-[#0B1320] font-bold text-xs flex items-center justify-center gap-1.5 shrink-0"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{broadcastSending ? 'Sending...' : 'Broadcast Live'}</span>
+                  </button>
+                </div>
+                {broadcastStatus && (
+                  <p className="text-[11px] text-emerald-400 font-medium">{broadcastStatus}</p>
+                )}
+              </div>
+
               <FleetMap
                 drivers={drivers}
                 rides={rides}
@@ -1129,7 +1307,10 @@ export default function App() {
           {currentTab === 'rides' && (
             <RideMonitor
               rides={rides}
+              verifiedDrivers={verifiedDriversList}
               onCancelRide={handleCancelRide}
+              onAssignDriver={handleAssignDriverToRide}
+              onFetchChat={handleFetchRideChat}
               onLocateRide={(ride) => {
                 if (typeof ride.originLat === 'number' && typeof ride.originLng === 'number') {
                   handleLocateOnMap(

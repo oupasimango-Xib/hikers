@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 import {
   ShieldAlert,
@@ -16,6 +16,9 @@ import {
   Package,
   Smartphone,
   Upload,
+  MessageCircle,
+  Send,
+  Share2,
 } from 'lucide-react';
 import { PassengerAuthGate, PassengerSession } from './components/PassengerAuthGate';
 import { PassengerMap } from './components/PassengerMap';
@@ -307,6 +310,24 @@ export default function App() {
       etaMin: number;
     }>
   >([]);
+  const [ridePreferences, setRidePreferences] = useState<string[]>(['Air-Con On']);
+  const [chatMessages, setChatMessages] = useState<
+    Array<{
+      id: string;
+      senderRole: 'passenger' | 'driver';
+      senderName: string;
+      text: string;
+      createdAt: string;
+    }>
+  >([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [driverTip, setDriverTip] = useState<number>(0);
+  const pickupPinRef = useRef(pickupPin);
+  pickupPinRef.current = pickupPin;
+  const chatOpenRef = useRef(chatOpen);
+  chatOpenRef.current = chatOpen;
   const [ratingGiven, setRatingGiven] = useState<number>(5);
   const [notice, setNotice] = useState<string | null>(null);
   const [appDownloadPlatform, setAppDownloadPlatform] = useState<'android' | 'apple' | null>(null);
@@ -551,8 +572,31 @@ export default function App() {
       setLiveTripStage('matched');
       setRideStatus('en_route');
       setNotice(
-        `Matched! ${payload.driverName || 'Driver'} (${payload.vehiclePlate || ''}) is on the way — Share PIN ${payload.pickupPin || pickupPin} at pickup.`,
+        `Matched! ${payload.driverName || 'Driver'} (${payload.vehiclePlate || ''}) is on the way — Share PIN ${payload.pickupPin || pickupPinRef.current} at pickup.`,
       );
+    });
+
+    socket.on('ride:message', (msg: any) => {
+      if (!msg?.text || (activeRideId && msg.rideId && msg.rideId !== activeRideId)) return;
+      setChatMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id)) return prev;
+        return [
+          ...prev,
+          {
+            id: String(msg.id || `m-${Date.now()}`),
+            senderRole: msg.senderRole === 'driver' ? 'driver' : 'passenger',
+            senderName: String(msg.senderName || 'Driver'),
+            text: String(msg.text),
+            createdAt: String(msg.createdAt || new Date().toISOString()),
+          },
+        ];
+      });
+      if (msg.senderRole === 'driver') {
+        if (!chatOpenRef.current) {
+          setUnreadChatCount((c) => c + 1);
+        }
+        setNotice(`Message from ${msg.senderName || 'Driver'}: "${msg.text}"`);
+      }
     });
 
     socket.on('ride:status_changed', (updated: any) => {
@@ -571,14 +615,22 @@ export default function App() {
         setActiveRideId(null);
         setDriverOffers([]);
         setLiveMatchedDriver(null);
+        setChatMessages([]);
+        setChatOpen(false);
+        setUnreadChatCount(0);
         setNotice(updated.cancellationReason || 'Ride was cancelled.');
       }
+    });
+
+    socket.on('hq:broadcast', (bcast: any) => {
+      if (!bcast?.message || bcast.audience === 'drivers') return;
+      setNotice(`HIKERS HQ [${bcast.region || 'SA'}]: ${bcast.message}`);
     });
 
     return () => {
       socket.disconnect();
     };
-  }, [session?.id, activeRideId, pickupPin]);
+  }, [session?.id, activeRideId]);
 
   const matchedDriver = liveMatchedDriver ?? REGION_DRIVERS[activeRegion];
 
@@ -613,6 +665,7 @@ export default function App() {
             vehicleClass: selectedClass,
             paymentMethod,
             offeredFare: activeFare,
+            ridePreferences,
             ...(livePickupPhotoUrl ? { pickupPhotoUrl: livePickupPhotoUrl } : {}),
           }),
         });
@@ -701,7 +754,77 @@ export default function App() {
     setActiveRideId(null);
     setDriverOffers([]);
     setLiveMatchedDriver(null);
+    setChatMessages([]);
+    setChatOpen(false);
+    setUnreadChatCount(0);
     setNotice('Ride request cancelled.');
+  };
+
+  const toggleRidePreference = (pref: string) => {
+    setRidePreferences((prev) =>
+      prev.includes(pref) ? prev.filter((p) => p !== pref) : [...prev, pref],
+    );
+  };
+
+  const handleSendChatMessage = async (textToSend?: string) => {
+    const clean = (textToSend ?? chatInput).trim();
+    if (!clean) return;
+    setChatInput('');
+
+    if (session?.accessToken && activeRideId) {
+      try {
+        const res = await fetch(`${API_BASE}/rides/${activeRideId}/messages`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.accessToken}`,
+          },
+          body: JSON.stringify({ text: clean }),
+        });
+        if (res.ok) {
+          const saved = await res.json();
+          setChatMessages((prev) =>
+            prev.some((m) => m.id === saved.id)
+              ? prev
+              : [
+                  ...prev,
+                  {
+                    id: saved.id,
+                    senderRole: 'passenger',
+                    senderName: saved.senderName || session.name,
+                    text: saved.text,
+                    createdAt: saved.createdAt,
+                  },
+                ],
+          );
+          return;
+        }
+      } catch {}
+    }
+
+    setChatMessages((prev) => [
+      ...prev,
+      {
+        id: `local-${Date.now()}`,
+        senderRole: 'passenger',
+        senderName: session?.name || 'You',
+        text: clean,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+  };
+
+  const handleShareTripWhatsApp = () => {
+    const mapLink = `https://maps.google.com/?q=${activeOriginLat},${activeOriginLng}`;
+    const msg =
+      `HIKERS Live Trip Safety Share\n` +
+      `Driver: ${matchedDriver.name}\n` +
+      `Vehicle: ${matchedDriver.car} (${matchedDriver.plate})\n` +
+      `Route: ${activeOriginAddress} -> ${activeDestAddress}\n` +
+      `Agreed Fare: R${activeFare.toFixed(0)}\n` +
+      `Live Pickup Pin: ${mapLink}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+    setNotice('Opened WhatsApp Live Trip Safety Share!');
   };
 
   const handleBookRide = async () => {
@@ -795,7 +918,20 @@ export default function App() {
     await saveVerificationDocument(field, dataUrl);
   };
 
-  const handleSubmitRating = () => {
+  const handleSubmitRating = async () => {
+    if (session?.accessToken && activeRideId) {
+      try {
+        await fetch(`${API_BASE}/rides/${activeRideId}/tip`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.accessToken}`,
+          },
+          body: JSON.stringify({ tipZar: driverTip, rating: ratingGiven }),
+        });
+      } catch {}
+    }
+    const totalPaid = activeFare + driverTip;
     const newTrip: TripHistoryItem = {
       id: `HIK-${Math.floor(1000 + Math.random() * 9000)}`,
       route: showStop && stopAddress.trim()
@@ -804,7 +940,7 @@ export default function App() {
       vehicleClass: activeEstimate.displayName,
       paymentMethod,
       driverName: matchedDriver.name,
-      fareZar: activeFare,
+      fareZar: totalPaid,
       rating: ratingGiven,
       status: 'COMPLETED',
       createdAt: new Date().toLocaleTimeString(),
@@ -815,8 +951,15 @@ export default function App() {
       localStorage.setItem(TRIPS_STORAGE_KEY, JSON.stringify(next));
     } catch {}
     setRideStatus('idle');
+    setActiveRideId(null);
+    setLiveMatchedDriver(null);
+    setChatMessages([]);
+    setChatOpen(false);
+    setUnreadChatCount(0);
     setCustomFare(null);
-    setNotice(`Trip completed & rated ${ratingGiven}/5! Receipt saved to My Trips.`);
+    const tipNote = driverTip > 0 ? ` + R${driverTip} tip (100% to driver)` : '';
+    setDriverTip(0);
+    setNotice(`Trip completed & rated ${ratingGiven}/5${tipNote}! Receipt saved to My Trips.`);
   };
 
   const handleSaveEmergencyContact = async () => {
@@ -1334,6 +1477,95 @@ export default function App() {
                   </div>
                   <div className="flex gap-2">
                     <button
+                      type="button"
+                      onClick={() => {
+                        setChatOpen((o) => !o);
+                        setUnreadChatCount(0);
+                      }}
+                      className="flex-1 py-2 bg-[#0B1320] hover:bg-slate-800 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1.5"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 text-amber-400" />
+                      <span>{chatOpen ? 'Hide Chat' : 'Chat Driver'}</span>
+                      {unreadChatCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black">
+                          {unreadChatCount}
+                        </span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleShareTripWhatsApp}
+                      className="flex-1 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-bold rounded-lg text-xs flex items-center justify-center gap-1.5"
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Share WhatsApp</span>
+                    </button>
+                  </div>
+
+                  {chatOpen && (
+                    <div className="p-2.5 rounded-xl bg-white border border-slate-200 space-y-2">
+                      <div className="max-h-32 overflow-y-auto space-y-1.5 text-[11px]">
+                        {chatMessages.length === 0 ? (
+                          <p className="text-slate-400 text-center py-2">
+                            Send a live message to {matchedDriver.name}
+                          </p>
+                        ) : (
+                          chatMessages.map((m) => (
+                            <div
+                              key={m.id}
+                              className={`flex ${m.senderRole === 'passenger' ? 'justify-end' : 'justify-start'}`}
+                            >
+                              <div
+                                className={`px-2.5 py-1.5 rounded-lg max-w-[85%] ${
+                                  m.senderRole === 'passenger'
+                                    ? 'bg-[#0B1320] text-white'
+                                    : 'bg-slate-100 text-slate-900 border border-slate-200'
+                                }`}
+                              >
+                                <p className="font-semibold text-[9px] opacity-70">{m.senderName}</p>
+                                <p>{m.text}</p>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {["I'm at the main gate", 'Coming out in 1 min', 'Please hoot outside'].map((qr) => (
+                          <button
+                            key={qr}
+                            type="button"
+                            onClick={() => handleSendChatMessage(qr)}
+                            className="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-amber-100 text-slate-700 text-[10px] font-semibold"
+                          >
+                            {qr}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={chatInput}
+                          onChange={(e) => setChatInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handleSendChatMessage();
+                          }}
+                          placeholder="Type message to driver..."
+                          className="flex-1 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-[#0B1320]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleSendChatMessage()}
+                          className="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
+                          aria-label="Send message"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex gap-2">
+                    <button
                       onClick={() => setRideStatus('rating')}
                       className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs"
                     >
@@ -1361,26 +1593,68 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                  <div className="space-y-1">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                      Add 100% Driver Tip (0% Commission)
+                    </p>
+                    <div className="flex justify-center gap-1.5">
+                      {[0, 10, 20, 50].map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => setDriverTip(amt)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                            driverTip === amt
+                              ? 'bg-[#0B1320] text-amber-400 border-[#0B1320]'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {amt === 0 ? 'No Tip' : `+R${amt}`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <button
                     onClick={handleSubmitRating}
                     className="w-full py-2.5 bg-slate-950 hover:bg-slate-800 text-white font-bold rounded-xl text-xs"
                   >
-                    Submit Rating &amp; Save Receipt
+                    Submit Rating {driverTip > 0 ? `& R${driverTip} Tip` : '& Save Receipt'}
                   </button>
                 </div>
               ) : (
-                <button
-                  onClick={handleBookRide}
-                  className={`w-full py-3 font-bold rounded-xl text-sm transition disabled:opacity-60 ${
-                    isAccountVerified
-                      ? 'bg-slate-950 hover:bg-slate-800 text-white'
-                      : 'bg-rose-600 hover:bg-rose-500 text-white'
-                  }`}
-                >
-                  {!isAccountVerified
-                    ? 'Verify Account in Profile to Request Ride'
-                    : `Request ${activeEstimate.displayName} • R${activeFare.toFixed(0)}`}
-                </button>
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {['Quiet Ride', 'Air-Con On', 'Extra Luggage', 'Assist'].map((pref) => {
+                      const active = ridePreferences.includes(pref);
+                      return (
+                        <button
+                          key={pref}
+                          type="button"
+                          onClick={() => toggleRidePreference(pref)}
+                          className={`px-2 py-1 rounded-full text-[10px] font-bold border transition ${
+                            active
+                              ? 'bg-amber-100 text-amber-900 border-amber-400'
+                              : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
+                          }`}
+                        >
+                          {pref}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    onClick={handleBookRide}
+                    className={`w-full py-3 font-bold rounded-xl text-sm transition disabled:opacity-60 ${
+                      isAccountVerified
+                        ? 'bg-slate-950 hover:bg-slate-800 text-white'
+                        : 'bg-rose-600 hover:bg-rose-500 text-white'
+                    }`}
+                  >
+                    {!isAccountVerified
+                      ? 'Verify Account in Profile to Request Ride'
+                      : `Request ${activeEstimate.displayName} • R${activeFare.toFixed(0)}`}
+                  </button>
+                </div>
               )}
 
               {/* Download HIKERS Mobile App (Android & Apple iOS) */}

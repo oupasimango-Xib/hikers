@@ -106,7 +106,21 @@ export class UsersService {
     if (status === UserStatus.SUSPENDED) {
       user.isOnline = false;
     }
-    return this.userRepository.save(user);
+    const saved = await this.userRepository.save(user);
+    const payload = {
+      userId: saved.id,
+      role: saved.role,
+      status: saved.status,
+      verificationStatus: saved.verificationStatus,
+      name: saved.name,
+    };
+    this.notificationsService?.emitEvent('admin:dashboard', 'admin:user_updated', payload);
+    this.notificationsService?.emitEvent(
+      saved.role === UserRole.DRIVER ? `driver:${saved.id}` : `rider:${saved.id}`,
+      'user:status_changed',
+      payload,
+    );
+    return saved;
   }
 
   async verifyDriver(id: string, dto: VerifyDriverDto): Promise<User> {
@@ -126,7 +140,17 @@ export class UsersService {
       driver.isOnline = false;
       driver.status = UserStatus.PENDING_VERIFICATION;
     }
-    return this.userRepository.save(driver);
+    const saved = await this.userRepository.save(driver);
+    const payload = {
+      userId: saved.id,
+      role: saved.role,
+      status: saved.status,
+      verificationStatus: saved.verificationStatus,
+      name: saved.name,
+    };
+    this.notificationsService?.emitEvent('admin:dashboard', 'admin:user_updated', payload);
+    this.notificationsService?.emitEvent(`driver:${saved.id}`, 'driver:verification_changed', payload);
+    return saved;
   }
 
   async updateDriverSubscription(
@@ -164,6 +188,13 @@ export class UsersService {
     if (driver.subscriptionStatus === 'expired') {
       driver.isOnline = false;
     }
-    return this.userRepository.save(driver);
+    const saved = await this.userRepository.save(driver);
+    this.notificationsService?.emitEvent('admin:dashboard', 'admin:user_updated', {
+      userId: saved.id,
+      role: saved.role,
+      subscriptionPlan: saved.subscriptionPlan,
+      subscriptionStatus: saved.subscriptionStatus,
+    });
+    return saved;
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/ride.dart';
 import '../../services/auth_service.dart';
+import '../../services/external_nav_launcher.dart';
 import '../../services/live_dispatch_service.dart';
 import '../../services/live_location_service.dart';
 import '../../services/location_search_service.dart';
@@ -8,6 +9,7 @@ import '../../widgets/hikers_live_google_map.dart';
 import '../../widgets/hikers_text_input.dart';
 import '../../widgets/location_search_field.dart';
 import '../../widgets/photo_verification_modal.dart';
+import '../../widgets/ride_chat_sheet.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
 class RiderHomeScreen extends StatefulWidget {
@@ -65,6 +67,11 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   String _liveTripStage = 'matched';
   Map<String, String>? _liveMatchedDriver;
   List<DriverCounterOffer> _driverOffers = const [];
+  final ValueNotifier<List<RideChatMessage>> _chatMessages =
+      ValueNotifier<List<RideChatMessage>>(const []);
+  int _unreadChatCount = 0;
+  final Set<String> _ridePreferences = {'Air-Con On'};
+  double _driverTipZar = 0;
 
   final List<Map<String, dynamic>> _categories = [
     {
@@ -193,9 +200,41 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
             _activeRideId = null;
             _driverOffers = const [];
             _liveMatchedDriver = null;
+            _chatMessages.value = const [];
+            _unreadChatCount = 0;
             _statusText = 'Ride cancelled';
           });
         }
+      },
+      onMessage: (msg) {
+        if (!mounted) return;
+        if (_activeRideId != null && msg.rideId.isNotEmpty && msg.rideId != _activeRideId) {
+          return;
+        }
+        final existing = List<RideChatMessage>.from(_chatMessages.value);
+        if (existing.any((m) => m.id == msg.id)) return;
+        existing.add(msg);
+        _chatMessages.value = existing;
+        if (msg.senderRole == 'driver') {
+          setState(() => _unreadChatCount += 1);
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              backgroundColor: const Color(0xFF0F172A),
+              content: Text('${msg.senderName}: "${msg.text}"'),
+            ),
+          );
+        }
+      },
+      onHqBroadcast: (bcast) {
+        if (!mounted) return;
+        final audience = '${bcast['audience'] ?? 'all'}';
+        if (audience == 'drivers') return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF0F172A),
+            content: Text('HIKERS HQ [${bcast['region'] ?? 'SA'}]: ${bcast['message'] ?? ''}'),
+          ),
+        );
       },
     );
   }
@@ -356,6 +395,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   void dispose() {
     _liveLocationService.dispose();
     _liveDispatch.dispose();
+    _chatMessages.dispose();
     _customOriginCtrl.dispose();
     _stopCtrl.dispose();
     _customDestCtrl.dispose();
@@ -474,6 +514,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
         vehicleClass: _selectedClass.name,
         paymentMethod: _paymentMethod,
         offeredFare: _activeFare,
+        ridePreferences: _ridePreferences.toList(),
         pickupPhotoUrl: photo,
       );
       if (!mounted) return;
@@ -559,14 +600,88 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     });
   }
 
+  Future<void> _openPassengerChat() async {
+    setState(() => _unreadChatCount = 0);
+    await showRideChatSheet(
+      context: context,
+      title: 'Chat with ${_matchedDriver['name'] ?? 'Driver'}',
+      myRole: 'passenger',
+      messagesNotifier: _chatMessages,
+      onSend: (text) async {
+        final token = _user?.accessToken;
+        final rideId = _activeRideId;
+        if (token != null && rideId != null) {
+          final sent = await _liveDispatch.sendMessage(
+            accessToken: token,
+            rideId: rideId,
+            text: text,
+          );
+          if (sent != null) {
+            final cur = List<RideChatMessage>.from(_chatMessages.value);
+            if (!cur.any((m) => m.id == sent.id)) {
+              cur.add(sent);
+              _chatMessages.value = cur;
+            }
+            return;
+          }
+        }
+        final cur = List<RideChatMessage>.from(_chatMessages.value);
+        cur.add(
+          RideChatMessage(
+            id: 'local-${DateTime.now().millisecondsSinceEpoch}',
+            rideId: rideId ?? 'local',
+            senderRole: 'passenger',
+            senderName: _user?.name ?? 'You',
+            text: text,
+            createdAt: DateTime.now().toIso8601String(),
+          ),
+        );
+        _chatMessages.value = cur;
+      },
+    );
+  }
+
+  Future<void> _shareTripOnWhatsApp() async {
+    final drv = _matchedDriver;
+    final mapLink = 'https://maps.google.com/?q=$_activeOriginLat,$_activeOriginLng';
+    final msg = 'HIKERS Live Trip Safety Share\n'
+        'Driver: ${drv['name']}\n'
+        'Vehicle: ${drv['vehicle']} (${drv['plate']})\n'
+        'Route: $_activeOrigin -> $_activeDest\n'
+        'Agreed Fare: R${_activeFare.toStringAsFixed(0)}\n'
+        'Live Pickup Pin: $mapLink';
+    final waUrl = 'https://wa.me/?text=${Uri.encodeComponent(msg)}';
+    final opened = await launchExternalNavigationUrl(waUrl);
+    if (!mounted) return;
+    if (!opened) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          backgroundColor: Color(0xFF10B981),
+          content: Text('WhatsApp trip safety link copied to clipboard!'),
+        ),
+      );
+    }
+  }
+
   Future<void> _submitRatingAndSaveTrip() async {
+    final token = _user?.accessToken;
+    final rideId = _activeRideId;
+    if (token != null && rideId != null) {
+      await _liveDispatch.tipAndRateRide(
+        accessToken: token,
+        rideId: rideId,
+        tipZar: _driverTipZar,
+        rating: _driverRatingGiven,
+      );
+    }
     final driver = _matchedDriver;
+    final totalFare = _activeFare + _driverTipZar;
     final trip = TripRecord(
       id: 'HIK-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}',
       routeLabel: '$_activeOrigin -> $_activeDest',
       vehicleClass: _selectedClassTitle,
       paymentMethod: _paymentMethod,
-      fareZar: _activeFare,
+      fareZar: totalFare,
       counterpartName: driver['name'] ?? 'Sipho Ndlovu',
       status: 'COMPLETED',
       rating: _driverRatingGiven,
@@ -577,7 +692,12 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     setState(() {
       _trips = updated;
       _rideState = 'idle';
+      _activeRideId = null;
+      _liveMatchedDriver = null;
+      _chatMessages.value = const [];
+      _unreadChatCount = 0;
       _customOfferFare = null;
+      _driverTipZar = 0;
       _statusText = 'Trip Completed • $_activeRegion';
     });
   }
@@ -1411,6 +1531,42 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                   Row(
                     children: [
                       Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _openPassengerChat,
+                          icon: const Icon(Icons.chat_bubble_outline, size: 13, color: Color(0xFFF59E0B)),
+                          label: Text(
+                            _unreadChatCount > 0 ? 'Chat ($_unreadChatCount)' : 'Chat Driver',
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Color(0xFF334155)),
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _shareTripOnWhatsApp,
+                          icon: const Icon(Icons.share, size: 13, color: Color(0xFF34D399)),
+                          label: const Text(
+                            'Share WhatsApp',
+                            style: TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.bold),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: const Color(0xFF10B981).withOpacity(0.5)),
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF10B981),
@@ -1471,6 +1627,36 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                       );
                     }),
                   ),
+                  const Text(
+                    'Add 100% Driver Tip (0% Commission)',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Color(0xFF34D399), fontSize: 10, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [0.0, 10.0, 20.0, 50.0].map((amt) {
+                      final selected = _driverTipZar == amt;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: ChoiceChip(
+                          label: Text(
+                            amt == 0 ? 'No Tip' : '+R${amt.toInt()}',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: selected ? const Color(0xFF0F172A) : Colors.white,
+                            ),
+                          ),
+                          selected: selected,
+                          selectedColor: const Color(0xFFF59E0B),
+                          backgroundColor: const Color(0xFF1E293B),
+                          onSelected: (_) => setState(() => _driverTipZar = amt),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
                   ElevatedButton(
                     onPressed: _submitRatingAndSaveTrip,
                     style: ElevatedButton.styleFrom(
@@ -1730,6 +1916,48 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                     ),
                   ),
                 ],
+              ),
+            ),
+
+          // Ride Comfort Preferences (Quiet Ride, Air-Con, Extra Luggage, Assist)
+          if (!isLocked)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: ['Quiet Ride', 'Air-Con On', 'Extra Luggage', 'Assist'].map((pref) {
+                  final active = _ridePreferences.contains(pref);
+                  return GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        if (active) {
+                          _ridePreferences.remove(pref);
+                        } else {
+                          _ridePreferences.add(pref);
+                        }
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: active ? const Color(0xFFF59E0B).withOpacity(0.2) : const Color(0xFF1E293B),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: active ? const Color(0xFFF59E0B) : const Color(0xFF334155),
+                        ),
+                      ),
+                      child: Text(
+                        pref,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: active ? const Color(0xFFFCD34D) : const Color(0xFF94A3B8),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
               ),
             ),
 

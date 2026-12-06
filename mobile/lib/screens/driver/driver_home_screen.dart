@@ -8,6 +8,7 @@ import '../../services/photo_picker.dart';
 import '../../widgets/hikers_live_google_map.dart';
 import '../../widgets/hikers_text_input.dart';
 import '../../widgets/photo_verification_modal.dart';
+import '../../widgets/ride_chat_sheet.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
 class DriverHomeScreen extends StatefulWidget {
@@ -54,6 +55,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   bool _counterOfferSent = false;
   String _activePassengerName = 'Naledi Sithole';
   String? _activePickupPhotoUrl;
+  bool _arrivedNotified = false;
+  final ValueNotifier<List<RideChatMessage>> _chatMessages =
+      ValueNotifier<List<RideChatMessage>>(const []);
+  int _unreadChatCount = 0;
 
   bool get _isVerified => (_driver?.verificationStatus ?? 'verified') == 'verified';
 
@@ -77,8 +82,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     _loadTrips();
     if (_isOnline) {
       _startGpsBroadcast();
-      _connectDriverDispatch();
     }
+    _connectDriverDispatch();
     _detectDriverLocation(silent: true);
   }
 
@@ -109,13 +114,18 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       },
       onMatched: (matched) {
         if (!mounted) return;
+        final matchedId = '${matched['rideId'] ?? _liveIncomingRequest?.rideId ?? ''}';
+        if (matchedId.isNotEmpty) {
+          _liveDispatch.joinRideRoom(matchedId);
+        }
         setState(() {
-          _activeLiveRideId = '${matched['rideId'] ?? _liveIncomingRequest?.rideId ?? ''}';
+          _activeLiveRideId = matchedId.isNotEmpty ? matchedId : null;
           _activePassengerName = '${matched['passengerName'] ?? _activePassengerName}';
           final agreed = double.tryParse('${matched['fare'] ?? ''}');
           if (agreed != null && agreed > 0) _offeredFare = agreed;
           _hasIncomingRequest = false;
           _counterOfferSent = false;
+          _arrivedNotified = false;
           _tripStage = 'arriving';
         });
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -135,6 +145,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             _tripStage = 'idle';
             _activeLiveRideId = null;
             _liveIncomingRequest = null;
+            _arrivedNotified = false;
+            _chatMessages.value = const [];
+            _unreadChatCount = 0;
           });
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
             const SnackBar(
@@ -143,6 +156,70 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             ),
           );
         }
+      },
+      onMessage: (msg) {
+        if (!mounted) return;
+        if (_activeLiveRideId != null && msg.rideId.isNotEmpty && msg.rideId != _activeLiveRideId) {
+          return;
+        }
+        final existing = List<RideChatMessage>.from(_chatMessages.value);
+        if (existing.any((m) => m.id == msg.id)) return;
+        existing.add(msg);
+        _chatMessages.value = existing;
+        if (msg.senderRole == 'passenger') {
+          setState(() => _unreadChatCount += 1);
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              backgroundColor: const Color(0xFF0F172A),
+              content: Text('${msg.senderName}: "${msg.text}"'),
+            ),
+          );
+        }
+      },
+      onTipReceived: (tipZar, rating, passengerName) {
+        if (!mounted) return;
+        setState(() {
+          if (tipZar > 0) _todayEarnings += tipZar;
+        });
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF10B981),
+            content: Text(
+              tipZar > 0
+                  ? '$passengerName rated you $rating/5 and tipped +R${tipZar.toStringAsFixed(0)} (100% yours)!'
+                  : '$passengerName rated your trip $rating/5!',
+            ),
+          ),
+        );
+      },
+      onHqBroadcast: (bcast) {
+        if (!mounted) return;
+        final audience = '${bcast['audience'] ?? 'all'}';
+        if (audience == 'passengers') return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFF59E0B),
+            content: Text(
+              'HQ [${bcast['region'] ?? 'SA'}]: ${bcast['message'] ?? ''}',
+              style: const TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold),
+            ),
+          ),
+        );
+      },
+      onVerificationChanged: (payload) {
+        if (!mounted) return;
+        _refreshApprovalStatus();
+        final nextStatus = '${payload['verificationStatus'] ?? payload['status'] ?? ''}';
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            backgroundColor: nextStatus == 'verified' ? const Color(0xFF10B981) : const Color(0xFFE11D48),
+            content: Text(
+              nextStatus == 'verified'
+                  ? 'Admin approved your driver account! You are now unlocked for live dispatch.'
+                  : 'Admin updated your account status to ${nextStatus.toUpperCase()}.',
+            ),
+          ),
+        );
       },
     );
 
@@ -231,6 +308,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   void dispose() {
     _liveLocationService.dispose();
     _liveDispatch.dispose();
+    _chatMessages.dispose();
     super.dispose();
   }
 
@@ -267,10 +345,14 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         return;
       }
       _activeLiveRideId = liveReq.rideId;
+      _liveDispatch.joinRideRoom(liveReq.rideId);
     }
     setState(() {
       _hasIncomingRequest = false;
       _counterOfferSent = false;
+      _arrivedNotified = false;
+      _chatMessages.value = const [];
+      _unreadChatCount = 0;
       _tripStage = 'arriving';
     });
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -316,6 +398,67 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           'Counter-offer R${_offeredFare.toStringAsFixed(0)} sent to ${liveReq.passengerName}! Waiting for acceptance...',
         ),
       ),
+    );
+  }
+
+  Future<void> _notifyArrivedAtPickup() async {
+    final liveRideId = _activeLiveRideId;
+    final token = _driver?.accessToken;
+    if (liveRideId != null && token != null && token.isNotEmpty) {
+      await _liveDispatch.updateRideStatus(
+        accessToken: token,
+        rideId: liveRideId,
+        status: 'driver_arriving',
+      );
+    }
+    if (!mounted) return;
+    setState(() => _arrivedNotified = true);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFF2563EB),
+        content: Text('Notified $_activePassengerName that you have arrived outside!'),
+      ),
+    );
+  }
+
+  Future<void> _openDriverChat() async {
+    setState(() => _unreadChatCount = 0);
+    await showRideChatSheet(
+      context: context,
+      title: 'Chat with $_activePassengerName',
+      myRole: 'driver',
+      messagesNotifier: _chatMessages,
+      onSend: (text) async {
+        final token = _driver?.accessToken;
+        final rideId = _activeLiveRideId;
+        if (token != null && rideId != null) {
+          final sent = await _liveDispatch.sendMessage(
+            accessToken: token,
+            rideId: rideId,
+            text: text,
+          );
+          if (sent != null) {
+            final cur = List<RideChatMessage>.from(_chatMessages.value);
+            if (!cur.any((m) => m.id == sent.id)) {
+              cur.add(sent);
+              _chatMessages.value = cur;
+            }
+            return;
+          }
+        }
+        final cur = List<RideChatMessage>.from(_chatMessages.value);
+        cur.add(
+          RideChatMessage(
+            id: 'local-${DateTime.now().millisecondsSinceEpoch}',
+            rideId: rideId ?? 'local',
+            senderRole: 'driver',
+            senderName: _driver?.name ?? 'Driver',
+            text: text,
+            createdAt: DateTime.now().toIso8601String(),
+          ),
+        );
+        _chatMessages.value = cur;
+      },
     );
   }
 
@@ -1116,6 +1259,34 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                         : '[${_activeDispatchRoute.region}] ${_activeDispatchRoute.label}',
                     style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
                   ),
+                  if (_liveIncomingRequest != null &&
+                      _liveIncomingRequest!.ridePreferences.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 5,
+                      children: _liveIncomingRequest!.ridePreferences
+                          .map(
+                            (p) => Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0F172A),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.5)),
+                              ),
+                              child: Text(
+                                p,
+                                style: const TextStyle(
+                                  color: Color(0xFFFCD34D),
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Row(
                     children: [
@@ -1276,25 +1447,69 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.navigation, size: 15, color: Color(0xFF60A5FA)),
-                    label: Text(
-                      _tripStage == 'arriving'
-                          ? 'NAVIGATE TO PICKUP (GOOGLE MAPS)'
-                          : 'NAVIGATE TO DROPOFF (GOOGLE MAPS)',
-                      style: const TextStyle(
-                        color: Color(0xFF93C5FD),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.chat_bubble_outline, size: 14, color: Color(0xFFF59E0B)),
+                          label: Text(
+                            _unreadChatCount > 0 ? 'CHAT ($_unreadChatCount)' : 'CHAT PASSENGER',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 10,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Color(0xFF334155)),
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: _openDriverChat,
+                        ),
                       ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: const Color(0xFF3B82F6).withOpacity(0.6)),
-                      padding: const EdgeInsets.symmetric(vertical: 9),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: _openTurnByTurnNavigation,
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.navigation, size: 14, color: Color(0xFF60A5FA)),
+                          label: Text(
+                            _tripStage == 'arriving' ? 'NAV PICKUP' : 'NAV DROPOFF',
+                            style: const TextStyle(
+                              color: Color(0xFF93C5FD),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 10,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: const Color(0xFF3B82F6).withOpacity(0.6)),
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                          onPressed: _openTurnByTurnNavigation,
+                        ),
+                      ),
+                    ],
                   ),
+                  if (_tripStage == 'arriving' && !_arrivedNotified) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.notifications_active, size: 14, color: Color(0xFF34D399)),
+                      label: const Text(
+                        "I'VE ARRIVED AT PICKUP",
+                        style: TextStyle(
+                          color: Color(0xFF34D399),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: const Color(0xFF10B981).withOpacity(0.6)),
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onPressed: _notifyArrivedAtPickup,
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(

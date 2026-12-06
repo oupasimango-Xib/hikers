@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
+import '../../services/live_dispatch_service.dart';
 import '../../services/live_location_service.dart';
 import '../../widgets/hikers_live_google_map.dart';
 import '../../widgets/hikers_text_input.dart';
@@ -26,6 +27,7 @@ class AdminHomeScreen extends StatefulWidget {
 class _AdminHomeScreenState extends State<AdminHomeScreen> {
   late final AuthService _authService;
   final LiveLocationService _liveLocationService = LiveLocationService();
+  final LiveDispatchService _liveDispatch = LiveDispatchService();
   int _activeTab = 0; // 0 = Enrolment, 1 = Drivers, 2 = Passengers, 3 = Trips & SOS
   String _enrolmentFilter = 'submitted'; // 'submitted' | 'verified' | 'rejected' | 'all'
   final TextEditingController _searchCtrl = TextEditingController();
@@ -66,6 +68,62 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     _authService = widget.authService ?? AuthService();
     _loadData();
     _liveLocationService.startAdminFleetMonitor(accessToken: widget.currentUser.accessToken);
+    _liveDispatch.connectForAdmin(
+      onEmergencySos: (sos) {
+        if (!mounted) return;
+        final lat = double.tryParse('${sos['latitude'] ?? -26.1989}') ?? -26.1989;
+        final lng = double.tryParse('${sos['longitude'] ?? 28.0289}') ?? 28.0289;
+        final userName = '${sos['userName'] ?? 'HIKERS User'}';
+        setState(() {
+          final id = '${sos['alertId'] ?? sos['id'] ?? 'sos-${DateTime.now().millisecondsSinceEpoch}'}';
+          _sosAlerts = [
+            {
+              'id': id,
+              'user': userName,
+              'role': '${sos['userRole'] ?? 'passenger'}',
+              'location': '${sos['incidentDetails'] ?? 'EMERGENCY SOS BEACON TRIGGERED'}',
+              'lat': lat,
+              'lng': lng,
+              'time': AuthService.formatTimestamp(DateTime.now()),
+              'status': 'active',
+            },
+            ..._sosAlerts.where((a) => a['id'] != id),
+          ];
+          _mapOriginLat = lat;
+          _mapOriginLng = lng;
+          _mapOriginLabel = 'SOS: $userName';
+        });
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFE11D48),
+            content: Text('URGENT SOS BEACON from $userName! Tap Trips & SOS tab to respond.'),
+          ),
+        );
+      },
+      onSosUpdated: (alert) {
+        if (!mounted) return;
+        final id = '${alert['id'] ?? ''}';
+        final st = '${alert['status'] ?? 'resolved'}';
+        setState(() {
+          _sosAlerts = _sosAlerts
+              .map((a) => a['id'] == id ? {...a, 'status': st == 'triggered' ? 'active' : st} : a)
+              .toList();
+        });
+      },
+      onOpsChanged: () {
+        if (mounted) _loadData(silent: true);
+      },
+      onAdminNotification: (notif) {
+        if (!mounted) return;
+        final title = '${notif['title'] ?? 'HQ Update'}';
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF0F172A),
+            content: Text('Live Alert: $title'),
+          ),
+        );
+      },
+    );
     _pollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       _loadData(silent: true);
     });
@@ -75,6 +133,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
   void dispose() {
     _pollTimer?.cancel();
     _liveLocationService.dispose();
+    _liveDispatch.dispose();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -324,6 +383,288 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       _mapOriginLabel = originLabel;
       _mapDestLabel = destLabel ?? originLabel;
     });
+  }
+
+  Future<void> _showBroadcastDialog() async {
+    final msgCtrl = TextEditingController();
+    var audience = 'drivers';
+    var region = 'All SA';
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          backgroundColor: const Color(0xFF0F172A),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: Color(0xFF334155)),
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.campaign, color: Color(0xFFF59E0B), size: 20),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Live HQ Fleet Broadcast',
+                  style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: audience,
+                      dropdownColor: const Color(0xFF1E293B),
+                      style: const TextStyle(color: Colors.white, fontSize: 11),
+                      items: const [
+                        DropdownMenuItem(value: 'drivers', child: Text('Online Drivers')),
+                        DropdownMenuItem(value: 'all', child: Text('All Users')),
+                        DropdownMenuItem(value: 'passengers', child: Text('Passengers')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setModalState(() => audience = v);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: region,
+                      dropdownColor: const Color(0xFF1E293B),
+                      style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 11),
+                      items: const [
+                        DropdownMenuItem(value: 'All SA', child: Text('All SA')),
+                        DropdownMenuItem(value: 'Limpopo', child: Text('Limpopo')),
+                        DropdownMenuItem(value: 'Johannesburg', child: Text('Johannesburg')),
+                        DropdownMenuItem(value: 'Pretoria', child: Text('Pretoria')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setModalState(() => region = v);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E293B),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFF334155)),
+                ),
+                child: HikersTextInput(
+                  controller: msgCtrl,
+                  hintText: 'e.g. High demand at Polokwane CBD / Sandton!',
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                  hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('CANCEL', style: TextStyle(color: Color(0xFF94A3B8))),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFF59E0B),
+                foregroundColor: const Color(0xFF0F172A),
+              ),
+              onPressed: () async {
+                final text = msgCtrl.text.trim();
+                if (text.isEmpty) return;
+                Navigator.of(ctx).pop();
+                final err = await _liveDispatch.sendHqBroadcast(
+                  accessToken: widget.currentUser.accessToken ?? '',
+                  title: 'HQ $region Dispatch Alert',
+                  message: text,
+                  audience: audience,
+                  region: region,
+                );
+                if (!mounted) return;
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  SnackBar(
+                    backgroundColor: err == null ? const Color(0xFF10B981) : const Color(0xFFE11D48),
+                    content: Text(
+                      err ?? 'Live broadcast sent to ${audience.toUpperCase()} ($region)!',
+                    ),
+                  ),
+                );
+              },
+              child: const Text('SEND LIVE', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+    msgCtrl.dispose();
+  }
+
+  Future<void> _showAssignDriverDialog(TripRecord trip) async {
+    final verified = _drivers
+        .where((d) => d.isDriverVerified && d.status != 'suspended')
+        .toList();
+    if (verified.isEmpty) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('No verified active drivers available to assign.')),
+      );
+      return;
+    }
+    var selectedId = verified.first.id;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          backgroundColor: const Color(0xFF0F172A),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: Color(0xFF334155)),
+          ),
+          title: const Text(
+            'Force Dispatch Driver',
+            style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                trip.routeLabel,
+                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+              ),
+              const SizedBox(height: 10),
+              DropdownButton<String>(
+                isExpanded: true,
+                value: selectedId,
+                dropdownColor: const Color(0xFF1E293B),
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+                items: verified
+                    .map(
+                      (d) => DropdownMenuItem(
+                        value: d.id,
+                        child: Text('${d.name} (${d.vehiclePlate ?? 'Verified'})'),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setModalState(() => selectedId = v);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('CANCEL', style: TextStyle(color: Color(0xFF94A3B8))),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFF59E0B),
+                foregroundColor: const Color(0xFF0F172A),
+              ),
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                final err = await _liveDispatch.adminAssignDriver(
+                  accessToken: widget.currentUser.accessToken ?? '',
+                  rideId: trip.id,
+                  driverId: selectedId,
+                );
+                if (!mounted) return;
+                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                  SnackBar(
+                    backgroundColor: err == null ? const Color(0xFF10B981) : const Color(0xFFE11D48),
+                    content: Text(err ?? 'Driver dispatched to trip ${trip.id}!'),
+                  ),
+                );
+                _loadData(silent: true);
+              },
+              child: const Text('ASSIGN', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showChatAuditDialog(TripRecord trip) async {
+    final msgs = await _liveDispatch.fetchRideMessages(
+      accessToken: widget.currentUser.accessToken ?? '',
+      rideId: trip.id,
+    );
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF0F172A),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFF334155)),
+        ),
+        title: const Text(
+          'Ride Chat Safety Audit',
+          style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+        ),
+        content: SizedBox(
+          width: 300,
+          child: msgs.isEmpty
+              ? const Text(
+                  'No chat messages recorded for this trip.',
+                  style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                )
+              : SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: msgs
+                        .map(
+                          (m) => Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1E293B),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${m.senderName} (${m.senderRole})',
+                                  style: const TextStyle(
+                                    color: Color(0xFFF59E0B),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  m.text,
+                                  style: const TextStyle(color: Colors.white, fontSize: 11),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('CLOSE', style: TextStyle(color: Color(0xFF94A3B8))),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _showNotificationsDialog() async {
@@ -594,6 +935,13 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      IconButton(
+                        onPressed: _showBroadcastDialog,
+                        tooltip: 'Live HQ Fleet Broadcast',
+                        icon: const Icon(Icons.campaign, size: 19, color: Color(0xFF34D399)),
+                        padding: const EdgeInsets.all(6),
+                        constraints: const BoxConstraints(),
+                      ),
                       Stack(
                         clipBehavior: Clip.none,
                         children: [
@@ -1680,9 +2028,34 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                 ),
                 if (trip.originLat != null || (!isDone && !isCancelled)) ...[
                   const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 6,
+                    runSpacing: 6,
                     children: [
+                      if (trip.status.toUpperCase() == 'PENDING')
+                        OutlinedButton(
+                          onPressed: () => _showAssignDriverDialog(trip),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFF59E0B),
+                            side: const BorderSide(color: Color(0xFFF59E0B)),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            minimumSize: Size.zero,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          ),
+                          child: const Text('ASSIGN', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                        ),
+                      OutlinedButton(
+                        onPressed: () => _showChatAuditDialog(trip),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF34D399),
+                          side: const BorderSide(color: Color(0xFF334155)),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          minimumSize: Size.zero,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        child: const Text('CHAT', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
+                      ),
                       if (trip.originLat != null && trip.originLng != null)
                         OutlinedButton(
                           onPressed: () => _focusMapOn(
@@ -1704,8 +2077,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                           ),
                           child: const Text('MAP', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
                         ),
-                      if (!isDone && !isCancelled) ...[
-                        const SizedBox(width: 6),
+                      if (!isDone && !isCancelled)
                         OutlinedButton(
                           onPressed: () => _handleCancelRide(trip),
                           style: OutlinedButton.styleFrom(
@@ -1717,7 +2089,6 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                           ),
                           child: const Text('CANCEL', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
                         ),
-                      ],
                     ],
                   ),
                 ],

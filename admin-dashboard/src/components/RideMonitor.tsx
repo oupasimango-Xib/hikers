@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
-import { Navigation, Clock, ArrowRight, Search, MapPin, Ban, Camera, X } from 'lucide-react';
+import { Navigation, Clock, ArrowRight, Search, MapPin, Ban, Camera, X, MessageSquare, UserCheck } from 'lucide-react';
+
+export interface RideChatAuditItem {
+  id: string;
+  senderRole: 'passenger' | 'driver';
+  senderName: string;
+  text: string;
+  createdAt: string;
+}
 
 export interface RideMonitorItem {
   id: string;
@@ -13,6 +21,10 @@ export interface RideMonitorItem {
   destLat?: number;
   destLng?: number;
   fareZar: number;
+  driverTipZar?: number;
+  pickupPin?: string;
+  ridePreferences?: string[];
+  counterOffersCount?: number;
   distanceKm?: number;
   vehicleClass: string;
   status: string;
@@ -25,20 +37,43 @@ export interface RideMonitorItem {
 
 interface RideMonitorProps {
   rides: RideMonitorItem[];
+  verifiedDrivers?: Array<{ id: string; name: string; vehiclePlate: string }>;
   onCancelRide?: (id: string, reason: string) => void;
   onLocateRide?: (ride: RideMonitorItem) => void;
+  onAssignDriver?: (rideId: string, driverId: string) => Promise<void> | void;
+  onFetchChat?: (rideId: string) => Promise<RideChatAuditItem[]>;
 }
 
 export const RideMonitor: React.FC<RideMonitorProps> = ({
   rides,
+  verifiedDrivers = [],
   onCancelRide,
   onLocateRide,
+  onAssignDriver,
+  onFetchChat,
 }) => {
   const [statusFilter, setStatusFilter] = useState<
     'all' | 'in_progress' | 'driver_arriving' | 'pending' | 'completed' | 'cancelled'
   >('all');
   const [query, setQuery] = useState('');
   const [inspectedRide, setInspectedRide] = useState<RideMonitorItem | null>(null);
+  const [chatLog, setChatLog] = useState<RideChatAuditItem[]>([]);
+  const [loadingChat, setLoadingChat] = useState(false);
+  const [selectedDriverByRide, setSelectedDriverByRide] = useState<Record<string, string>>({});
+
+  const openInspector = async (ride: RideMonitorItem) => {
+    setInspectedRide(ride);
+    setChatLog([]);
+    if (onFetchChat) {
+      setLoadingChat(true);
+      try {
+        const msgs = await onFetchChat(ride.id);
+        setChatLog(msgs);
+      } finally {
+        setLoadingChat(false);
+      }
+    }
+  };
 
   const filteredRides = rides.filter((ride) => {
     if (statusFilter !== 'all' && ride.status !== statusFilter) return false;
@@ -220,7 +255,65 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({
                       Pay: {ride.paymentMethod}
                       {ride.paymentStatus ? ` (${ride.paymentStatus})` : ''}
                     </span>
+                    {ride.pickupPin && (
+                      <span className="font-mono text-amber-400">PIN: {ride.pickupPin}</span>
+                    )}
+                    {typeof ride.driverTipZar === 'number' && ride.driverTipZar > 0 && (
+                      <span className="font-mono text-emerald-400">+R{ride.driverTipZar.toFixed(0)} Tip</span>
+                    )}
+                    {typeof ride.counterOffersCount === 'number' && ride.counterOffersCount > 0 && (
+                      <span className="text-indigo-300 font-semibold">
+                        {ride.counterOffersCount} offer{ride.counterOffersCount === 1 ? '' : 's'}
+                      </span>
+                    )}
                   </div>
+                  {ride.ridePreferences && ride.ridePreferences.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {ride.ridePreferences.map((pref) => (
+                        <span
+                          key={pref}
+                          className="px-1.5 py-0.5 rounded bg-[#0B1320] border border-[#1E2D44] text-[10px] text-amber-300 font-medium"
+                        >
+                          {pref}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {onAssignDriver &&
+                    ride.status === 'pending' &&
+                    verifiedDrivers.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <select
+                          value={selectedDriverByRide[ride.id] || verifiedDrivers[0].id}
+                          onChange={(e) =>
+                            setSelectedDriverByRide((prev) => ({
+                              ...prev,
+                              [ride.id]: e.target.value,
+                            }))
+                          }
+                          className="bg-[#0B1320] border border-[#1E2D44] rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-amber-500"
+                        >
+                          {verifiedDrivers.map((drv) => (
+                            <option key={drv.id} value={drv.id}>
+                              {drv.name} ({drv.vehiclePlate})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onAssignDriver(
+                              ride.id,
+                              selectedDriverByRide[ride.id] || verifiedDrivers[0].id,
+                            )
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0B1320] font-bold text-[11px] flex items-center gap-1"
+                        >
+                          <UserCheck className="w-3 h-3" />
+                          <span>Force Dispatch</span>
+                        </button>
+                      </div>
+                    )}
                   {ride.cancellationReason && (
                     <p className="text-[11px] text-rose-300">
                       Cancellation note: {ride.cancellationReason}
@@ -241,16 +334,18 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  {ride.pickupPhotoUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setInspectedRide(ride)}
-                      className="px-2.5 py-1 rounded-lg bg-[#0B1320] hover:bg-slate-800 text-emerald-300 border border-[#1E2D44] text-[11px] font-semibold flex items-center gap-1"
-                    >
+                  <button
+                    type="button"
+                    onClick={() => openInspector(ride)}
+                    className="px-2.5 py-1 rounded-lg bg-[#0B1320] hover:bg-slate-800 text-emerald-300 border border-[#1E2D44] text-[11px] font-semibold flex items-center gap-1"
+                  >
+                    {ride.pickupPhotoUrl ? (
                       <Camera className="w-3 h-3" />
-                      <span>Photo</span>
-                    </button>
-                  )}
+                    ) : (
+                      <MessageSquare className="w-3 h-3" />
+                    )}
+                    <span>Inspect</span>
+                  </button>
                   {onLocateRide &&
                     typeof ride.originLat === 'number' &&
                     typeof ride.originLng === 'number' && (
@@ -320,7 +415,37 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({
                 <span className="font-mono font-bold text-amber-400">
                   R{Number(inspectedRide.fareZar).toFixed(2)}
                 </span>
+                {inspectedRide.pickupPin && (
+                  <span className="ml-3 font-mono text-emerald-400">
+                    PIN: {inspectedRide.pickupPin}
+                  </span>
+                )}
               </p>
+            </div>
+            <div className="p-3 rounded-xl bg-[#0B1320] border border-[#1E2D44] space-y-2">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                <MessageSquare className="w-3 h-3 text-amber-400" />
+                <span>Ride Chat Safety Audit</span>
+              </p>
+              {loadingChat ? (
+                <p className="text-xs text-slate-500">Loading messages...</p>
+              ) : chatLog.length === 0 ? (
+                <p className="text-xs text-slate-500">No chat messages logged for this trip.</p>
+              ) : (
+                <div className="max-h-36 overflow-y-auto space-y-1.5 text-xs">
+                  {chatLog.map((m) => (
+                    <div key={m.id} className="p-2 rounded-lg bg-[#111C2E] border border-[#1E2D44]">
+                      <div className="flex justify-between text-[10px] text-slate-400">
+                        <span className="font-bold text-slate-200">
+                          {m.senderName} ({m.senderRole})
+                        </span>
+                        <span>{new Date(m.createdAt).toLocaleTimeString()}</span>
+                      </div>
+                      <p className="text-slate-300 mt-0.5">{m.text}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
