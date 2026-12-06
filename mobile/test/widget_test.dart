@@ -266,6 +266,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Emergency SOS Desk'), findsOneWidget);
     expect(find.text('DISPATCH RESPONSE'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('admin-tab-5')));
+    await tester.tap(find.byKey(const Key('admin-tab-5')));
+    await tester.pumpAndSettle();
+    expect(find.text('South Africa ZAR Revenue & Stats'), findsOneWidget);
+    expect(find.text('GROSS PLATFORM ZAR VOLUME'), findsOneWidget);
   });
 
   testWidgets('Passenger App: blocks ride request for unverified account until verified in Profile', (

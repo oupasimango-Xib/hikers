@@ -536,6 +536,14 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     final pendingCount = _drivers.where((d) => d.verificationStatus == 'submitted').length;
     final onlineCount = _drivers.where((d) => d.isOnline && d.isDriverVerified).length;
     final activeSosCount = _sosAlerts.where((a) => a['status'] == 'active').length;
+    final activeTrips = _trips.where((t) => t.status.toUpperCase() != 'CANCELLED').toList();
+    final tripsZar = activeTrips.fold<double>(0, (s, t) => s + t.fareZar);
+    final subMrrZar = _drivers.fold<double>(0, (s, d) {
+      if (d.subscriptionStatus == 'expired') return s;
+      final fee = d.subscriptionFeeZar;
+      return s + (d.subscriptionPlan == 'weekly_starter' ? fee * 4 : fee);
+    });
+    final totalPlatformZar = tripsZar + subMrrZar;
 
     return SimulatorPhoneShell(
       headerLabel: 'Admin Mobile Operations',
@@ -657,22 +665,62 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
               ),
             ),
 
-            // KPI Summary Strip
+            // KPI Summary Strip + Quick ZAR Banner
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
+              child: Column(
                 children: [
-                  _buildMetricPill('Pending', '$pendingCount', const Color(0xFFF59E0B)),
-                  const SizedBox(width: 6),
-                  _buildMetricPill('Online', '$onlineCount', const Color(0xFF10B981)),
-                  const SizedBox(width: 6),
-                  _buildMetricPill('Riders', '${_passengers.length}', const Color(0xFF60A5FA)),
-                  const SizedBox(width: 6),
-                  _buildMetricPill('SOS', '$activeSosCount', const Color(0xFFE11D48)),
+                  Row(
+                    children: [
+                      _buildMetricPill('Pending', '$pendingCount', const Color(0xFFF59E0B)),
+                      const SizedBox(width: 6),
+                      _buildMetricPill('Online', '$onlineCount', const Color(0xFF10B981)),
+                      const SizedBox(width: 6),
+                      _buildMetricPill('Riders', '${_passengers.length}', const Color(0xFF60A5FA)),
+                      const SizedBox(width: 6),
+                      _buildMetricPill('SOS', '$activeSosCount', const Color(0xFFE11D48)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  InkWell(
+                    onTap: () => setState(() => _activeTab = 5),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1E293B),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.35)),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'ZAR Volume (Trips + Subs)',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: Color(0xFFCBD5E1), fontSize: 10, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'R${totalPlatformZar.toStringAsFixed(0)} →',
+                            style: const TextStyle(
+                              color: Color(0xFFF59E0B),
+                              fontWeight: FontWeight.w900,
+                              fontSize: 12,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
 
             // Tabs
             Padding(
@@ -691,13 +739,14 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                     _buildTabButton(2, 'Subs'),
                     _buildTabButton(3, 'Riders'),
                     _buildTabButton(4, 'SOS/Trips'),
+                    _buildTabButton(5, 'ZAR'),
                   ],
                 ),
               ),
             ),
             const SizedBox(height: 8),
 
-            if (_activeTab != 4)
+            if (_activeTab < 4)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Container(
@@ -745,7 +794,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                               ? _buildSubscriptionsMonitor()
                               : _activeTab == 3
                                   ? _buildPassengersMonitor()
-                                  : _buildTripsAndSos(),
+                                  : _activeTab == 4
+                                      ? _buildTripsAndSos()
+                                      : _buildZarAnalytics(),
             ),
           ],
         ),
@@ -1685,6 +1736,254 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
           );
         }),
       ],
+    );
+  }
+
+  Widget _buildZarAnalytics() {
+    final activeTrips = _trips.where((t) => t.status.toUpperCase() != 'CANCELLED').toList();
+    final tripsTotal = activeTrips.fold<double>(0, (s, t) => s + t.fareZar);
+    final bakkieTotal = activeTrips
+        .where((t) => t.vehicleClass.toLowerCase().contains('bakkie'))
+        .fold<double>(0, (s, t) => s + t.fareZar);
+    final passengerCommutesTotal = tripsTotal - bakkieTotal;
+    final subMrr = _drivers.fold<double>(0, (s, d) {
+      if (d.subscriptionStatus == 'expired') return s;
+      final fee = d.subscriptionFeeZar;
+      return s + (d.subscriptionPlan == 'weekly_starter' ? fee * 4 : fee);
+    });
+    final totalVolume = tripsTotal + subMrr;
+
+    double jhb = 0, lp = 0, pta = 0, other = 0;
+    int ozowCount = 0, cashCount = 0, peachCount = 0;
+    for (final t in activeTrips) {
+      final route = t.routeLabel.toLowerCase();
+      if (route.contains('limpopo') ||
+          route.contains('polokwane') ||
+          route.contains('mankweng') ||
+          route.contains('thohoyandou') ||
+          route.contains('tzaneen') ||
+          route.contains('lp')) {
+        lp += t.fareZar;
+      } else if (route.contains('pretoria') ||
+          route.contains('hatfield') ||
+          route.contains('menlyn') ||
+          route.contains('centurion') ||
+          route.contains('soshanguve') ||
+          route.contains('pta')) {
+        pta += t.fareZar;
+      } else if (route.contains('jhb') ||
+          route.contains('johannesburg') ||
+          route.contains('sandton') ||
+          route.contains('rosebank') ||
+          route.contains('soweto') ||
+          route.contains('tambo')) {
+        jhb += t.fareZar;
+      } else {
+        other += t.fareZar;
+      }
+
+      final pay = t.paymentMethod.toLowerCase();
+      if (pay == 'ozow') {
+        ozowCount++;
+      } else if (pay == 'peach') {
+        peachCount++;
+      } else {
+        cashCount++;
+      }
+    }
+
+    final regionDenom = (jhb + lp + pta + other) > 0 ? (jhb + lp + pta + other) : 1.0;
+    final payDenom = (ozowCount + cashCount + peachCount) > 0
+        ? (ozowCount + cashCount + peachCount)
+        : 1;
+
+    return ListView(
+      key: const ValueKey('zar-analytics-list'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      children: [
+        const Text(
+          'South Africa ZAR Revenue & Stats',
+          style: TextStyle(color: Color(0xFFF59E0B), fontWeight: FontWeight.w900, fontSize: 13),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          '100% ride fares to verified drivers • 0% commission Pure-Subscription model',
+          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFF59E0B).withOpacity(0.45)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'GROSS PLATFORM ZAR VOLUME',
+                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'R${totalVolume.toStringAsFixed(2)}',
+                style: const TextStyle(
+                  color: Color(0xFFF59E0B),
+                  fontWeight: FontWeight.w900,
+                  fontSize: 22,
+                  fontFamily: 'monospace',
+                ),
+              ),
+              Text(
+                '${activeTrips.length} active/done trips (R${tripsTotal.toStringAsFixed(0)}) + ${_drivers.length} driver plans',
+                style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _buildZarStatCard(
+                'Bakkie Utility',
+                'R${bakkieTotal.toStringAsFixed(0)}',
+                const Color(0xFFF59E0B),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _buildZarStatCard(
+                'Std / Comfort / XL',
+                'R${passengerCommutesTotal.toStringAsFixed(0)}',
+                const Color(0xFF34D399),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _buildZarStatCard(
+          'Platform Pure-Subscription MRR (0% Comm)',
+          'R${subMrr.toStringAsFixed(2)} / mo',
+          const Color(0xFF60A5FA),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Regional Demand Share (Live Trips)',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              _buildProgressStat('Johannesburg Metro (GP)', jhb / regionDenom, 'R${jhb.toStringAsFixed(0)}', const Color(0xFFF59E0B)),
+              _buildProgressStat('Limpopo (Polokwane / LP)', lp / regionDenom, 'R${lp.toStringAsFixed(0)}', const Color(0xFF10B981)),
+              _buildProgressStat('Pretoria / Tshwane (PTA)', pta / regionDenom, 'R${pta.toStringAsFixed(0)}', const Color(0xFF60A5FA)),
+              _buildProgressStat('Other SA (CPT / DBN)', other / regionDenom, 'R${other.toStringAsFixed(0)}', const Color(0xFFA78BFA)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Payment Channel Split (Live Trips)',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              _buildProgressStat('Ozow Instant EFT', ozowCount / payDenom, '$ozowCount trips', const Color(0xFF34D399)),
+              _buildProgressStat('Cash to Driver', cashCount / payDenom, '$cashCount trips', const Color(0xFFFBBF24)),
+              _buildProgressStat('Peach Card', peachCount / payDenom, '$peachCount trips', const Color(0xFF60A5FA)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildZarStatCard(String label, String value, Color accent) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF334155)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: accent,
+              fontWeight: FontWeight.w900,
+              fontSize: 14,
+              fontFamily: 'monospace',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProgressStat(String label, double ratio, String trailing, Color color) {
+    final pct = (ratio.clamp(0.0, 1.0) * 100).round();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 11),
+                ),
+              ),
+              Text(
+                '$trailing ($pct%)',
+                style: const TextStyle(color: Colors.white, fontSize: 11, fontFamily: 'monospace'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: ratio.clamp(0.0, 1.0),
+              minHeight: 6,
+              backgroundColor: const Color(0xFF0F172A),
+              color: color,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
