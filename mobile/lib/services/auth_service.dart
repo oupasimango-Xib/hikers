@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'photo_picker.dart';
 
@@ -284,8 +285,29 @@ class AuthService {
           ),
         );
 
-  // Pre-seeded accounts matching backend/src/seed.ts for offline/demo resilience
-  static final Map<String, Map<String, dynamic>> _seedAccounts = {
+  static String formatTimestamp(DateTime dt) {
+    final local = dt.toLocal();
+    final now = DateTime.now().toLocal();
+    final today = DateTime(now.year, now.month, now.day);
+    final targetDay = DateTime(local.year, local.month, local.day);
+    final diffDays = today.difference(targetDay).inDays;
+    final hhmm = DateFormat('HH:mm').format(local);
+    if (diffDays == 0) return 'Today, $hhmm';
+    if (diffDays == 1) return 'Yesterday, $hhmm';
+    return DateFormat('dd MMM, HH:mm').format(local);
+  }
+
+  static String formatIsoTimestamp(String? iso) {
+    if (iso == null || iso.isEmpty) return formatTimestamp(DateTime.now());
+    final parsed = DateTime.tryParse(iso);
+    return parsed != null ? formatTimestamp(parsed) : iso;
+  }
+
+  static String relativeIsoDate(int daysFromNow) =>
+      DateTime.now().add(Duration(days: daysFromNow)).toIso8601String().substring(0, 10);
+
+  // Pre-seeded accounts matching backend/src/seed.ts with live dates relative to now
+  static Map<String, Map<String, dynamic>> get _seedAccounts => {
     '+27820000001': {
       'id': 'seed-admin-ops',
       'phone': '+27820000001',
@@ -360,7 +382,7 @@ class AuthService {
       'subscriptionPlan': 'monthly_pro',
       'subscriptionStatus': 'active',
       'subscriptionFeeZar': 999.0,
-      'subscriptionExpiresAt': '2026-12-25',
+      'subscriptionExpiresAt': relativeIsoDate(21),
       'vehiclePlanType': 'own_car',
       'isOnline': true,
     },
@@ -381,7 +403,7 @@ class AuthService {
       'subscriptionPlan': 'fleet_unlimited',
       'subscriptionStatus': 'active',
       'subscriptionFeeZar': 1499.0,
-      'subscriptionExpiresAt': '2027-01-01',
+      'subscriptionExpiresAt': relativeIsoDate(28),
       'vehiclePlanType': 'vehicle_finance',
       'isOnline': true,
     },
@@ -403,7 +425,7 @@ class AuthService {
       'subscriptionPlan': 'monthly_pro',
       'subscriptionStatus': 'active',
       'subscriptionFeeZar': 999.0,
-      'subscriptionExpiresAt': '2026-12-28',
+      'subscriptionExpiresAt': relativeIsoDate(24),
       'vehiclePlanType': 'own_car',
       'isOnline': true,
     },
@@ -425,7 +447,7 @@ class AuthService {
       'subscriptionPlan': 'monthly_pro',
       'subscriptionStatus': 'active',
       'subscriptionFeeZar': 999.0,
-      'subscriptionExpiresAt': '2026-12-26',
+      'subscriptionExpiresAt': relativeIsoDate(22),
       'vehiclePlanType': 'own_car',
       'isOnline': true,
     },
@@ -488,7 +510,7 @@ class AuthService {
       'subscriptionPlan': 'monthly_pro',
       'subscriptionStatus': 'active',
       'subscriptionFeeZar': 999.0,
-      'subscriptionExpiresAt': '2026-12-25',
+      'subscriptionExpiresAt': relativeIsoDate(21),
       'vehiclePlanType': 'long_term_rental',
       'monthlyKmPackage': 6000,
       'isOnline': true,
@@ -511,7 +533,7 @@ class AuthService {
       'subscriptionPlan': 'fleet_unlimited',
       'subscriptionStatus': 'past_due',
       'subscriptionFeeZar': 1499.0,
-      'subscriptionExpiresAt': '2026-12-02',
+      'subscriptionExpiresAt': relativeIsoDate(-2),
       'vehiclePlanType': 'long_term_rental',
       'monthlyKmPackage': 8000,
       'isOnline': true,
@@ -534,7 +556,7 @@ class AuthService {
       'subscriptionPlan': 'weekly_starter',
       'subscriptionStatus': 'active',
       'subscriptionFeeZar': 299.0,
-      'subscriptionExpiresAt': '2026-12-11',
+      'subscriptionExpiresAt': relativeIsoDate(6),
       'vehiclePlanType': 'long_term_rental',
       'monthlyKmPackage': 6000,
       'isOnline': false,
@@ -1334,7 +1356,7 @@ class AuthService {
               counterpartName:
                   '${passenger?['name'] ?? 'Rider'} • ${driver?['name'] ?? 'Assigning'}',
               status: (r['status'] ?? 'pending').toString().toUpperCase(),
-              timestamp: (r['createdAt'] ?? DateTime.now().toIso8601String()).toString(),
+              timestamp: formatIsoTimestamp(r['createdAt']?.toString()),
               originLat: (r['originLat'] as num?)?.toDouble(),
               originLng: (r['originLng'] as num?)?.toDouble(),
               destLat: (r['destLat'] as num?)?.toDouble(),
@@ -1463,14 +1485,14 @@ class AuthService {
               'location': (a['incidentDetails'] ?? 'Emergency SOS triggered').toString(),
               'lat': (a['latitude'] as num?)?.toDouble() ?? -26.1989,
               'lng': (a['longitude'] as num?)?.toDouble() ?? 28.0289,
-              'time': 'Live',
+              'time': formatIsoTimestamp(a['createdAt']?.toString()),
               'status': (a['status'] == 'triggered' ? 'active' : (a['status'] ?? 'active')).toString(),
             };
           }).toList();
         }
       } catch (_) {}
     }
-    return const [
+    return [
       {
         'id': 'sos-001',
         'user': 'Lerato Zulu',
@@ -1478,7 +1500,7 @@ class AuthService {
         'location': 'Emergency Beacon triggered: Vehicle diverted unexpectedly from route',
         'lat': -26.1989,
         'lng': 28.0289,
-        'time': '5 mins ago',
+        'time': formatTimestamp(DateTime.now().subtract(const Duration(minutes: 5))),
         'status': 'active',
       },
     ];
@@ -1919,41 +1941,47 @@ class SaServiceRegions {
 class TripHistoryStore {
   static const String _key = 'hikers_trip_history_v1';
 
-  static final List<TripRecord> _defaultTrips = [
-    const TripRecord(
-      id: 'HIK-8520',
-      routeLabel: 'Polokwane CBD -> Mall of the North',
-      vehicleClass: 'Standard',
-      paymentMethod: 'cash',
-      fareZar: 74.0,
-      counterpartName: 'Kabelo Mampa',
-      status: 'COMPLETED',
-      rating: 5,
-      timestamp: 'Today, 08:25',
-    ),
-    const TripRecord(
-      id: 'HIK-8488',
-      routeLabel: 'Hatfield Gautrain -> Menlyn Maine Pretoria',
-      vehicleClass: 'XL',
-      paymentMethod: 'ozow',
-      fareZar: 135.0,
-      counterpartName: 'Mpho Chauke',
-      status: 'COMPLETED',
-      rating: 5,
-      timestamp: 'Yesterday, 19:10',
-    ),
-    const TripRecord(
-      id: 'HIK-8410',
-      routeLabel: 'Sandton Gautrain -> Rosebank Mall',
-      vehicleClass: 'Standard',
-      paymentMethod: 'ozow',
-      fareZar: 48.0,
-      counterpartName: 'Sipho Ndlovu',
-      status: 'COMPLETED',
-      rating: 5,
-      timestamp: 'Yesterday, 17:40',
-    ),
-  ];
+  static List<TripRecord> get _defaultTrips => [
+        TripRecord(
+          id: 'HIK-8520',
+          routeLabel: 'Polokwane CBD -> Mall of the North',
+          vehicleClass: 'Standard',
+          paymentMethod: 'cash',
+          fareZar: 74.0,
+          counterpartName: 'Kabelo Mampa',
+          status: 'COMPLETED',
+          rating: 5,
+          timestamp: AuthService.formatTimestamp(
+            DateTime.now().subtract(const Duration(minutes: 45)),
+          ),
+        ),
+        TripRecord(
+          id: 'HIK-8488',
+          routeLabel: 'Hatfield Gautrain -> Menlyn Maine Pretoria',
+          vehicleClass: 'XL',
+          paymentMethod: 'ozow',
+          fareZar: 135.0,
+          counterpartName: 'Mpho Chauke',
+          status: 'COMPLETED',
+          rating: 5,
+          timestamp: AuthService.formatTimestamp(
+            DateTime.now().subtract(const Duration(hours: 20)),
+          ),
+        ),
+        TripRecord(
+          id: 'HIK-8410',
+          routeLabel: 'Sandton Gautrain -> Rosebank Mall',
+          vehicleClass: 'Standard',
+          paymentMethod: 'ozow',
+          fareZar: 48.0,
+          counterpartName: 'Sipho Ndlovu',
+          status: 'COMPLETED',
+          rating: 5,
+          timestamp: AuthService.formatTimestamp(
+            DateTime.now().subtract(const Duration(hours: 23)),
+          ),
+        ),
+      ];
 
   static Future<List<TripRecord>> loadTripsIfStored() async {
     try {

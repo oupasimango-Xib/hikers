@@ -52,10 +52,13 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       'location': 'Emergency Beacon triggered: Vehicle diverted unexpectedly from route',
       'lat': -26.1989,
       'lng': 28.0289,
-      'time': '5 mins ago',
+      'time': AuthService.formatTimestamp(
+        DateTime.now().subtract(const Duration(minutes: 5)),
+      ),
       'status': 'active',
     },
   ];
+  String _lastSyncLabel = AuthService.formatTimestamp(DateTime.now());
 
   @override
   void initState() {
@@ -270,6 +273,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       if (fetchedSos.isNotEmpty) {
         _sosAlerts = fetchedSos.map((e) => Map<String, dynamic>.from(e)).toList();
       }
+      _lastSyncLabel = AuthService.formatTimestamp(DateTime.now());
       _isLoading = false;
     });
   }
@@ -558,11 +562,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                           child: Image.asset('assets/logo.png', width: 26, height: 26, fit: BoxFit.cover),
                         ),
                         const SizedBox(width: 8),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
+                              const Text(
                                 'HIKERS ADMIN',
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -573,9 +577,9 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                                 ),
                               ),
                               Text(
-                                'All SA • Limpopo, JHB & PTA',
+                                'All SA • Synced $_lastSyncLabel',
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   color: Color(0xFF94A3B8),
                                   fontSize: 10,
                                   fontWeight: FontWeight.w600,

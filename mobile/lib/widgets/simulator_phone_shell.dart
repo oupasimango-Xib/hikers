@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 /// Wraps mobile screens in a simulator-style phone bezel on wide screens
 /// (matching mobile/simulator.html) and renders full-screen on narrow screens.
-class SimulatorPhoneShell extends StatelessWidget {
+class SimulatorPhoneShell extends StatefulWidget {
   final String headerLabel;
   final Widget child;
   final Widget? topActions;
@@ -16,31 +18,55 @@ class SimulatorPhoneShell extends StatelessWidget {
   });
 
   @override
+  State<SimulatorPhoneShell> createState() => _SimulatorPhoneShellState();
+}
+
+class _SimulatorPhoneShellState extends State<SimulatorPhoneShell> {
+  Timer? _clockTimer;
+  late DateTime _now;
+
+  @override
+  void initState() {
+    super.initState();
+    _now = DateTime.now().toLocal();
+    _clockTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() => _now = DateTime.now().toLocal());
+    });
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
     final screenWidth = size.width;
     final isWide = screenWidth >= 500;
     final frameHeight = math.min(744.0, math.max(480.0, size.height - 80));
+    final clockText = DateFormat('HH:mm • dd MMM').format(_now);
 
     final phoneContent = Column(
       children: [
-        // Top Simulator Status Bar (09:41 + Signal/Wifi/Battery)
+        // Top Status Bar (Live Device Time + Signal/Wifi/Battery)
         Container(
           height: 32,
           color: const Color(0xFF0F172A),
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: const Row(
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '09:41',
-                style: TextStyle(
+                clockText,
+                style: const TextStyle(
                   color: Color(0xFF94A3B8),
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              Row(
+              const Row(
                 children: [
                   Icon(Icons.signal_cellular_alt, size: 13, color: Color(0xFF94A3B8)),
                   SizedBox(width: 6),
@@ -52,7 +78,7 @@ class SimulatorPhoneShell extends StatelessWidget {
             ],
           ),
         ),
-        Expanded(child: child),
+        Expanded(child: widget.child),
       ],
     );
 
@@ -76,11 +102,11 @@ class SimulatorPhoneShell extends StatelessWidget {
                 SizedBox(
                   width: 384,
                   child: Row(
-                    mainAxisAlignment: topActions == null
+                    mainAxisAlignment: widget.topActions == null
                         ? MainAxisAlignment.center
                         : MainAxisAlignment.spaceBetween,
                     children: [
-                      if (topActions == null)
+                      if (widget.topActions == null)
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -91,7 +117,7 @@ class SimulatorPhoneShell extends StatelessWidget {
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                headerLabel.toUpperCase(),
+                                widget.headerLabel.toUpperCase(),
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontSize: 11,
@@ -114,7 +140,7 @@ class SimulatorPhoneShell extends StatelessWidget {
                               const SizedBox(width: 8),
                               Flexible(
                                 child: Text(
-                                  headerLabel.toUpperCase(),
+                                  widget.headerLabel.toUpperCase(),
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontSize: 11,
@@ -127,7 +153,7 @@ class SimulatorPhoneShell extends StatelessWidget {
                             ],
                           ),
                         ),
-                        topActions!,
+                        widget.topActions!,
                       ],
                     ],
                   ),

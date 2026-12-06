@@ -264,7 +264,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
       counterpartName: driver['name'] ?? 'Sipho Ndlovu',
       status: 'COMPLETED',
       rating: _driverRatingGiven,
-      timestamp: 'Just now',
+      timestamp: AuthService.formatTimestamp(DateTime.now()),
     );
     final updated = await TripHistoryStore.addTrip(trip);
     if (!mounted) return;

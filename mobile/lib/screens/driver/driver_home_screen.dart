@@ -135,7 +135,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       counterpartName: 'Naledi Sithole',
       status: 'COMPLETED',
       rating: 5,
-      timestamp: 'Just now',
+      timestamp: AuthService.formatTimestamp(DateTime.now()),
     );
     final updated = await TripHistoryStore.addTrip(trip);
     if (!mounted) return;
