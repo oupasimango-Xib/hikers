@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
 import '../../services/live_location_service.dart';
+import '../../services/location_search_service.dart';
 import '../../services/photo_picker.dart';
 import '../../widgets/hikers_live_google_map.dart';
 import '../../widgets/photo_verification_modal.dart';
@@ -40,6 +41,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   int _completedTrips = 5;
   List<TripRecord> _trips = [];
   final LiveLocationService _liveLocationService = LiveLocationService();
+  double? _driverGpsLat;
+  double? _driverGpsLng;
+  String? _driverGpsLabel;
+  bool _isLocatingDriver = false;
 
   bool get _isVerified => (_driver?.verificationStatus ?? 'verified') == 'verified';
 
@@ -64,6 +69,61 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     if (_isOnline) {
       _startGpsBroadcast();
     }
+    _detectDriverLocation(silent: true);
+  }
+
+  Future<void> _detectDriverLocation({bool silent = false}) async {
+    if (_isLocatingDriver) return;
+    _isLocatingDriver = true;
+    try {
+      final fix = await _liveLocationService.getCurrentGpsDetailed();
+      if (!mounted) return;
+      double? lat = fix.lat;
+      double? lng = fix.lng;
+      bool approx = false;
+      if (!fix.hasPosition && !silent) {
+        final ipPos = await LocationSearchService.detectApproximateLocationByIp();
+        if (!mounted) return;
+        if (ipPos != null) {
+          lat = ipPos.$1;
+          lng = ipPos.$2;
+          approx = true;
+        } else {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text(
+                fix.errorMessage ?? 'Unable to detect driver GPS location.',
+              ),
+            ),
+          );
+          return;
+        }
+      }
+      if (lat == null || lng == null) return;
+      final geocoded = await LocationSearchService.reverseGeocode(lat, lng);
+      if (!mounted) return;
+      setState(() {
+        _driverGpsLat = lat;
+        _driverGpsLng = lng;
+        _driverGpsLabel = geocoded.fullAddress;
+      });
+      if (_isOnline) {
+        _startGpsBroadcast();
+      }
+      if (!silent) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              approx
+                  ? 'Approximate driver area: ${geocoded.fullAddress} — enable GPS for exact tracking.'
+                  : 'Driver GPS locked: ${geocoded.fullAddress}',
+            ),
+          ),
+        );
+      }
+    } finally {
+      _isLocatingDriver = false;
+    }
   }
 
   void _startGpsBroadcast() {
@@ -71,8 +131,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       driverId: _driver?.id ?? 'seed-driver-sipho',
       driverName: _driver?.name ?? 'Sipho Ndlovu',
       vehiclePlate: _driver?.vehiclePlate ?? 'GP 849-210',
-      initialLat: _activeDispatchRoute.originLat,
-      initialLng: _activeDispatchRoute.originLng,
+      initialLat: _driverGpsLat ?? _activeDispatchRoute.originLat,
+      initialLng: _driverGpsLng ?? _activeDispatchRoute.originLng,
     );
   }
 
@@ -674,11 +734,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             valueListenable: _liveLocationService.liveDrivers,
             builder: (context, drivers, _) => HikersLiveGoogleMap(
               height: 192,
-              originLat: _activeDispatchRoute.originLat,
-              originLng: _activeDispatchRoute.originLng,
+              originLat: _driverGpsLat ?? _activeDispatchRoute.originLat,
+              originLng: _driverGpsLng ?? _activeDispatchRoute.originLng,
               destLat: _activeDispatchRoute.destLat,
               destLng: _activeDispatchRoute.destLng,
-              originLabel: _activeDispatchRoute.origin,
+              originLabel: _driverGpsLabel ?? _activeDispatchRoute.origin,
               destLabel: _activeDispatchRoute.dest,
               statusText: _tripStage != 'idle'
                   ? 'Active Route Navigation'
@@ -689,6 +749,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               liveDrivers: drivers,
               socketConnected: _liveLocationService.socketConnected.value,
               isEnRoute: _tripStage != 'idle',
+              onUseMyGps: () => _detectDriverLocation(),
             ),
           ),
 

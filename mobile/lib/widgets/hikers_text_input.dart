@@ -13,6 +13,8 @@ class HikersTextInput extends StatelessWidget {
   final int? maxLength;
   final bool enabled;
   final ValueChanged<String>? onChanged;
+  final FocusNode? focusNode;
+  final VoidCallback? onTap;
 
   const HikersTextInput({
     super.key,
@@ -25,6 +27,8 @@ class HikersTextInput extends StatelessWidget {
     this.maxLength,
     this.enabled = true,
     this.onChanged,
+    this.focusNode,
+    this.onTap,
   });
 
   @override
@@ -45,6 +49,7 @@ class HikersTextInput extends StatelessWidget {
               ),
             TextField(
               controller: controller,
+              focusNode: focusNode,
               enabled: enabled,
               keyboardType: keyboardType,
               textCapitalization: textCapitalization,
@@ -53,6 +58,7 @@ class HikersTextInput extends StatelessWidget {
               style: style,
               decoration: const InputDecoration.collapsed(hintText: null),
               onChanged: onChanged,
+              onTap: onTap,
             ),
           ],
         );

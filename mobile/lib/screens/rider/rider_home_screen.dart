@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import '../../models/ride.dart';
 import '../../services/auth_service.dart';
 import '../../services/live_location_service.dart';
+import '../../services/location_search_service.dart';
 import '../../widgets/hikers_live_google_map.dart';
 import '../../widgets/hikers_text_input.dart';
+import '../../widgets/location_search_field.dart';
 import '../../widgets/photo_verification_modal.dart';
 import '../../widgets/simulator_phone_shell.dart';
 
@@ -39,6 +41,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   final TextEditingController _customOriginCtrl = TextEditingController(text: 'Polokwane / Any SA Area');
   final TextEditingController _stopCtrl = TextEditingController(text: 'Mid-trip Stop');
   final TextEditingController _customDestCtrl = TextEditingController(text: 'Pretoria / Destination');
+  final FocusNode _destFocusNode = FocusNode();
   double _customDistanceKm = 8.0;
   VehicleClass _selectedClass = VehicleClass.standard;
   String _paymentMethod = 'cash';
@@ -51,6 +54,10 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   final LiveLocationService _liveLocationService = LiveLocationService();
   double? _gpsOriginLat;
   double? _gpsOriginLng;
+  double? _selectedDestLat;
+  double? _selectedDestLng;
+  String? _searchedRegion;
+  bool _isLocatingGps = false;
 
   final List<Map<String, dynamic>> _categories = [
     {
@@ -93,13 +100,20 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     _customDistanceKm = _selectedPresetRoute.distanceKm;
     _loadTrips();
     _syncLiveDrivers();
+    // Auto-detect current GPS location silently on launch
+    _handleUseMyGps(silent: true);
   }
+
+  double get _activeOriginLat => _gpsOriginLat ?? _selectedPresetRoute.originLat;
+  double get _activeOriginLng => _gpsOriginLng ?? _selectedPresetRoute.originLng;
+  double get _activeDestLat => _selectedDestLat ?? _selectedPresetRoute.destLat;
+  double get _activeDestLng => _selectedDestLng ?? _selectedPresetRoute.destLng;
 
   void _syncLiveDrivers() {
     final drv = _matchedDriver;
     _liveLocationService.startTrackingNearby(
-      originLat: _gpsOriginLat ?? _selectedPresetRoute.originLat,
-      originLng: _gpsOriginLng ?? _selectedPresetRoute.originLng,
+      originLat: _activeOriginLat,
+      originLng: _activeOriginLng,
       driverName: drv['name'] ?? 'Sipho Ndlovu',
       driverPlate: drv['plate'] ?? 'GP 849-210',
     );
@@ -108,30 +122,138 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   void _syncInputsFromPreset() {
     _gpsOriginLat = null;
     _gpsOriginLng = null;
+    _selectedDestLat = null;
+    _selectedDestLng = null;
+    _searchedRegion = null;
     _customOriginCtrl.text = _selectedPresetRoute.origin;
     _customDestCtrl.text = _selectedPresetRoute.dest;
     _customDistanceKm = _selectedPresetRoute.distanceKm;
     _syncLiveDrivers();
   }
 
-  Future<void> _handleUseMyGps() async {
-    final gps = await _liveLocationService.getCurrentGps();
-    if (!mounted) return;
-    if (gps == null) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(
-          content: Text('Location permission unavailable — using selected SA route coordinates.'),
-        ),
-      );
-      return;
-    }
+  void _handleSelectPickupPlace(SaLocationPlace place) {
+    final dist = LocationSearchService.calculateRoadDistanceKm(
+      place.lat,
+      place.lng,
+      _activeDestLat,
+      _activeDestLng,
+    );
     setState(() {
-      _gpsOriginLat = gps.$1;
-      _gpsOriginLng = gps.$2;
       _useCustomRoute = true;
-      _customOriginCtrl.text = 'My Live GPS (${gps.$1.toStringAsFixed(4)}, ${gps.$2.toStringAsFixed(4)})';
+      _gpsOriginLat = place.lat;
+      _gpsOriginLng = place.lng;
+      _searchedRegion = place.region;
+      _customDistanceKm = dist;
+      _customOfferFare = null;
+      _statusText = '${place.region} • ${dist.toStringAsFixed(1)} km';
     });
     _syncLiveDrivers();
+  }
+
+  void _handleSelectDestPlace(SaLocationPlace place) {
+    final dist = LocationSearchService.calculateRoadDistanceKm(
+      _activeOriginLat,
+      _activeOriginLng,
+      place.lat,
+      place.lng,
+    );
+    setState(() {
+      _useCustomRoute = true;
+      _selectedDestLat = place.lat;
+      _selectedDestLng = place.lng;
+      _searchedRegion ??= place.region;
+      _customDistanceKm = dist;
+      _customOfferFare = null;
+      _statusText = '${_searchedRegion ?? place.region} • ${dist.toStringAsFixed(1)} km';
+    });
+  }
+
+  Future<void> _handleUseMyGps({bool silent = false}) async {
+    if (_isLocatingGps) return;
+    if (!silent) {
+      setState(() => _isLocatingGps = true);
+    } else {
+      _isLocatingGps = true;
+    }
+
+    try {
+      final gpsResult = await _liveLocationService.getCurrentGpsDetailed();
+      if (!mounted) return;
+
+      double? lat = gpsResult.lat;
+      double? lng = gpsResult.lng;
+      bool isApproximate = false;
+
+      if (!gpsResult.hasPosition && !silent) {
+        final approx = await LocationSearchService.detectApproximateLocationByIp();
+        if (!mounted) return;
+        if (approx != null) {
+          lat = approx.$1;
+          lng = approx.$2;
+          isApproximate = true;
+        } else {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(
+              content: Text(
+                gpsResult.errorMessage ??
+                    'Location permission unavailable — please enable Location Services.',
+              ),
+            ),
+          );
+          return;
+        }
+      }
+
+      if (lat == null || lng == null) return;
+
+      final dist = LocationSearchService.calculateRoadDistanceKm(
+        lat,
+        lng,
+        _activeDestLat,
+        _activeDestLng,
+      );
+      final prelimRegion = LocationSearchService.inferRegion(lat, lng);
+
+      setState(() {
+        _gpsOriginLat = lat;
+        _gpsOriginLng = lng;
+        _searchedRegion = prelimRegion;
+        _useCustomRoute = true;
+        _customDistanceKm = dist;
+        _customOfferFare = null;
+        _customOriginCtrl.text =
+            'Detecting address (${lat!.toStringAsFixed(4)}, ${lng!.toStringAsFixed(4)})...';
+        _statusText = '$prelimRegion • ${dist.toStringAsFixed(1)} km';
+      });
+      _syncLiveDrivers();
+
+      final geocoded = await LocationSearchService.reverseGeocode(lat, lng);
+      if (!mounted) return;
+
+      setState(() {
+        _searchedRegion = geocoded.region;
+        _customOriginCtrl.text = geocoded.fullAddress;
+        _statusText = '${geocoded.region} • ${dist.toStringAsFixed(1)} km';
+      });
+
+      if (!silent) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              isApproximate
+                  ? 'Approximate location detected: ${geocoded.fullAddress} — allow GPS for exact street pickup.'
+                  : 'Current location detected: ${geocoded.fullAddress}',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLocatingGps = false);
+      } else {
+        _isLocatingGps = false;
+      }
+    }
   }
 
   @override
@@ -140,6 +262,7 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
     _customOriginCtrl.dispose();
     _stopCtrl.dispose();
     _customDestCtrl.dispose();
+    _destFocusNode.dispose();
     super.dispose();
   }
 
@@ -172,7 +295,9 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
   double get _activeMultiplier =>
       _activeDistanceKm <= 4.2 ? 1.0 : (0.35 + _activeDistanceKm * 0.175);
 
-  String get _activeRegion => _useCustomRoute ? (_selectedZone == 'Custom' ? 'All Areas' : _selectedZone) : _selectedPresetRoute.region;
+  String get _activeRegion =>
+      _searchedRegion ??
+      (_useCustomRoute ? (_selectedZone == 'Custom' ? 'All Areas' : _selectedZone) : _selectedPresetRoute.region);
 
   Map<String, String> get _matchedDriver => SaServiceRegions.driverForRegion(_activeRegion);
 
@@ -606,15 +731,16 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
               ),
             ),
 
-          // Bro / Bolt style "Where to & for how much?" quick search trigger
+          // Quick search trigger: focuses destination search immediately
           GestureDetector(
             onTap: isLocked
                 ? null
                 : () {
                     setState(() {
                       _useCustomRoute = true;
-                      _statusText = 'Custom SA • ${_customDistanceKm.toStringAsFixed(1)} km';
+                      _statusText = 'Search SA • ${_customDistanceKm.toStringAsFixed(1)} km';
                     });
+                    _destFocusNode.requestFocus();
                   },
             child: Container(
               margin: const EdgeInsets.only(bottom: 10),
@@ -667,20 +793,15 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: const Color(0xFF10B981).withOpacity(0.5)),
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.add_location_alt, size: 15, color: Color(0xFF34D399)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: HikersTextInput(
-                      controller: _stopCtrl,
-                      enabled: !isLocked,
-                      hintText: 'Add waypoint / stop address',
-                      style: const TextStyle(color: Colors.white, fontSize: 12),
-                      hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
-                    ),
-                  ),
-                ],
+              child: LocationSearchField(
+                controller: _stopCtrl,
+                enabled: !isLocked,
+                icon: Icons.add_location_alt,
+                iconColor: const Color(0xFF34D399),
+                hintText: 'Search waypoint / stop address',
+                onPlaceSelected: (place) {
+                  setState(() => _stopCtrl.text = place.fullAddress);
+                },
               ),
             ),
 
@@ -825,42 +946,31 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text(
-                  'Type Pickup & Dropoff (Any SA Address)',
+                  'Search Pickup & Destination (Any SA Location)',
                   style: TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const Icon(Icons.location_on, size: 14, color: Color(0xFFF59E0B)),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: HikersTextInput(
-                        controller: _customOriginCtrl,
-                        enabled: !isLocked,
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
-                        hintText: 'Pickup (e.g. Giyani, Mankweng, Sandton)',
-                        hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                  ],
+                LocationSearchField(
+                  controller: _customOriginCtrl,
+                  enabled: !isLocked,
+                  icon: Icons.location_on,
+                  iconColor: const Color(0xFFF59E0B),
+                  hintText: 'Search pickup or tap GPS for current location',
+                  onPlaceSelected: _handleSelectPickupPlace,
+                  onTextChanged: (_) => setState(() {}),
+                  onUseCurrentLocation: () => _handleUseMyGps(),
+                  isLocating: _isLocatingGps,
                 ),
-                const Divider(color: Color(0xFF334155), height: 12),
-                Row(
-                  children: [
-                    const Icon(Icons.flag, size: 14, color: Color(0xFF10B981)),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: HikersTextInput(
-                        controller: _customDestCtrl,
-                        enabled: !isLocked,
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
-                        hintText: 'Destination (e.g. Polokwane, PTA CBD)',
-                        hintStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                  ],
+                const Divider(color: Color(0xFF334155), height: 14),
+                LocationSearchField(
+                  controller: _customDestCtrl,
+                  focusNode: _destFocusNode,
+                  enabled: !isLocked,
+                  icon: Icons.flag,
+                  iconColor: const Color(0xFF10B981),
+                  hintText: 'Search destination (Mall, street, town...)',
+                  onPlaceSelected: _handleSelectDestPlace,
+                  onTextChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -917,13 +1027,14 @@ class _RiderHomeScreenState extends State<RiderHomeScreen> {
             valueListenable: _liveLocationService.liveDrivers,
             builder: (context, drivers, _) => HikersLiveGoogleMap(
               height: 224,
-              originLat: _gpsOriginLat ?? _selectedPresetRoute.originLat,
-              originLng: _gpsOriginLng ?? _selectedPresetRoute.originLng,
-              destLat: _selectedPresetRoute.destLat,
-              destLng: _selectedPresetRoute.destLng,
+              originLat: _activeOriginLat,
+              originLng: _activeOriginLng,
+              destLat: _activeDestLat,
+              destLng: _activeDestLng,
               originLabel: _activeOrigin,
               destLabel: _activeDest,
               statusText: _statusText,
+              regionLabel: _activeRegion,
               liveDrivers: drivers,
               socketConnected: _liveLocationService.socketConnected.value,
               isEnRoute: _rideState == 'en_route',

@@ -187,17 +187,35 @@ class _HikersLiveGoogleMapState extends State<HikersLiveGoogleMap> {
     } catch (_) {}
   }
 
+  void _focusRouteOnMap() {
+    final midLat = (widget.originLat + widget.destLat) / 2;
+    final midLng = (widget.originLng + widget.destLng) / 2;
+    final maxDiff = math.max(
+      (widget.originLat - widget.destLat).abs(),
+      (widget.originLng - widget.destLng).abs(),
+    );
+    final targetZoom = maxDiff < 0.008
+        ? 13.8
+        : (math.log(130.0 / maxDiff) / math.ln2).clamp(5.5, 14.0);
+
+    if (_gmapController != null) {
+      _gmapController!.animateCamera(
+        CameraUpdate.newLatLngZoom(LatLng(midLat, midLng), targetZoom),
+      );
+    } else if (isGoogleMapsSdkAvailable() == false && !_isWidgetTest) {
+      _moveCamera(ll.LatLng(midLat, midLng), targetZoom);
+    }
+  }
+
   @override
   void didUpdateWidget(covariant HikersLiveGoogleMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.originLat != widget.originLat || oldWidget.originLng != widget.originLng) {
-      if (_gmapController != null) {
-        _gmapController!.animateCamera(
-          CameraUpdate.newLatLngZoom(LatLng(widget.originLat, widget.originLng), 13.5),
-        );
-      } else if (isGoogleMapsSdkAvailable() == false && !_isWidgetTest) {
-        _moveCamera(ll.LatLng(widget.originLat, widget.originLng), _fmZoom);
-      }
+    final originChanged =
+        oldWidget.originLat != widget.originLat || oldWidget.originLng != widget.originLng;
+    final destChanged =
+        oldWidget.destLat != widget.destLat || oldWidget.destLng != widget.destLng;
+    if (originChanged || destChanged) {
+      _focusRouteOnMap();
     }
   }
 

@@ -41,7 +41,7 @@ export const MetricsCards: React.FC<MetricsProps> = ({
       subtitle: revenueSubtitle || 'Live Trip & Subscription Volume',
       subtitleAlert: false,
       icon: DollarSign,
-      color: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+      color: 'text-amber-400 bg-amber-500/10 border-amber-500/25',
     },
     {
       title: 'Active Fleet Online',
@@ -49,7 +49,7 @@ export const MetricsCards: React.FC<MetricsProps> = ({
       subtitle: fleetSubtitle,
       subtitleAlert: false,
       icon: Car,
-      color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+      color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25',
     },
     {
       title: 'Registered Riders',
@@ -57,10 +57,10 @@ export const MetricsCards: React.FC<MetricsProps> = ({
       subtitle: riderSubtitle,
       subtitleAlert: false,
       icon: Users,
-      color: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
+      color: 'text-indigo-300 bg-indigo-500/10 border-indigo-500/25',
     },
     {
-      title: 'Trip Safety Incident Index',
+      title: 'Trip Safety Index',
       value: `${safetyScorePercent.toFixed(1)}%`,
       subtitle:
         openSosCount > 0
@@ -71,7 +71,7 @@ export const MetricsCards: React.FC<MetricsProps> = ({
       color:
         openSosCount > 0
           ? 'text-rose-400 bg-rose-500/15 border-rose-500/30 animate-pulse'
-          : 'text-purple-400 bg-purple-500/10 border-purple-500/20',
+          : 'text-emerald-400 bg-emerald-500/10 border-emerald-500/25',
     },
   ];
 
@@ -82,23 +82,23 @@ export const MetricsCards: React.FC<MetricsProps> = ({
         return (
           <div
             key={c.title}
-            className="p-5 rounded-xl bg-slate-900 border border-slate-800 shadow-lg flex items-center justify-between gap-3"
+            className="p-5 rounded-xl bg-[#111C2E] border border-[#1E2D44] shadow-lg flex items-center justify-between gap-3"
           >
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider truncate">
+              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider truncate">
                 {c.title}
               </p>
-              <p className="text-2xl font-black text-slate-100 mt-1 font-mono">{c.value}</p>
+              <p className="text-2xl font-black text-white mt-1 font-mono">{c.value}</p>
               <p
                 className={`text-xs mt-1 truncate ${
-                  c.subtitleAlert ? 'text-rose-400 font-bold' : 'text-slate-500'
+                  c.subtitleAlert ? 'text-rose-400 font-bold' : 'text-slate-400'
                 }`}
               >
                 {c.subtitle}
               </p>
             </div>
-            <div className={`w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 ${c.color}`}>
-              <Icon className="w-6 h-6" />
+            <div className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${c.color}`}>
+              <Icon className="w-5 h-5" />
             </div>
           </div>
         );

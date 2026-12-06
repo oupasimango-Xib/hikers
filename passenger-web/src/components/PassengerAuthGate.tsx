@@ -311,17 +311,17 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
     <div
       className={
         onClose
-          ? 'fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto'
-          : 'min-h-screen bg-slate-950 flex items-center justify-center p-4'
+          ? 'fixed inset-0 z-50 bg-[#0B1320]/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto'
+          : 'min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4'
       }
     >
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl relative">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-7 shadow-2xl relative text-slate-900 my-auto">
         {onClose && (
           <button
             type="button"
             onClick={onClose}
             aria-label="Close sign in dialog"
-            className="absolute top-4 right-4 p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
+            className="absolute top-4 right-4 p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 transition"
           >
             <X className="w-4 h-4" />
           </button>
@@ -330,12 +330,14 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
           <img
             src="/logo.png"
             alt="HIKERS Logo"
-            className="w-20 h-20 rounded-2xl border border-amber-500/40 shadow-lg mb-4 object-cover"
+            className="w-16 h-16 rounded-2xl border border-slate-200 shadow-sm mb-3 object-cover"
           />
-          <h1 className="text-3xl font-black text-amber-400 tracking-wide">HIKERS</h1>
-          <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 px-3 py-1 rounded-full mt-2 flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Passenger Web Booking Portal
+          <h1 className="text-2xl font-black text-[#0B1320] tracking-tight">
+            HIKERS<span className="text-amber-600">.</span>
+          </h1>
+          <p className="text-xs text-slate-600 bg-slate-100 border border-slate-200 px-3 py-1 rounded-full mt-2 flex items-center gap-1.5 font-semibold">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            Passenger Account &amp; Verification
           </p>
         </div>
 
@@ -343,8 +345,8 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
           <div
             className={`mb-4 p-3 rounded-xl border text-xs font-medium ${
               banner.type === 'error'
-                ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
-                : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                ? 'bg-rose-50 border-rose-200 text-rose-700'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
             }`}
           >
             {banner.text}
@@ -353,7 +355,7 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
 
         {step === 'form' ? (
           <form onSubmit={handleRequestOtp} className="space-y-4">
-            <div className="grid grid-cols-2 bg-slate-800 p-1 rounded-xl border border-slate-700">
+            <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl border border-slate-200">
               <button
                 type="button"
                 onClick={() => {
@@ -361,10 +363,10 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
                   setBanner(null);
                 }}
                 className={`py-2 text-xs font-bold rounded-lg transition ${
-                  mode === 'login' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
+                  mode === 'login' ? 'bg-[#0B1320] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Login
+                Log in
               </button>
               <button
                 type="button"
@@ -373,76 +375,76 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
                   setBanner(null);
                 }}
                 className={`py-2 text-xs font-bold rounded-lg transition ${
-                  mode === 'register' ? 'bg-amber-500 text-slate-950' : 'text-slate-400'
+                  mode === 'register' ? 'bg-[#0B1320] text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Register
+                Create account
               </button>
             </div>
 
             {mode === 'register' && (
               <>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
                   <div className="relative flex items-center">
-                    <User className="w-4 h-4 text-amber-400 absolute left-3" />
+                    <User className="w-4 h-4 text-slate-400 absolute left-3" />
                     <input
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Thabo Mbeki"
-                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-10 pr-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pl-10 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#0B1320]"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     South African ID Number (13 digits)
                   </label>
                   <div className="relative flex items-center">
-                    <CreditCard className="w-4 h-4 text-amber-400 absolute left-3" />
+                    <CreditCard className="w-4 h-4 text-slate-400 absolute left-3" />
                     <input
                       type="text"
                       maxLength={13}
                       value={saIdNumber}
                       onChange={(e) => setSaIdNumber(e.target.value)}
                       placeholder="9001015009087"
-                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-10 pr-3 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pl-10 pr-3 text-sm font-mono text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#0B1320]"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Email Address
                   </label>
                   <div className="relative flex items-center">
-                    <Mail className="w-4 h-4 text-amber-400 absolute left-3" />
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3" />
                     <input
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.co.za"
-                      className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pl-10 pr-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pl-10 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#0B1320]"
                     />
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-800/70 border border-slate-700 space-y-2">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-200 flex items-center gap-1.5">
-                      <Camera className="w-4 h-4 text-amber-400" />
-                      Registration Selfie (Used as Profile Picture)
+                    <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+                      <Camera className="w-4 h-4 text-amber-600" />
+                      Registration Selfie
                     </span>
                     {selfiePhoto ? (
-                      <span className="text-emerald-400 font-bold">Profile Pic Ready</span>
+                      <span className="text-emerald-700 font-bold">Ready</span>
                     ) : (
-                      <span className="text-amber-300 font-semibold">Required to Ride</span>
+                      <span className="text-amber-700 font-semibold">Required</span>
                     )}
                   </div>
-                  <p className="text-[11px] text-slate-400">
-                    The selfie taken at registration becomes your HIKERS profile picture and verifies your account. Unverified accounts cannot request rides.
+                  <p className="text-[11px] text-slate-500">
+                    Used as your verified HIKERS profile picture for rider and driver safety.
                   </p>
                   <div className="flex items-center gap-3">
                     {selfiePhoto && (
@@ -455,24 +457,24 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
                     <button
                       type="button"
                       onClick={() => setCameraTarget('selfie')}
-                      className="flex-1 text-center py-2 px-3 rounded-lg border border-amber-500/40 text-amber-400 text-xs font-bold hover:bg-amber-500/10 transition flex items-center justify-center gap-1.5"
+                      className="flex-1 text-center py-2 px-3 rounded-lg bg-white border border-slate-300 text-slate-800 text-xs font-bold hover:border-[#0B1320] transition flex items-center justify-center gap-1.5"
                     >
-                      <Camera className="w-3.5 h-3.5" />
+                      <Camera className="w-3.5 h-3.5 text-amber-600" />
                       <span>{selfiePhoto ? 'Retake Live Selfie' : 'Open Camera & Take Selfie'}</span>
                     </button>
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-800/70 border border-slate-700 space-y-2">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-200 flex items-center gap-1.5">
-                      <CreditCard className="w-4 h-4 text-emerald-400" />
-                      South African ID Picture (Required)
+                    <span className="font-semibold text-slate-800 flex items-center gap-1.5">
+                      <CreditCard className="w-4 h-4 text-emerald-600" />
+                      South African ID Picture
                     </span>
                     {idDocumentPhoto ? (
-                      <span className="text-emerald-400 font-bold">ID Uploaded</span>
+                      <span className="text-emerald-700 font-bold">Uploaded</span>
                     ) : (
-                      <span className="text-amber-300 font-semibold">Required</span>
+                      <span className="text-amber-700 font-semibold">Required</span>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
@@ -483,8 +485,8 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
                         className="w-11 h-11 rounded-lg object-cover border border-emerald-500 flex-shrink-0"
                       />
                     )}
-                    <label className="flex-1 text-center py-2 px-2.5 rounded-lg bg-slate-900 border border-slate-600 text-slate-200 text-xs font-bold hover:border-emerald-400 transition flex items-center justify-center gap-1.5 cursor-pointer">
-                      <Upload className="w-3.5 h-3.5 text-emerald-400" />
+                    <label className="flex-1 text-center py-2 px-2.5 rounded-lg bg-white border border-slate-300 text-slate-800 text-xs font-bold hover:border-emerald-600 transition flex items-center justify-center gap-1.5 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5 text-emerald-600" />
                       <span>{idDocumentPhoto ? 'Change ID File' : 'Upload ID Picture'}</span>
                       <input
                         type="file"
@@ -506,9 +508,9 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
                     <button
                       type="button"
                       onClick={() => setCameraTarget('id')}
-                      className="py-2 px-2.5 rounded-lg border border-amber-500/40 text-amber-400 text-xs font-bold hover:bg-amber-500/10 transition flex items-center justify-center gap-1"
+                      className="py-2 px-2.5 rounded-lg bg-white border border-slate-300 text-slate-800 text-xs font-bold hover:border-[#0B1320] transition flex items-center justify-center gap-1"
                     >
-                      <Camera className="w-3.5 h-3.5" />
+                      <Camera className="w-3.5 h-3.5 text-amber-600" />
                       <span>Camera</span>
                     </button>
                   </div>
@@ -517,18 +519,18 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Phone Number (South Africa)
               </label>
               <div className="relative flex items-center">
-                <Phone className="w-4 h-4 text-amber-400 absolute left-3" />
-                <span className="text-sm font-bold text-slate-200 pl-9 pr-1.5">+27</span>
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3" />
+                <span className="text-sm font-bold text-slate-700 pl-9 pr-1.5">+27</span>
                 <input
                   type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="83 123 4567"
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-2.5 pr-3 pl-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pr-3 pl-2 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#0B1320]"
                 />
               </div>
             </div>
@@ -536,9 +538,9 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-sm tracking-wide transition disabled:opacity-50"
+              className="w-full py-3 bg-[#0B1320] hover:bg-slate-800 text-white font-bold rounded-xl text-sm tracking-wide transition disabled:opacity-50 shadow-sm"
             >
-              {loading ? 'PROCESSING...' : mode === 'login' ? 'LOGIN WITH OTP' : 'REGISTER & SEND OTP'}
+              {loading ? 'Processing...' : mode === 'login' ? 'Continue with OTP' : 'Create Account & Send OTP'}
             </button>
 
             {mode === 'login' && (
@@ -548,34 +550,34 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
                   setPhone('083 123 4567');
                   setBanner(null);
                 }}
-                className="w-full py-2 border border-slate-700 hover:border-amber-500/40 text-amber-400 text-xs font-semibold rounded-xl transition"
+                className="w-full py-2 border border-slate-200 hover:border-slate-300 bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl transition"
               >
-                Demo Registered Passenger: 083 123 4567
+                Use Demo Passenger: 083 123 4567
               </button>
             )}
           </form>
         ) : (
           <form onSubmit={handleVerifyOtp} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Enter 6-Digit SMS OTP (Sent to {normalizedPhone})
               </label>
               <div className="relative flex items-center">
-                <KeyRound className="w-4 h-4 text-amber-400 absolute left-3" />
+                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3" />
                 <input
                   type="text"
                   maxLength={6}
                   value={otp}
                   onChange={(e) => setOtp(e.target.value)}
                   placeholder="123456"
-                  className="w-full bg-slate-800 border border-slate-700 rounded-xl py-3 pl-10 pr-3 text-lg font-mono tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 pl-10 pr-3 text-lg font-mono tracking-widest text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#0B1320]"
                 />
               </div>
               <div className="flex justify-end mt-1">
                 <button
                   type="button"
                   onClick={() => setOtp('123456')}
-                  className="text-[11px] text-amber-400 hover:underline"
+                  className="text-[11px] text-amber-700 hover:underline font-semibold"
                 >
                   Use dev code: 123456
                 </button>
@@ -585,15 +587,15 @@ export const PassengerAuthGate: React.FC<PassengerAuthGateProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-sm tracking-wide transition disabled:opacity-50"
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm tracking-wide transition disabled:opacity-50 shadow-sm"
             >
-              {loading ? 'VERIFYING...' : mode === 'register' ? 'VERIFY & REGISTER' : 'VERIFY & LOGIN'}
+              {loading ? 'Verifying...' : mode === 'register' ? 'Verify & Create Account' : 'Verify & Sign In'}
             </button>
 
             <button
               type="button"
               onClick={() => setStep('form')}
-              className="w-full py-2 text-slate-400 hover:text-slate-200 text-xs flex items-center justify-center gap-1"
+              className="w-full py-2 text-slate-500 hover:text-slate-800 text-xs flex items-center justify-center gap-1 font-medium"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>

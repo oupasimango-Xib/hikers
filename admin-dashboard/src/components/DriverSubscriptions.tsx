@@ -111,40 +111,113 @@ export const DriverSubscriptions: React.FC<DriverSubscriptionsProps> = ({
     <div className="space-y-5">
       {/* Pure Subscription KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-          <p className="text-xs font-semibold text-slate-400 uppercase">Projected Sub MRR</p>
+        <div className="p-4 rounded-xl bg-[#111C2E] border border-[#1E2D44]">
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Projected Sub MRR</p>
           <p className="text-2xl font-black text-amber-400 font-mono mt-1">
             R{monthlyRecurringZar.toLocaleString('en-ZA')}
           </p>
           <p className="text-[11px] text-emerald-400 mt-1">Pure Subscription • 0% Commission</p>
         </div>
-        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-          <p className="text-xs font-semibold text-slate-400 uppercase">Active Plans</p>
+        <div className="p-4 rounded-xl bg-[#111C2E] border border-[#1E2D44]">
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Active Plans</p>
           <p className="text-2xl font-black text-emerald-400 font-mono mt-1">{activePaid.length}</p>
           <p className="text-[11px] text-slate-400 mt-1">Drivers keeping 100% of fares</p>
         </div>
-        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-          <p className="text-xs font-semibold text-slate-400 uppercase">Past Due / Expiring</p>
+        <div className="p-4 rounded-xl bg-[#111C2E] border border-[#1E2D44]">
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Past Due / Expiring</p>
           <p className="text-2xl font-black text-rose-400 font-mono mt-1">{pastDueDrivers.length}</p>
           <p className="text-[11px] text-slate-400 mt-1">Follow up for renewal payment</p>
         </div>
-        <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-          <p className="text-xs font-semibold text-slate-400 uppercase">Rental & Finance</p>
-          <p className="text-2xl font-black text-blue-400 font-mono mt-1">{rentalOrFinance.length}</p>
-          <p className="text-[11px] text-slate-400 mt-1">KM packages & ownership path</p>
+        <div className="p-4 rounded-xl bg-[#111C2E] border border-[#1E2D44]">
+          <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Rental &amp; Finance</p>
+          <p className="text-2xl font-black text-indigo-300 font-mono mt-1">{rentalOrFinance.length}</p>
+          <p className="text-[11px] text-slate-400 mt-1">KM packages &amp; ownership path</p>
+        </div>
+      </div>
+
+      {/* Official Driver Program Catalog (Managed by HQ Ops — Moved from Passenger Web) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="p-5 rounded-xl bg-[#111C2E] border border-[#1E2D44] space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                Driver Subscription &amp; Finance Catalog
+              </p>
+              <h4 className="text-sm font-bold text-white mt-0.5">
+                Zero-Commission Tiers &amp; Vehicle Ownership Program
+              </h4>
+            </div>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              0% Trip Fee
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5 text-xs">
+            <div className="p-3 rounded-lg bg-[#0B1320] border border-[#1E2D44]">
+              <p className="font-bold text-slate-200">Starter Weekly</p>
+              <p className="font-mono font-black text-amber-400 text-sm mt-0.5">R299/wk</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">7-day dispatch pass</p>
+            </div>
+            <div className="p-3 rounded-lg bg-[#0B1320] border border-amber-500/30">
+              <p className="font-bold text-slate-200">Pro Monthly</p>
+              <p className="font-mono font-black text-amber-400 text-sm mt-0.5">R999/mo</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Full-time drivers</p>
+            </div>
+            <div className="p-3 rounded-lg bg-[#0B1320] border border-[#1E2D44]">
+              <p className="font-bold text-slate-200">Fleet Unlimited</p>
+              <p className="font-mono font-black text-amber-400 text-sm mt-0.5">R1,499/mo</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">Multi-vehicle partners</p>
+            </div>
+          </div>
+          <div className="p-3 rounded-lg bg-[#0B1320] border border-[#1E2D44] flex items-center justify-between text-xs">
+            <div>
+              <p className="font-bold text-slate-200">Own Your Own Car — Vehicle Finance Partner Program</p>
+              <p className="text-[11px] text-slate-400">Requires SA ID, Driver Licence + PrDP &amp; Proof of Address</p>
+            </div>
+            <span className="font-mono font-black text-emerald-400 shrink-0 ml-3">from R3,500/mo</span>
+          </div>
+        </div>
+
+        <div className="p-5 rounded-xl bg-[#111C2E] border border-[#1E2D44] space-y-3">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
+              Long-Term Rental KM Packages
+            </p>
+            <h4 className="text-sm font-bold text-white mt-0.5">
+              Active Monthly Kilometre Tiers (Limpopo, Johannesburg &amp; Pretoria)
+            </h4>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+            {[
+              { km: '10,000 km/mo', note: 'High-volume full-time' },
+              { km: '8,000 km/mo', note: 'Full-time metro' },
+              { km: '6,000 km/mo', note: 'Standard full-time' },
+              { km: '5,000 km/mo', note: 'Regular commuter' },
+              { km: '4,000 km/mo', note: 'Part-time regular' },
+              { km: '3,000 km/mo', note: 'Part-time schedule' },
+              { km: '1,500 km/mo', note: 'Weekend / light' },
+            ].map((pkg) => (
+              <div
+                key={pkg.km}
+                className="p-2.5 rounded-lg bg-[#0B1320] border border-[#1E2D44]"
+              >
+                <p className="font-mono font-bold text-slate-100 text-[11px]">{pkg.km}</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">{pkg.note}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
       {/* Main Subscriptions Table */}
-      <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden shadow-xl">
-        <div className="p-5 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-[#111C2E] rounded-xl border border-[#1E2D44] overflow-hidden shadow-xl">
+        <div className="p-5 border-b border-[#1E2D44] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h3 className="font-bold text-slate-100 text-base flex items-center gap-2">
               <CreditCard className="w-5 h-5 text-amber-400" />
-              <span>Driver Subscription Plans & Vehicle Packages</span>
+              <span>Driver Subscription Plans &amp; Vehicle Packages</span>
             </h3>
             <p className="text-xs text-slate-400 mt-1">
-              Manage Pure-Subscription plans (Bro style), 0% commission passes, and monthly KM packages
+              Manage Pure-Subscription plans, 0% commission passes, vehicle finance, and monthly KM packages
             </p>
           </div>
 
@@ -156,11 +229,11 @@ export const DriverSubscriptions: React.FC<DriverSubscriptionsProps> = ({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search driver or plate..."
-                className="bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 w-48"
+                className="bg-[#0B1320] border border-[#1E2D44] rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 w-48"
               />
             </div>
 
-            <div className="flex bg-slate-800 p-1 rounded-lg border border-slate-700 text-xs">
+            <div className="flex bg-[#0B1320] p-1 rounded-lg border border-[#1E2D44] text-xs">
               {(
                 [
                   { id: 'all', label: 'All' },

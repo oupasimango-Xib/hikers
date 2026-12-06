@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import {
-  MapPin,
   ShieldAlert,
   Car,
   CreditCard,
@@ -12,7 +11,6 @@ import {
   ArrowRight,
   Plus,
   ShieldCheck,
-  Sparkles,
   Globe2,
   Package,
   Smartphone,
@@ -22,6 +20,14 @@ import { PassengerAuthGate, PassengerSession } from './components/PassengerAuthG
 import { PassengerMap } from './components/PassengerMap';
 import { LiveCameraModal } from './components/LiveCameraModal';
 import { PassengerFooter } from './components/PassengerFooter';
+import { LocationSearchInput } from './components/LocationSearchInput';
+import {
+  calculateRoadDistanceKm,
+  detectCurrentLocation,
+  inferRegionFromCoords,
+  reverseGeocodeLocation,
+  SaPlaceSuggestion,
+} from './utils/saLocations';
 
 const API_BASE = 'http://localhost:4000';
 const TRIPS_STORAGE_KEY = 'hikers_web_trips_v1';
@@ -139,16 +145,16 @@ const SA_ROUTES: RouteOption[] = [
     distanceKm: 14.2,
   },
   {
-    id: 'cpt-waterfront-cbd',
+    id: 'gp-midrand-centurion',
     region: 'Other SA',
-    label: '[Other SA] V&A Waterfront → Cape Town CBD (3.1 km)',
-    originAddress: 'V&A Waterfront, Cape Town',
-    destAddress: 'Adderley St, Cape Town CBD',
-    originLat: -33.9036,
-    originLng: 18.4205,
-    destLat: -33.9249,
-    destLng: 18.4241,
-    distanceKm: 3.1,
+    label: '[Other SA] Mall of Africa Midrand → Centurion Gautrain (16.5 km)',
+    originAddress: 'Mall of Africa, Waterfall City, Midrand',
+    destAddress: 'Centurion Gautrain Station, Gauteng',
+    originLat: -26.0148,
+    originLng: 28.1074,
+    destLat: -25.8515,
+    destLng: 28.1897,
+    distanceKm: 16.5,
   },
 ];
 
@@ -156,7 +162,7 @@ const REGION_DRIVERS: Record<ServiceRegion, { name: string; car: string; plate: 
   Limpopo: { name: 'Kabelo Mampa', car: 'Toyota Corolla Quest', plate: 'LP 412-890', nearby: 28 },
   Johannesburg: { name: 'Sipho Ndlovu', car: 'Toyota Corolla Quest', plate: 'GP 849-210', nearby: 56 },
   Pretoria: { name: 'Mpho Chauke', car: 'Suzuki Ertiga XL', plate: 'GP 718-304 PTA', nearby: 34 },
-  'Other SA': { name: 'Pieter van der Merwe', car: 'Toyota Rumion', plate: 'CA 394-821', nearby: 22 },
+  'Other SA': { name: 'Pieter van der Merwe', car: 'Toyota Rumion', plate: 'GP 394-821', nearby: 22 },
 };
 
 interface FareEstimate {
@@ -221,16 +227,6 @@ const INITIAL_TRIPS: TripHistoryItem[] = [
   },
 ];
 
-const KM_PACKAGES = [
-  { km: '10,000 Kms / month', desc: 'For full-time high-volume drivers' },
-  { km: '8,000 Kms / month', desc: 'For full-time drivers' },
-  { km: '6,000 Kms / month', desc: 'For strong full-time drivers' },
-  { km: '5,000 Kms / month', desc: 'For regular metro commuters' },
-  { km: '4,000 Kms / month', desc: 'For part-time / regular drivers' },
-  { km: '3,000 Kms / month', desc: 'For part-time schedules' },
-  { km: '1,500 Kms / month', desc: 'For light / weekend drivers' },
-];
-
 export default function App() {
   const [session, setSession] = useState<PassengerSession | null>(() => {
     try {
@@ -246,13 +242,18 @@ export default function App() {
   const [activeView, setActiveView] = useState<'home' | 'trips' | 'profile'>('home');
   const [zoneFilter, setZoneFilter] = useState<'All' | ServiceRegion | 'Custom'>('All');
   const [selectedRoute, setSelectedRoute] = useState<RouteOption>(SA_ROUTES[0]);
-  const [customGpsOrigin, setCustomGpsOrigin] = useState<{ lat: number; lng: number } | null>(null);
+  const [customGpsOrigin, setCustomGpsOrigin] = useState<{
+    lat: number;
+    lng: number;
+    region?: ServiceRegion;
+  } | null>(null);
+  const [customDestCoords, setCustomDestCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locatingGps, setLocatingGps] = useState(false);
   const [pickupInput, setPickupInput] = useState(SA_ROUTES[0].originAddress);
   const [dropoffInput, setDropoffInput] = useState(SA_ROUTES[0].destAddress);
   const [tripKm, setTripKm] = useState(SA_ROUTES[0].distanceKm);
   const [showStop, setShowStop] = useState(false);
   const [stopAddress, setStopAddress] = useState('');
-  const [selectedKmPkg, setSelectedKmPkg] = useState('6,000 Kms / month');
   const [pickupTiming, setPickupTiming] = useState<'now' | '15min' | 'schedule'>('now');
   const [riderFor, setRiderFor] = useState<'me' | 'guest'>('me');
   const [estimates, setEstimates] = useState<FareEstimate[]>(DEFAULT_ESTIMATES);
@@ -285,30 +286,34 @@ export default function App() {
     }
   }, [session]);
 
+  const activeOriginLat = customGpsOrigin?.lat ?? selectedRoute.originLat;
+  const activeOriginLng = customGpsOrigin?.lng ?? selectedRoute.originLng;
+  const activeDestLat = customDestCoords?.lat ?? selectedRoute.destLat;
+  const activeDestLng = customDestCoords?.lng ?? selectedRoute.destLng;
+  const activeRegion: ServiceRegion = customGpsOrigin?.region ?? selectedRoute.region;
+
   useEffect(() => {
     const loadEstimates = async () => {
       const distanceKm = tripKm;
-      if (pickupInput === selectedRoute.originAddress && dropoffInput === selectedRoute.destAddress) {
-        try {
-          const res = await fetch(`${API_BASE}/rides/estimate`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              originLat: selectedRoute.originLat,
-              originLng: selectedRoute.originLng,
-              destLat: selectedRoute.destLat,
-              destLng: selectedRoute.destLng,
-            }),
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (Array.isArray(data) && data.length > 0) {
-              setEstimates(data);
-              return;
-            }
+      try {
+        const res = await fetch(`${API_BASE}/rides/estimate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            originLat: activeOriginLat,
+            originLng: activeOriginLng,
+            destLat: activeDestLat,
+            destLng: activeDestLng,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) {
+            setEstimates(data);
+            return;
           }
-        } catch {}
-      }
+        }
+      } catch {}
 
       const factor = distanceKm <= 4.2 ? 1.0 : 0.35 + distanceKm * 0.175;
       setEstimates(
@@ -319,24 +324,90 @@ export default function App() {
       );
     };
     loadEstimates();
-  }, [selectedRoute, pickupInput, dropoffInput, tripKm]);
+  }, [activeOriginLat, activeOriginLng, activeDestLat, activeDestLng, tripKm]);
 
   const applyRoutePreset = (route: RouteOption) => {
     setSelectedRoute(route);
     setCustomGpsOrigin(null);
+    setCustomDestCoords(null);
     setPickupInput(route.originAddress);
     setDropoffInput(route.destAddress);
     setTripKm(route.distanceKm);
     setCustomFare(null);
   };
 
-  const activeOriginLat = customGpsOrigin?.lat ?? selectedRoute.originLat;
-  const activeOriginLng = customGpsOrigin?.lng ?? selectedRoute.originLng;
-  const handleUseCurrentLocation = (lat: number, lng: number) => {
-    setCustomGpsOrigin({ lat, lng });
-    setPickupInput(`My Current GPS (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
-    setNotice('Pickup location synced to your live device GPS.');
+  const handleSelectPickupPlace = (place: SaPlaceSuggestion) => {
+    setPickupInput(place.fullAddress);
+    setCustomGpsOrigin({ lat: place.lat, lng: place.lng, region: place.region });
+    const dist = calculateRoadDistanceKm(place.lat, place.lng, activeDestLat, activeDestLng);
+    setTripKm(dist);
+    setCustomFare(null);
+    setNotice(`Pickup set to ${place.name} (${place.region}) • Est. ${dist.toFixed(1)} km`);
   };
+
+  const handleSelectDropoffPlace = (place: SaPlaceSuggestion) => {
+    setDropoffInput(place.fullAddress);
+    setCustomDestCoords({ lat: place.lat, lng: place.lng });
+    const dist = calculateRoadDistanceKm(activeOriginLat, activeOriginLng, place.lat, place.lng);
+    setTripKm(dist);
+    setCustomFare(null);
+    setNotice(`Destination set to ${place.name} (${place.region}) • Est. ${dist.toFixed(1)} km`);
+  };
+
+  const handleUseCurrentLocation = async (lat: number, lng: number) => {
+    const inferred = inferRegionFromCoords(lat, lng);
+    setCustomGpsOrigin({ lat, lng, region: inferred });
+    setPickupInput(`Detecting street address (${lat.toFixed(4)}, ${lng.toFixed(4)})...`);
+    const dist = calculateRoadDistanceKm(lat, lng, activeDestLat, activeDestLng);
+    setTripKm(dist);
+    setCustomFare(null);
+    const geocoded = await reverseGeocodeLocation(lat, lng);
+    setCustomGpsOrigin({ lat, lng, region: geocoded.region });
+    setPickupInput(geocoded.fullAddress);
+    setNotice(`Pickup detected: ${geocoded.fullAddress} (${geocoded.region}) • Est. ${dist.toFixed(1)} km`);
+  };
+
+  const handleDetectCurrentLocation = async (silent = false) => {
+    if (locatingGps) return;
+    setLocatingGps(true);
+    if (!silent) {
+      setNotice('Detecting your current location...');
+    }
+    try {
+      const detected = await detectCurrentLocation({ allowIpFallback: !silent });
+      setCustomGpsOrigin({
+        lat: detected.lat,
+        lng: detected.lng,
+        region: detected.region,
+      });
+      setPickupInput(detected.fullAddress);
+      const dist = calculateRoadDistanceKm(
+        detected.lat,
+        detected.lng,
+        activeDestLat,
+        activeDestLng,
+      );
+      setTripKm(dist);
+      setCustomFare(null);
+      setNotice(
+        detected.source === 'gps'
+          ? `Current location detected: ${detected.fullAddress} (${detected.region}) • Est. ${dist.toFixed(1)} km`
+          : `Approximate area detected: ${detected.fullAddress} (${detected.region}) — enable browser GPS for exact street pickup.`,
+      );
+    } catch (err: any) {
+      if (!silent) {
+        setNotice(err?.message || 'Could not detect your current location. Please allow browser location access.');
+      }
+    } finally {
+      setLocatingGps(false);
+    }
+  };
+
+  // Auto-detect current GPS location on startup if browser permission is granted
+  useEffect(() => {
+    handleDetectCurrentLocation(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const persistSession = (updated: PassengerSession) => {
     try {
@@ -375,7 +446,7 @@ export default function App() {
   const activeOriginAddress = pickupInput.trim() || 'Pickup address';
   const activeDestAddress = dropoffInput.trim() || 'Dropoff address';
   const activeRouteLabel = `${activeOriginAddress} → ${activeDestAddress} (${tripKm.toFixed(1)} km)`;
-  const matchedDriver = REGION_DRIVERS[selectedRoute.region];
+  const matchedDriver = REGION_DRIVERS[activeRegion];
 
   const activeEstimate = estimates.find((e) => e.vehicleClass === selectedClass) || estimates[0];
   const activeFare = customFare ?? activeEstimate.fareZar;
@@ -399,8 +470,8 @@ export default function App() {
             originLat: activeOriginLat,
             originLng: activeOriginLng,
             originAddress: activeOriginAddress,
-            destLat: selectedRoute.destLat,
-            destLng: selectedRoute.destLng,
+            destLat: activeDestLat,
+            destLng: activeDestLng,
             destAddress: activeDestAddress,
             vehicleClass: selectedClass,
             paymentMethod,
@@ -755,48 +826,50 @@ export default function App() {
                 )}
               </div>
 
-              {/* Type Any Address OR Choose Quick Preset */}
+              {/* Search Any SA Pickup & Dropoff Address OR Choose Quick Preset */}
               <div className="space-y-2">
-                <div className="relative flex items-center">
-                  <MapPin className="w-4 h-4 text-slate-900 absolute left-3" />
-                  <input
-                    type="text"
-                    disabled={rideStatus !== 'idle'}
-                    value={pickupInput}
-                    onChange={(e) => setPickupInput(e.target.value)}
-                    placeholder="Type pickup street address (e.g. 12 Kerk St, Polokwane)"
-                    className="w-full bg-slate-100 border border-slate-200 rounded-xl py-2.5 pl-9 pr-3 text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-950"
-                  />
-                </div>
+                <LocationSearchInput
+                  value={pickupInput}
+                  onChange={setPickupInput}
+                  onSelectPlace={handleSelectPickupPlace}
+                  onUseCurrentLocation={() => handleDetectCurrentLocation(false)}
+                  locating={locatingGps}
+                  disabled={rideStatus !== 'idle'}
+                  variant="light"
+                  icon="pickup"
+                  placeholder="Search pickup or tap GPS for current location"
+                />
 
-                <div className="relative flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    disabled={rideStatus !== 'idle'}
+                <div className="flex items-center gap-1.5">
+                  <LocationSearchInput
                     value={dropoffInput}
-                    onChange={(e) => setDropoffInput(e.target.value)}
-                    placeholder="Type dropoff address (e.g. Sandton City, Hatfield)"
-                    className="flex-1 bg-slate-100 border border-slate-200 rounded-xl py-2.5 px-3 text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-950"
+                    onChange={setDropoffInput}
+                    onSelectPlace={handleSelectDropoffPlace}
+                    disabled={rideStatus !== 'idle'}
+                    variant="light"
+                    icon="dropoff"
+                    placeholder="Search destination (mall, street, town...)"
                   />
                   <button
                     type="button"
                     disabled={rideStatus !== 'idle'}
                     onClick={() => setShowStop((v) => !v)}
                     title={showStop ? 'Remove stop' : 'Add stop'}
-                    className="p-2.5 rounded-xl bg-slate-950 text-white hover:bg-slate-800"
+                    className="p-2.5 rounded-xl bg-[#0B1320] text-white hover:bg-slate-800 shrink-0"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
                 </div>
 
                 {showStop && (
-                  <input
-                    type="text"
-                    disabled={rideStatus !== 'idle'}
+                  <LocationSearchInput
                     value={stopAddress}
-                    onChange={(e) => setStopAddress(e.target.value)}
-                    placeholder="Add mid-trip stop address..."
-                    className="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
+                    onChange={setStopAddress}
+                    onSelectPlace={(place) => setStopAddress(place.fullAddress)}
+                    disabled={rideStatus !== 'idle'}
+                    variant="light"
+                    icon="stop"
+                    placeholder="Search mid-trip stop address..."
                   />
                 )}
 
@@ -1084,19 +1157,21 @@ export default function App() {
             {/* Right Column: Full Live Interactive South Africa Map */}
             <section className="lg:col-span-8">
               <PassengerMap
-                region={selectedRoute.region}
+                region={activeRegion}
                 originLabel={activeOriginAddress}
                 destLabel={activeDestAddress}
                 originLat={activeOriginLat}
                 originLng={activeOriginLng}
-                destLat={selectedRoute.destLat}
-                destLng={selectedRoute.destLng}
+                destLat={activeDestLat}
+                destLng={activeDestLng}
                 distanceKm={tripKm}
                 nearbyCount={matchedDriver.nearby}
                 driverName={matchedDriver.name}
                 driverPlate={matchedDriver.plate}
                 rideStatus={rideStatus}
                 onUseCurrentLocation={handleUseCurrentLocation}
+                onRequestDetectLocation={() => handleDetectCurrentLocation(false)}
+                locatingGps={locatingGps}
               />
             </section>
           </main>
@@ -1286,14 +1361,17 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-white text-slate-900 flex flex-col">
-      {/* Top Announcement Bar (Bro-style) */}
-      <div className="bg-amber-500 text-slate-950 text-[11px] font-black tracking-wider uppercase text-center py-2 px-4">
-        PURE SUBSCRIPTION • ZERO COMMISSION FOR DRIVERS — SERVING LIMPOPO, JOHANNESBURG, PRETORIA &amp; ALL SOUTH AFRICA
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col">
+      {/* Subtle Executive Top Strip */}
+      <div className="bg-[#0B1320] text-slate-200 text-[11px] font-semibold tracking-wider uppercase text-center py-2 px-4 border-b border-slate-800/80 flex items-center justify-center gap-2">
+        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+        <span>
+          PRDP-VERIFIED DRIVERS • LIVE PICKUP SAFETY • SERVING LIMPOPO, JOHANNESBURG, PRETORIA &amp; ALL SOUTH AFRICA
+        </span>
       </div>
 
-      {/* Main Website Navbar (Uber / Bro style) */}
-      <header className="sticky top-0 z-40 bg-slate-950 text-white border-b border-slate-800/80">
+      {/* Main Website Navbar (Consistent Crisp White Executive Header) */}
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur text-slate-900 border-b border-slate-200/90 shadow-sm">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-8">
             <button
@@ -1301,55 +1379,55 @@ export default function App() {
               onClick={() => setActiveView('home')}
               className="flex items-center gap-2.5 text-left"
             >
-              <img src="/logo.png" alt="HIKERS Logo" className="w-8 h-8 rounded-lg object-cover" />
-              <span className="font-black text-xl tracking-tight text-white">
-                HIKERS<span className="text-amber-400">.</span>
+              <img src="/logo.png" alt="HIKERS Logo" className="w-8 h-8 rounded-lg object-cover border border-slate-200" />
+              <span className="font-black text-xl tracking-tight text-[#0B1320]">
+                HIKERS<span className="text-amber-600">.</span>
               </span>
             </button>
 
-            <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-300">
+            <nav className="hidden md:flex items-center gap-6 text-xs font-semibold text-slate-600">
               <a
                 href="#ride"
                 onClick={() => setActiveView('home')}
-                className="hover:text-amber-400 transition"
+                className="hover:text-[#0B1320] transition"
               >
-                Ride
+                Book a Ride
               </a>
               <a
-                href="#drive"
+                href="#vehicles"
                 onClick={() => setActiveView('home')}
-                className="hover:text-amber-400 transition"
+                className="hover:text-[#0B1320] transition"
               >
-                Drive &amp; Subscriptions
+                Vehicles &amp; Safety
               </a>
               <a
                 href="#regions"
                 onClick={() => setActiveView('home')}
-                className="hover:text-amber-400 transition"
+                className="hover:text-[#0B1320] transition"
               >
                 SA Coverage
               </a>
               <a
                 href="#download"
                 onClick={() => setActiveView('home')}
-                className="hover:text-amber-400 transition"
+                className="hover:text-[#0B1320] transition"
               >
-                Download App
+                Passenger App
               </a>
               <button
                 type="button"
                 onClick={() => setAuthModalMode('login')}
-                className="hover:text-amber-400 transition flex items-center gap-1"
+                className="hover:text-[#0B1320] transition flex items-center gap-1"
               >
-                <Receipt className="w-3.5 h-3.5" />
+                <Receipt className="w-3.5 h-3.5 text-amber-600" />
                 My Trips
               </button>
               <button
                 type="button"
                 onClick={() => setAuthModalMode('login')}
-                className="hover:text-amber-400 transition flex items-center gap-1"
+                className="hover:text-[#0B1320] transition flex items-center gap-1"
               >
-                <UserIcon className="w-3.5 h-3.5" />
+                <UserIcon className="w-3.5 h-3.5 text-amber-600" />
                 Profile &amp; KYC
               </button>
             </nav>
@@ -1362,7 +1440,7 @@ export default function App() {
                 setPendingDispatchAfterAuth(false);
                 setAuthModalMode('login');
               }}
-              className="px-4 py-2 rounded-full text-xs font-bold text-white hover:bg-slate-800 transition"
+              className="px-4 py-2 rounded-full text-xs font-bold text-slate-700 hover:bg-slate-100 transition"
             >
               Log in
             </button>
@@ -1372,7 +1450,7 @@ export default function App() {
                 setPendingDispatchAfterAuth(false);
                 setAuthModalMode('register');
               }}
-              className="px-4 py-2 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black transition shadow"
+              className="px-4 py-2 rounded-full bg-[#0B1320] hover:bg-slate-800 text-white text-xs font-bold transition shadow-sm"
             >
               Sign up
             </button>
@@ -1381,21 +1459,24 @@ export default function App() {
       </header>
 
       {notice && (
-        <div className="bg-slate-900 border-b border-amber-500/30 px-6 py-2.5 text-center text-xs font-semibold text-amber-300">
+        <div className="bg-amber-50 border-b border-amber-200 px-6 py-2.5 text-center text-xs font-semibold text-amber-900">
           {notice}
         </div>
       )}
 
       {activeView === 'home' && (
         <main className="flex-1">
-          {/* HERO SECTION (Uber / Bro Website Layout) */}
-          <section id="ride" className="bg-slate-950 text-white py-12 lg:py-16 border-b border-slate-900">
+          {/* HERO SECTION */}
+          <section
+            id="ride"
+            className="bg-gradient-to-br from-[#0B1320] via-[#111C2E] to-[#0B1320] text-white py-12 lg:py-16 border-b border-slate-800/80"
+          >
             <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
               {/* Left Column: Headline + Live Interactive Ride Estimator */}
               <div className="lg:col-span-7 space-y-6">
                 <div className="space-y-3">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-bold">
-                    <ShieldCheck className="w-3.5 h-3.5" />
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-amber-500/30 text-amber-300 text-xs font-semibold">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                     PrDP Verified Drivers • SA ID Protected Riders
                   </span>
                   <h1 className="text-4xl sm:text-5xl font-black tracking-tight text-white leading-[1.08]">
@@ -1410,7 +1491,7 @@ export default function App() {
                 </div>
 
                 {/* Live Ride Booking Box (Open without login wall!) */}
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-2xl">
+                <div className="bg-[#111C2E]/95 border border-[#1E2D44] rounded-2xl p-6 space-y-5 shadow-2xl">
                   <div className="flex flex-wrap gap-1.5">
                     {(['All', 'Limpopo', 'Johannesburg', 'Pretoria', 'Other SA'] as const).map(
                       (zone) => (
@@ -1437,34 +1518,35 @@ export default function App() {
                     )}
                   </div>
 
-                  {/* Type Pickup & Dropoff Address OR Choose Quick Preset */}
+                  {/* Search Pickup & Dropoff Address OR Choose Quick Preset */}
                   <div className="space-y-2.5">
-                    <div className="relative flex items-center">
-                      <MapPin className="w-4 h-4 text-amber-400 absolute left-3" />
-                      <input
-                        type="text"
-                        disabled={rideStatus !== 'idle'}
-                        value={pickupInput}
-                        onChange={(e) => setPickupInput(e.target.value)}
-                        placeholder="Type pickup street address (Limpopo, JHB, Pretoria, or any SA area)"
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl py-3 pl-10 pr-3 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
-                      />
-                    </div>
+                    <LocationSearchInput
+                      value={pickupInput}
+                      onChange={setPickupInput}
+                      onSelectPlace={handleSelectPickupPlace}
+                      onUseCurrentLocation={() => handleDetectCurrentLocation(false)}
+                      locating={locatingGps}
+                      disabled={rideStatus !== 'idle'}
+                      variant="dark"
+                      icon="pickup"
+                      placeholder="Search pickup or tap GPS for your current location"
+                    />
 
                     <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        disabled={rideStatus !== 'idle'}
+                      <LocationSearchInput
                         value={dropoffInput}
-                        onChange={(e) => setDropoffInput(e.target.value)}
-                        placeholder="Type dropoff destination address..."
-                        className="flex-1 bg-slate-950 border border-slate-800 rounded-xl py-3 px-3.5 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500"
+                        onChange={setDropoffInput}
+                        onSelectPlace={handleSelectDropoffPlace}
+                        disabled={rideStatus !== 'idle'}
+                        variant="dark"
+                        icon="dropoff"
+                        placeholder="Search destination (mall, street, suburb, town)..."
                       />
                       <button
                         type="button"
                         disabled={rideStatus !== 'idle'}
                         onClick={() => setShowStop((v) => !v)}
-                        className="px-3 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-bold flex items-center gap-1"
+                        className="px-3 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs font-bold flex items-center gap-1 shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>{showStop ? 'Stop' : 'Add Stop'}</span>
@@ -1472,13 +1554,14 @@ export default function App() {
                     </div>
 
                     {showStop && (
-                      <input
-                        type="text"
-                        disabled={rideStatus !== 'idle'}
+                      <LocationSearchInput
                         value={stopAddress}
-                        onChange={(e) => setStopAddress(e.target.value)}
-                        placeholder="Optional mid-trip stop (e.g. Mall / Station / ATM)"
-                        className="w-full bg-slate-950 border border-emerald-500/40 rounded-xl px-3.5 py-2.5 text-xs text-white"
+                        onChange={setStopAddress}
+                        onSelectPlace={(place) => setStopAddress(place.fullAddress)}
+                        disabled={rideStatus !== 'idle'}
+                        variant="dark"
+                        icon="stop"
+                        placeholder="Search mid-trip stop (e.g. Mall / Station / ATM)"
                       />
                     )}
 
@@ -1687,32 +1770,34 @@ export default function App() {
               {/* Right Column: Live Interactive South Africa Map */}
               <div className="lg:col-span-5 space-y-4">
                 <PassengerMap
-                  region={selectedRoute.region}
+                  region={activeRegion}
                   originLabel={activeOriginAddress}
                   destLabel={activeDestAddress}
                   originLat={activeOriginLat}
                   originLng={activeOriginLng}
-                  destLat={selectedRoute.destLat}
-                  destLng={selectedRoute.destLng}
+                  destLat={activeDestLat}
+                  destLng={activeDestLng}
                   distanceKm={tripKm}
                   nearbyCount={matchedDriver.nearby}
                   driverName={matchedDriver.name}
                   driverPlate={matchedDriver.plate}
                   rideStatus={rideStatus}
                   onUseCurrentLocation={handleUseCurrentLocation}
+                  onRequestDetectLocation={() => handleDetectCurrentLocation(false)}
+                  locatingGps={locatingGps}
                 />
               </div>
             </div>
           </section>
 
-          {/* HOW IT WORKS (Exact Bro 4-Step Editorial Layout) */}
+          {/* HOW IT WORKS */}
           <section className="py-16 px-6 bg-white border-b border-slate-200">
             <div className="max-w-6xl mx-auto space-y-10">
               <div className="max-w-2xl space-y-2">
-                <p className="text-xs font-black uppercase tracking-widest text-amber-600">
+                <p className="text-xs font-bold uppercase tracking-widest text-amber-700">
                   How It Works
                 </p>
-                <h2 className="text-3xl font-black tracking-tight text-slate-950">
+                <h2 className="text-3xl font-black tracking-tight text-[#0B1320]">
                   Built for fairness, speed, and South African security.
                 </h2>
               </div>
@@ -1726,25 +1811,25 @@ export default function App() {
                   },
                   {
                     step: '02',
-                    title: 'Strict KYC Match',
-                    desc: 'Every driver is PrDP, licence, vehicle, and photo verified by HIKERS HQ before going online.',
+                    title: 'Verified Driver Match',
+                    desc: 'Every driver is PrDP, licence, vehicle, and identity verified before they can accept rides.',
                   },
                   {
                     step: '03',
                     title: 'Share PIN & Track',
-                    desc: 'Confirm pickup with your 4-digit trip PIN (4829) and share live GPS + SOS protection.',
+                    desc: 'Confirm pickup with your 4-digit trip PIN and live pickup photo, backed by real-time GPS.',
                   },
                   {
                     step: '04',
-                    title: 'Drivers Keep 100%',
-                    desc: 'With Pure Subscription, drivers pay R0 commission per ride — safer, happier service.',
+                    title: 'Flexible Payment',
+                    desc: 'Pay transparently in ZAR via Cash, Ozow Instant EFT, or Peach Card with instant digital receipts.',
                   },
                 ].map((item) => (
                   <div key={item.step} className="space-y-2.5 border-t-2 border-slate-200 pt-4">
-                    <span className="inline-block px-2 py-0.5 bg-amber-500 text-slate-950 font-black text-xs rounded">
+                    <span className="inline-block px-2.5 py-0.5 bg-[#0B1320] text-amber-400 font-bold text-xs rounded">
                       {item.step}
                     </span>
-                    <h3 className="font-bold text-slate-950 text-base">{item.title}</h3>
+                    <h3 className="font-bold text-[#0B1320] text-base">{item.title}</h3>
                     <p className="text-xs text-slate-600 leading-relaxed">{item.desc}</p>
                   </div>
                 ))}
@@ -1752,106 +1837,104 @@ export default function App() {
             </div>
           </section>
 
-          {/* DRIVE & SUBSCRIPTION OPTIONS (Bro Screenshots 3-7 Style!) */}
-          <section id="drive" className="py-16 px-6 bg-slate-50 border-b border-slate-200">
+          {/* PASSENGER VEHICLES & SAFETY GUARANTEES */}
+          <section id="vehicles" className="py-16 px-6 bg-[#F8FAFC] border-b border-slate-200">
             <div className="max-w-6xl mx-auto space-y-10">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div className="space-y-2">
-                  <p className="text-xs font-black uppercase tracking-widest text-amber-600">
-                    Pure Subscription • No Commission
+                  <p className="text-xs font-bold uppercase tracking-widest text-amber-700">
+                    Vehicles &amp; Rider Safety
                   </p>
-                  <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-950">
-                    How do you want to get on the road?
+                  <h2 className="text-3xl sm:text-4xl font-black tracking-tight text-[#0B1320]">
+                    Every ride class you need, protected end to end.
                   </h2>
                   <p className="text-sm text-slate-600 max-w-xl">
-                    Drive your own car with R299/wk or R999/mo subscriptions, explore vehicle finance, or pick a flexible monthly kilometre rental package.
+                    From everyday commutes to group airport transfers and Bakkie utility loads, every trip includes live GPS telemetry and 24/7 SOS response.
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-950 text-amber-400 text-xs font-bold">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Monitored Live in HIKERS Admin
+                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  100% PrDP &amp; SA ID Verified Fleet
                 </span>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Left Card: Own Your Own Car (Vehicle Finance) */}
+                {/* Left Card: Passenger Ride Classes */}
                 <div className="bg-white border border-slate-200 rounded-2xl p-8 space-y-5 shadow-sm">
-                  <p className="text-xs font-bold uppercase tracking-widest text-amber-600">
-                    Vehicle Finance
+                  <p className="text-xs font-bold uppercase tracking-widest text-amber-700">
+                    Transparent ZAR Pricing
                   </p>
-                  <h3 className="text-2xl font-black text-slate-950">Own your own car.</h3>
-                  <p className="text-sm text-slate-600">
-                    HIKERS helps e-hailing drivers work towards full vehicle ownership through participating South African dealership partners.
-                  </p>
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <p className="text-xs text-slate-500">From</p>
-                    <p className="text-2xl font-black text-amber-600 font-mono">R3,500 / month*</p>
-                    <p className="text-[11px] text-slate-500">
-                      Requires valid SA ID, Driver Licence + PrDP &amp; Proof of Address
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2 text-xs">
-                    <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold">
-                      Starter: R299/wk
-                    </span>
-                    <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold">
-                      Pro Monthly: R999/mo
-                    </span>
-                    <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-800 font-semibold">
-                      Unlimited Fleet: R1,499/mo
-                    </span>
+                  <h3 className="text-2xl font-black text-[#0B1320]">Choose the right vehicle.</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {DEFAULT_ESTIMATES.map((tier) => (
+                      <div
+                        key={tier.vehicleClass}
+                        className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-sm text-[#0B1320]">{tier.displayName}</span>
+                          <span className="font-mono font-black text-amber-700 text-sm">
+                            from R{tier.fareZar}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600">{tier.description}</p>
+                      </div>
+                    ))}
                   </div>
                 </div>
 
-                {/* Right Card: Long-Term Rental & Choose Your Kilometres */}
-                <div className="bg-slate-950 text-white rounded-2xl p-8 space-y-5 shadow-xl">
+                {/* Right Card: Passenger Safety Stack */}
+                <div className="bg-[#0B1320] text-white rounded-2xl p-8 space-y-5 shadow-xl border border-[#1E2D44]">
                   <p className="text-xs font-bold uppercase tracking-widest text-amber-400">
-                    Long-Term Rental • Keep 100%
+                    Safety-First Architecture
                   </p>
-                  <h3 className="text-2xl font-black">Choose your kilometres.</h3>
-                  <p className="text-sm text-slate-300">
-                    Select the monthly kilometre package built around how much you drive in Limpopo, Johannesburg, or Pretoria:
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {KM_PACKAGES.map((pkg) => {
-                      const active = selectedKmPkg === pkg.km;
-                      return (
-                        <button
-                          key={pkg.km}
-                          type="button"
-                          onClick={() => setSelectedKmPkg(pkg.km)}
-                          className={`p-3 rounded-xl border text-left transition ${
-                            active
-                              ? 'bg-amber-500 text-slate-950 border-amber-400'
-                              : 'bg-slate-900 border-slate-800 text-slate-200 hover:border-slate-700'
-                          }`}
-                        >
-                          <p className="text-xs font-black">{pkg.km}</p>
-                          <p className={`text-[10px] ${active ? 'text-slate-900' : 'text-slate-400'}`}>
-                            {pkg.desc}
-                          </p>
-                        </button>
-                      );
-                    })}
+                  <h3 className="text-2xl font-black">Built-in protection on every trip.</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    {[
+                      {
+                        title: 'Live Camera Selfie + SA ID',
+                        desc: 'Both riders and drivers complete identity verification before trips.',
+                      },
+                      {
+                        title: 'Pickup Identification Photo',
+                        desc: 'Live pickup photo & 4-digit Trip PIN prevent wrong-vehicle pickups.',
+                      },
+                      {
+                        title: 'Trusted Emergency Contact',
+                        desc: 'Save a family or friend contact directly in your profile.',
+                      },
+                      {
+                        title: '24/7 Armed Response SOS',
+                        desc: 'One-tap SOS broadcasts your live GPS to South Africa safety ops.',
+                      },
+                    ].map((item) => (
+                      <div
+                        key={item.title}
+                        className="p-3.5 rounded-xl bg-[#111C2E] border border-[#1E2D44] space-y-1"
+                      >
+                        <p className="font-bold text-white">{item.title}</p>
+                        <p className="text-[11px] text-slate-400 leading-relaxed">{item.desc}</p>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
             </div>
           </section>
 
-          {/* DOWNLOAD MOBILE APP (ANDROID & APPLE iOS) SECTION */}
-          <section id="download" className="py-16 px-6 bg-slate-950 text-white border-b border-slate-900">
+          {/* DOWNLOAD PASSENGER MOBILE APP (ANDROID & APPLE iOS) SECTION */}
+          <section id="download" className="py-16 px-6 bg-[#0B1320] text-white border-b border-slate-800/80">
             <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-7 space-y-4">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-amber-500/30 text-amber-300 text-xs font-semibold">
                   <Smartphone className="w-3.5 h-3.5" />
-                  Android &amp; Apple iOS Mobile Apps
+                  Android &amp; Apple iOS Passenger App
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
-                  It&apos;s easier in the HIKERS apps.
+                  Book even faster in the HIKERS Passenger app.
                 </h2>
                 <p className="text-sm text-slate-300 max-w-xl">
-                  Download the HIKERS mobile app on <strong className="text-white">Android (Google Play)</strong> or{' '}
+                  Download the HIKERS Passenger app on <strong className="text-white">Android (Google Play)</strong> or{' '}
                   <strong className="text-white">Apple iPhone / iPad (App Store)</strong> for instant GPS pickup, camera selfie safety, trip receipts, and SOS protection across Limpopo, Johannesburg &amp; Pretoria.
                 </p>
               </div>
@@ -1860,7 +1943,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAppDownloadPlatform('android')}
-                  className="p-5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-amber-500 text-left space-y-2 transition shadow-xl"
+                  className="p-5 rounded-2xl bg-[#111C2E] border border-[#1E2D44] hover:border-amber-500 text-left space-y-2 transition shadow-xl"
                 >
                   <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
                     Google Play • Android
@@ -1874,7 +1957,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setAppDownloadPlatform('apple')}
-                  className="p-5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-amber-500 text-left space-y-2 transition shadow-xl"
+                  className="p-5 rounded-2xl bg-[#111C2E] border border-[#1E2D44] hover:border-amber-500 text-left space-y-2 transition shadow-xl"
                 >
                   <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
                     App Store • Apple iOS
@@ -1889,8 +1972,8 @@ export default function App() {
             {appDownloadPlatform && (
               <div className="max-w-6xl mx-auto mt-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200">
                 {appDownloadPlatform === 'android'
-                  ? 'Android Mobile Build: Ready for Google Play & Android APK deployment (`Passenger`, `Driver`, and `Admin` apps).'
-                  : 'Apple iOS Mobile Build: Ready for Apple App Store deployment on iPhone & iPad (`Passenger`, `Driver`, and `Admin` apps).'}
+                  ? 'HIKERS Passenger Android App: Ready for Google Play & Android APK install on Android 8+ devices.'
+                  : 'HIKERS Passenger iOS App: Ready for Apple App Store download on iPhone & iPad (iOS 15+).'}
               </div>
             )}
           </section>
@@ -1898,12 +1981,12 @@ export default function App() {
           {/* SOUTH AFRICA COVERAGE SECTION */}
           <section id="regions" className="py-16 px-6 bg-white">
             <div className="max-w-6xl mx-auto space-y-8">
-              <div className="flex items-center gap-2 text-amber-600 text-xs font-black uppercase tracking-widest">
+              <div className="flex items-center gap-2 text-amber-700 text-xs font-bold uppercase tracking-widest">
                 <Globe2 className="w-4 h-4" />
-                <span>Nationwide Operations</span>
+                <span>Nationwide Coverage</span>
               </div>
-              <h2 className="text-3xl font-black text-slate-950">
-                Built for every South African province — prioritizing Limpopo, Johannesburg &amp; Pretoria.
+              <h2 className="text-3xl font-black text-[#0B1320]">
+                Serving every South African province — prioritizing Limpopo, Johannesburg &amp; Pretoria.
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {[
@@ -1922,9 +2005,9 @@ export default function App() {
                 ].map((area) => (
                   <div
                     key={area.region}
-                    className="p-6 rounded-2xl border border-slate-200 bg-slate-50 space-y-2"
+                    className="p-6 rounded-2xl border border-slate-200 bg-[#F8FAFC] space-y-2"
                   >
-                    <h3 className="font-black text-slate-950 text-lg">{area.region}</h3>
+                    <h3 className="font-black text-[#0B1320] text-lg">{area.region}</h3>
                     <p className="text-xs text-slate-600 leading-relaxed">{area.hubs}</p>
                   </div>
                 ))}

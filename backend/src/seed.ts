@@ -53,7 +53,7 @@ async function seed() {
     logger.log('✅ Created Safety Command Admin user');
   }
 
-  // 2. Seed Verified Active Drivers (Limpopo, Johannesburg, Pretoria & Cape Town)
+  // 2. Seed Verified Active Drivers (Limpopo & Gauteng: Johannesburg / Pretoria / Midrand)
   const driversData = [
     {
       phone: '+27821110001',
@@ -113,10 +113,10 @@ async function seed() {
       status: UserStatus.ACTIVE,
       verificationStatus: DriverVerificationStatus.VERIFIED,
       licenseNumber: 'ZA-DL-651239-C',
-      prdpNumber: 'PRDP-WC-2025-102',
+      prdpNumber: 'PRDP-GP-2025-102',
       vehicleMake: 'Toyota',
-      vehicleModel: 'Rumion 7-Seater',
-      vehiclePlate: 'CA 394-821',
+      vehicleModel: 'Rumion 7-Seater (Midrand GP)',
+      vehiclePlate: 'GP 394-821',
       vehicleColor: 'Metallic Grey',
       vehicleClass: 'xl',
       isOnline: true,
@@ -133,10 +133,10 @@ async function seed() {
       status: UserStatus.ACTIVE,
       verificationStatus: DriverVerificationStatus.VERIFIED,
       licenseNumber: 'ZA-DL-918234-A',
-      prdpNumber: 'PRDP-WC-2026-215',
+      prdpNumber: 'PRDP-LP-2026-215',
       vehicleMake: 'Volkswagen',
-      vehicleModel: 'Polo Sedan',
-      vehiclePlate: 'CA 712-441',
+      vehicleModel: 'Polo Sedan (Tzaneen LP)',
+      vehiclePlate: 'LP 712-441',
       vehicleColor: 'Deep Blue',
       vehicleClass: 'comfort',
       isOnline: true,

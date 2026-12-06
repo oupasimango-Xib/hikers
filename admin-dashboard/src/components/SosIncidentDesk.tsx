@@ -25,8 +25,8 @@ export const SosIncidentDesk: React.FC<SosIncidentDeskProps> = ({
   onLocateOnMap,
 }) => {
   return (
-    <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden shadow-2xl">
-      <div className="p-5 border-b border-slate-800 bg-rose-950/20 flex items-center justify-between">
+    <div className="bg-[#111C2E] rounded-xl border border-[#1E2D44] overflow-hidden shadow-2xl">
+      <div className="p-5 border-b border-[#1E2D44] bg-rose-950/20 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-rose-600/20 text-rose-400 border border-rose-500/30 flex items-center justify-center animate-pulse">
             <ShieldAlert className="w-6 h-6" />

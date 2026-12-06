@@ -54,10 +54,10 @@ export const PassengerFooter: React.FC<PassengerFooterProps> = ({
   };
 
   return (
-    <footer className="bg-slate-50 text-slate-700 border-t border-slate-200 pt-14 pb-8 px-6">
+    <footer className="bg-[#0B1320] text-slate-300 border-t border-slate-800/80 pt-14 pb-8 px-6">
       <div className="max-w-6xl mx-auto space-y-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-          {/* Left Brand + Contact Block (Bro. inspired layout) */}
+          {/* Left Brand + Contact Block */}
           <div className="lg:col-span-4 space-y-4">
             <div className="flex items-center gap-2.5">
               <img
@@ -65,43 +65,43 @@ export const PassengerFooter: React.FC<PassengerFooterProps> = ({
                 alt="HIKERS"
                 className="w-8 h-8 rounded-lg object-cover border border-amber-500/40 shadow-sm"
               />
-              <span className="text-2xl font-black tracking-tight text-slate-950">
-                HIKERS<span className="text-amber-500">.</span>
+              <span className="text-2xl font-black tracking-tight text-white">
+                HIKERS<span className="text-amber-400">.</span>
               </span>
             </div>
 
-            <p className="text-[11px] font-mono font-bold tracking-wider uppercase text-amber-700 leading-relaxed max-w-xs">
-              RIDE FOR LESS. DRIVERS KEEP 100%. SOUTH AFRICA&apos;S PURE-SUBSCRIPTION RIDE PLATFORM.
+            <p className="text-[11px] font-mono font-bold tracking-wider uppercase text-amber-400/90 leading-relaxed max-w-xs">
+              SAFE, VERIFIED RIDES ACROSS SOUTH AFRICA — FAIR FARES, PRDP-CHECKED DRIVERS.
             </p>
 
-            <p className="text-xs text-slate-600 leading-relaxed max-w-xs">
+            <p className="text-xs text-slate-400 leading-relaxed max-w-xs">
               140 Nelson Mandela Dr, Polokwane, Limpopo &amp; 138 Kelvin Rd, Morningside, Sandton, Gauteng, South Africa
             </p>
 
             <div>
               <a
                 href="mailto:support@hikers.co.za"
-                className="text-xs font-semibold text-amber-600 hover:text-amber-700 hover:underline inline-flex items-center gap-1.5"
+                className="text-xs font-semibold text-amber-400 hover:text-amber-300 hover:underline inline-flex items-center gap-1.5"
               >
                 <Mail className="w-3.5 h-3.5" />
                 <span>support@hikers.co.za</span>
               </a>
             </div>
 
-            <div className="pt-3 border-t border-slate-200 space-y-3 max-w-xs">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                NEED HELP?
+            <div className="pt-3 border-t border-slate-800 space-y-3 max-w-xs">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                PASSENGER SUPPORT
               </p>
 
               <div>
-                <p className="text-xs font-bold text-amber-700">WhatsApp Support</p>
+                <p className="text-xs font-bold text-slate-300">WhatsApp Support</p>
                 <a
                   href="https://wa.me/27765568165"
                   target="_blank"
                   rel="noreferrer"
-                  className="text-lg font-black text-slate-950 hover:text-emerald-700 tracking-tight inline-flex items-center gap-2 transition"
+                  className="text-lg font-black text-white hover:text-emerald-400 tracking-tight inline-flex items-center gap-2 transition"
                 >
-                  <MessageCircle className="w-4 h-4 text-emerald-600" />
+                  <MessageCircle className="w-4 h-4 text-emerald-400" />
                   <span>076 556 8165</span>
                 </a>
                 <p className="text-[11px] text-slate-500">
@@ -109,13 +109,13 @@ export const PassengerFooter: React.FC<PassengerFooterProps> = ({
                 </p>
               </div>
 
-              <div className="pt-2 border-t border-slate-200">
-                <p className="text-xs font-bold text-slate-800">Call Support</p>
+              <div className="pt-2 border-t border-slate-800">
+                <p className="text-xs font-bold text-slate-300">Call Support</p>
                 <a
                   href="tel:+27765568165"
-                  className="text-lg font-black text-slate-950 hover:text-amber-700 tracking-tight inline-flex items-center gap-2 transition"
+                  className="text-lg font-black text-white hover:text-amber-400 tracking-tight inline-flex items-center gap-2 transition"
                 >
-                  <PhoneCall className="w-4 h-4 text-amber-600" />
+                  <PhoneCall className="w-4 h-4 text-amber-400" />
                   <span>076 556 8165</span>
                 </a>
                 <p className="text-[11px] text-slate-500">
@@ -131,21 +131,21 @@ export const PassengerFooter: React.FC<PassengerFooterProps> = ({
                 target="_blank"
                 rel="noreferrer"
                 title="Chat with HIKERS on WhatsApp"
-                className="w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-emerald-500 text-emerald-600 flex items-center justify-center shadow-sm transition"
+                className="w-8 h-8 rounded-full bg-[#111C2E] border border-[#1E2D44] hover:border-emerald-400 text-emerald-400 flex items-center justify-center transition"
               >
                 <MessageCircle className="w-4 h-4" />
               </a>
               <a
                 href="mailto:support@hikers.co.za"
                 title="Email support@hikers.co.za"
-                className="w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-amber-500 text-slate-700 flex items-center justify-center shadow-sm transition"
+                className="w-8 h-8 rounded-full bg-[#111C2E] border border-[#1E2D44] hover:border-amber-400 text-slate-300 flex items-center justify-center transition"
               >
                 <Mail className="w-4 h-4" />
               </a>
               <a
                 href="tel:+27765568165"
                 title="Call 076 556 8165"
-                className="w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-amber-500 text-slate-700 flex items-center justify-center shadow-sm transition"
+                className="w-8 h-8 rounded-full bg-[#111C2E] border border-[#1E2D44] hover:border-amber-400 text-slate-300 flex items-center justify-center transition"
               >
                 <PhoneCall className="w-4 h-4" />
               </a>
@@ -153,32 +153,31 @@ export const PassengerFooter: React.FC<PassengerFooterProps> = ({
                 type="button"
                 onClick={() => onNavigateSection?.('regions')}
                 title="South Africa Regional Coverage"
-                className="w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-amber-500 text-slate-700 flex items-center justify-center shadow-sm transition"
+                className="w-8 h-8 rounded-full bg-[#111C2E] border border-[#1E2D44] hover:border-amber-400 text-slate-300 flex items-center justify-center transition"
               >
                 <Globe className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* Right Multi-Column Links */}
+          {/* Right Multi-Column Links (Strictly Passenger-Focused) */}
           <div className="lg:col-span-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-6 text-xs">
             <div className="space-y-2.5">
-              <h4 className="font-bold text-amber-700 text-xs">Product</h4>
-              <ul className="space-y-2 text-slate-600">
+              <h4 className="font-bold text-amber-400 text-xs uppercase tracking-wider">Riders</h4>
+              <ul className="space-y-2 text-slate-400">
                 {[
-                  { label: 'For Riders', sec: 'ride' },
-                  { label: 'For Drivers', sec: 'drive' },
-                  { label: 'Own Your Own Car', sec: 'drive' },
-                  { label: 'Vehicle Finance', sec: 'drive' },
-                  { label: 'Safety & Live Selfie', sec: 'ride' },
-                  { label: 'Pricing', sec: 'ride' },
+                  { label: 'Book a Ride', sec: 'ride' },
+                  { label: 'HIKERS Bakkie', sec: 'vehicles' },
+                  { label: 'Vehicle Classes', sec: 'vehicles' },
+                  { label: 'Safety & Live Selfie', sec: 'vehicles' },
+                  { label: 'Transparent Pricing', sec: 'ride' },
                   { label: 'SA Coverage', sec: 'regions' },
                 ].map((item) => (
                   <li key={item.label}>
                     <button
                       type="button"
                       onClick={() => handleLinkAction(item.label, item.sec)}
-                      className="hover:text-slate-950 text-left transition"
+                      className="hover:text-white text-left transition"
                     >
                       {item.label}
                     </button>
@@ -188,12 +187,12 @@ export const PassengerFooter: React.FC<PassengerFooterProps> = ({
             </div>
 
             <div className="space-y-2.5">
-              <h4 className="font-bold text-amber-700 text-xs">Company</h4>
-              <ul className="space-y-2 text-slate-600">
+              <h4 className="font-bold text-amber-400 text-xs uppercase tracking-wider">Company</h4>
+              <ul className="space-y-2 text-slate-400">
                 {[
                   { label: 'About HIKERS', sec: 'regions' },
-                  { label: 'Pure Subscription', sec: 'drive' },
                   { label: 'Limpopo & Gauteng', sec: 'regions' },
+                  { label: '24/7 SOS Protection', sec: 'vehicles' },
                   { label: 'Support Desk', sec: 'support' },
                 ].map((item) => (
                   <li key={item.label}>
@@ -204,7 +203,7 @@ export const PassengerFooter: React.FC<PassengerFooterProps> = ({
                           ? window.open('https://wa.me/27765568165', '_blank')
                           : handleLinkAction(item.label, item.sec)
                       }
-                      className="hover:text-slate-950 text-left transition"
+                      className="hover:text-white text-left transition"
                     >
                       {item.label}
                     </button>
@@ -214,15 +213,15 @@ export const PassengerFooter: React.FC<PassengerFooterProps> = ({
             </div>
 
             <div className="space-y-2.5">
-              <h4 className="font-bold text-amber-700 text-xs">Legal</h4>
-              <ul className="space-y-2 text-slate-600">
+              <h4 className="font-bold text-amber-400 text-xs uppercase tracking-wider">Legal</h4>
+              <ul className="space-y-2 text-slate-400">
                 {['Privacy Policy', 'Terms of Service', 'Legal Compliance Statement'].map(
                   (label) => (
                     <li key={label}>
                       <button
                         type="button"
                         onClick={() => handleLinkAction(label)}
-                        className="hover:text-slate-950 text-left transition"
+                        className="hover:text-white text-left transition"
                       >
                         {label}
                       </button>
@@ -233,8 +232,8 @@ export const PassengerFooter: React.FC<PassengerFooterProps> = ({
             </div>
 
             <div className="space-y-2.5">
-              <h4 className="font-bold text-amber-700 text-xs">Policies</h4>
-              <ul className="space-y-2 text-slate-600">
+              <h4 className="font-bold text-amber-400 text-xs uppercase tracking-wider">Policies</h4>
+              <ul className="space-y-2 text-slate-400">
                 {[
                   'Terms of Service',
                   'Privacy Policy',
@@ -245,7 +244,7 @@ export const PassengerFooter: React.FC<PassengerFooterProps> = ({
                     <button
                       type="button"
                       onClick={() => handleLinkAction(label)}
-                      className="hover:text-slate-950 text-left transition"
+                      className="hover:text-white text-left transition"
                     >
                       {idx === 0 ? 'Terms & Conditions' : label}
                     </button>
@@ -255,19 +254,14 @@ export const PassengerFooter: React.FC<PassengerFooterProps> = ({
             </div>
 
             <div className="space-y-2.5">
-              <h4 className="font-bold text-amber-700 text-xs">Download</h4>
-              <ul className="space-y-2 text-slate-600">
-                {[
-                  'Rider (Google Play)',
-                  'Rider (App Store)',
-                  'Driver (Google Play)',
-                  'Driver (App Store)',
-                ].map((label) => (
+              <h4 className="font-bold text-amber-400 text-xs uppercase tracking-wider">Passenger App</h4>
+              <ul className="space-y-2 text-slate-400">
+                {['Rider (Google Play)', 'Rider (App Store)'].map((label) => (
                   <li key={label}>
                     <button
                       type="button"
                       onClick={() => handleLinkAction(label)}
-                      className="hover:text-slate-950 text-left transition"
+                      className="hover:text-white text-left transition"
                     >
                       {label}
                     </button>
@@ -279,14 +273,14 @@ export const PassengerFooter: React.FC<PassengerFooterProps> = ({
         </div>
 
         {/* Bottom Trust & Currency Strip */}
-        <div className="border-t border-slate-200 pt-6 space-y-4 text-center">
-          <p className="text-[11px] font-mono tracking-widest uppercase text-slate-500">
-            🇿🇦 PROUDLY BUILT IN SOUTH AFRICA &nbsp; • &nbsp; PURE SUBSCRIPTION MODEL &nbsp; • &nbsp; NO COMMISSION ON DRIVER EARNINGS
+        <div className="border-t border-slate-800/80 pt-6 space-y-4 text-center">
+          <p className="text-[11px] font-mono tracking-widest uppercase text-slate-400">
+            🇿🇦 PROUDLY BUILT IN SOUTH AFRICA &nbsp; • &nbsp; VERIFIED DRIVERS &nbsp; • &nbsp; 24/7 EMERGENCY SOS PROTECTION
           </p>
-          <div className="border-t border-slate-200 pt-4 text-xs text-slate-500">
+          <div className="border-t border-slate-800/80 pt-4 text-xs text-slate-500">
             All transactions are processed in South African Rand (ZAR).
           </div>
-          <div className="border-t border-slate-200 pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="border-t border-slate-800/80 pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
             <span>© 2026 HIKERS South Africa. All rights reserved.</span>
             <span>WhatsApp Support: 076 556 8165 • Email: support@hikers.co.za</span>
           </div>

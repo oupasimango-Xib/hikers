@@ -1,10 +1,27 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'auth_service.dart';
+
+class GpsFixResult {
+  final double? lat;
+  final double? lng;
+  final String? errorMessage;
+  final bool permissionDeniedForever;
+
+  const GpsFixResult({
+    this.lat,
+    this.lng,
+    this.errorMessage,
+    this.permissionDeniedForever = false,
+  });
+
+  bool get hasPosition => lat != null && lng != null;
+}
 
 class LiveDriverPin {
   final String driverId;
@@ -179,19 +196,19 @@ class LiveLocationService {
       LiveDriverPin(
         driverId: 'drv-3',
         driverName: 'Pieter van der Merwe',
-        vehiclePlate: 'CA 394-821',
+        vehiclePlate: 'GP 394-821',
         vehicleClass: 'xl',
-        lat: -33.9188,
-        lng: 18.4233,
+        lat: -25.9992,
+        lng: 28.1263,
         heading: 15,
       ),
       LiveDriverPin(
         driverId: 'drv-4',
         driverName: 'Nomsa Khumalo',
-        vehiclePlate: 'CA 712-441',
+        vehiclePlate: 'LP 712-441',
         vehicleClass: 'comfort',
-        lat: -33.9350,
-        lng: 18.4110,
+        lat: -23.8332,
+        lng: 30.1635,
         heading: 260,
       ),
       LiveDriverPin(
@@ -336,23 +353,77 @@ class LiveLocationService {
     });
   }
 
-  Future<(double, double)?> getCurrentGps() async {
-    if (_isWidgetTest) return null;
+  Future<GpsFixResult> getCurrentGpsDetailed() async {
+    if (_isWidgetTest) {
+      return const GpsFixResult(errorMessage: 'GPS disabled in test mode.');
+    }
     try {
+      if (!kIsWeb) {
+        final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+        if (!serviceEnabled) {
+          return const GpsFixResult(
+            errorMessage: 'Device Location Services are turned off. Please enable GPS.',
+          );
+        }
+      }
+
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) {
         perm = await Geolocator.requestPermission();
       }
-      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
-        return null;
+      if (perm == LocationPermission.deniedForever) {
+        return const GpsFixResult(
+          errorMessage: 'Location permission is permanently denied. Enable it in settings.',
+          permissionDeniedForever: true,
+        );
       }
-      final pos = await Geolocator.getCurrentPosition(
-        timeLimit: const Duration(seconds: 5),
-      );
-      return (pos.latitude, pos.longitude);
+      if (perm == LocationPermission.denied) {
+        return const GpsFixResult(
+          errorMessage: 'Location permission denied. Allow location access to detect pickup.',
+        );
+      }
+
+      // 1. Try high-accuracy GPS fix
+      try {
+        final pos = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 8),
+        );
+        return GpsFixResult(lat: pos.latitude, lng: pos.longitude);
+      } catch (_) {
+        // 2. Fallback to medium/network accuracy (reliable indoors & on desktop/web)
+        try {
+          final pos = await Geolocator.getCurrentPosition(
+            desiredAccuracy: LocationAccuracy.medium,
+            timeLimit: const Duration(seconds: 6),
+          );
+          return GpsFixResult(lat: pos.latitude, lng: pos.longitude);
+        } catch (_) {
+          // 3. Fallback to last known cached GPS fix on Android/iOS
+          if (!kIsWeb) {
+            final last = await Geolocator.getLastKnownPosition();
+            if (last != null) {
+              return GpsFixResult(lat: last.latitude, lng: last.longitude);
+            }
+          }
+          return const GpsFixResult(
+            errorMessage: 'GPS signal timed out. Check Location Services and try again.',
+          );
+        }
+      }
     } catch (_) {
-      return null;
+      return const GpsFixResult(
+        errorMessage: 'Unable to read GPS location on this device.',
+      );
     }
+  }
+
+  Future<(double, double)?> getCurrentGps() async {
+    final result = await getCurrentGpsDetailed();
+    if (result.hasPosition) {
+      return (result.lat!, result.lng!);
+    }
+    return null;
   }
 
   void _connectSocket({bool joinAdminRoom = false}) {

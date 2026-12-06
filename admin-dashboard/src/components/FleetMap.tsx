@@ -58,7 +58,7 @@ interface FleetMapProps {
   onOpenSosTab?: () => void;
 }
 
-type FleetRegion = 'all' | 'limpopo' | 'johannesburg' | 'pretoria' | 'coastal';
+type FleetRegion = 'all' | 'limpopo' | 'johannesburg' | 'pretoria' | 'other_sa';
 type MapDisplayMode = 'google' | 'street' | 'dark';
 
 const DARK_GOOGLE_MAP_STYLES = [
@@ -76,10 +76,10 @@ const REGION_CONFIGS: Record<
 > = {
   all: {
     label: 'All SA',
-    name: 'National SA Telemetry (LP • JHB • PTA • CPT)',
-    centerLat: -26.2041,
-    centerLng: 28.0473,
-    zoom: 11,
+    name: 'South Africa Telemetry (Limpopo • Johannesburg • Pretoria)',
+    centerLat: -25.45,
+    centerLng: 28.45,
+    zoom: 8,
   },
   limpopo: {
     label: 'Limpopo (LP)',
@@ -102,12 +102,12 @@ const REGION_CONFIGS: Record<
     centerLng: 28.2293,
     zoom: 12,
   },
-  coastal: {
+  other_sa: {
     label: 'Other SA',
-    name: 'Cape Town / Durban & Coastal Hubs',
-    centerLat: -33.9249,
-    centerLng: 18.4241,
-    zoom: 12,
+    name: 'Midrand & National South Africa Hubs',
+    centerLat: -25.9992,
+    centerLng: 28.1263,
+    zoom: 11,
   },
 };
 
@@ -127,7 +127,7 @@ function driverInRegion(d: DriverMarker, region: FleetRegion): boolean {
   if (region === 'johannesburg') {
     return (d.vehiclePlate.startsWith('GP') && d.lat <= -25.95) || (d.lat <= -25.95 && d.lat > -27.5);
   }
-  return d.vehiclePlate.startsWith('CA') || d.lat <= -27.5;
+  return d.lat <= -25.9 && d.lat >= -26.08;
 }
 
 function getDriverColor(driver: DriverMarker): string {
@@ -751,11 +751,11 @@ export const FleetMap: React.FC<FleetMapProps> = ({
   const googleEmbedUrl = `https://maps.google.com/maps?q=${focusTarget.lat},${focusTarget.lng}&z=${focusTarget.zoom}&output=embed`;
 
   return (
-    <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden flex flex-col h-[680px] shadow-2xl relative">
+    <div className="bg-[#111C2E] rounded-xl border border-[#1E2D44] overflow-hidden flex flex-col h-[680px] shadow-2xl relative">
       {/* Top Map Controls */}
-      <div className="p-3.5 border-b border-slate-800 bg-slate-900/95 backdrop-blur flex flex-wrap items-center justify-between gap-2 z-20">
+      <div className="p-3.5 border-b border-[#1E2D44] bg-[#0E1726]/95 backdrop-blur flex flex-wrap items-center justify-between gap-2 z-20">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <div className="flex flex-wrap bg-slate-800 p-1 rounded-lg border border-slate-700 gap-1">
+          <div className="flex flex-wrap bg-[#0B1320] p-1 rounded-lg border border-[#1E2D44] gap-1">
             {(Object.keys(REGION_CONFIGS) as FleetRegion[]).map((key) => (
               <button
                 key={key}
@@ -763,7 +763,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
                 onClick={() => setActiveRegion(key)}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
                   activeRegion === key
-                    ? 'bg-amber-500 text-slate-950 shadow'
+                    ? 'bg-amber-500 text-[#0B1320] shadow'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >

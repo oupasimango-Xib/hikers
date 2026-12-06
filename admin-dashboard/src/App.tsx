@@ -44,11 +44,11 @@ const initialDrivers: DriverMarker[] = [
     id: 'drv-3',
     name: 'Pieter van der Merwe',
     vehicleMake: 'Toyota',
-    vehicleModel: 'Rumion 7-Seater',
-    vehiclePlate: 'CA 394-821',
+    vehicleModel: 'Rumion 7-Seater (Midrand GP)',
+    vehiclePlate: 'GP 394-821',
     vehicleClass: 'xl',
-    lat: -33.9188,
-    lng: 18.4233,
+    lat: -25.9992,
+    lng: 28.1263,
     isOnline: true,
     status: 'idle',
   },
@@ -56,11 +56,11 @@ const initialDrivers: DriverMarker[] = [
     id: 'drv-4',
     name: 'Nomsa Khumalo',
     vehicleMake: 'Volkswagen',
-    vehicleModel: 'Polo Sedan',
-    vehiclePlate: 'CA 712-441',
+    vehicleModel: 'Polo Sedan (Tzaneen LP)',
+    vehiclePlate: 'LP 712-441',
     vehicleClass: 'comfort',
-    lat: -33.9350,
-    lng: 18.4110,
+    lat: -23.8332,
+    lng: 30.1635,
     isOnline: true,
     status: 'idle',
   },
@@ -261,12 +261,12 @@ const initialRides: RideMonitorItem[] = [
     id: 'ride-903c',
     passengerName: 'Amina Patel',
     driverName: undefined,
-    originAddress: 'V&A Waterfront, Cape Town',
-    destAddress: 'Camps Bay Beach, Cape Town',
-    originLat: -33.9036,
-    originLng: 18.4205,
-    destLat: -33.9508,
-    destLng: 18.3782,
+    originAddress: 'Mall of Africa, Midrand, GP',
+    destAddress: 'Centurion Gautrain Station, PTA',
+    originLat: -26.0148,
+    originLng: 28.1074,
+    destLat: -25.8515,
+    destLng: 28.1897,
     fareZar: 110.0,
     vehicleClass: 'comfort',
     status: 'pending',
@@ -503,9 +503,13 @@ export default function App() {
               destLat: r.destLat !== undefined ? Number(r.destLat) : undefined,
               destLng: r.destLng !== undefined ? Number(r.destLng) : undefined,
               fareZar: Number(r.fare || 0),
+              distanceKm: r.distanceKm !== undefined ? Number(r.distanceKm) : undefined,
               vehicleClass: r.vehicleClass || 'standard',
               status: r.status,
               paymentMethod: r.paymentMethod || 'cash',
+              paymentStatus: r.paymentStatus,
+              pickupPhotoUrl: r.pickupPhotoUrl || undefined,
+              cancellationReason: r.cancellationReason || undefined,
               createdAt: r.createdAt || new Date().toISOString(),
             })),
           );
@@ -611,9 +615,13 @@ export default function App() {
         destLat: r.destLat !== undefined ? Number(r.destLat) : undefined,
         destLng: r.destLng !== undefined ? Number(r.destLng) : undefined,
         fareZar: Number(r.fare || 0),
+        distanceKm: r.distanceKm !== undefined ? Number(r.distanceKm) : undefined,
         vehicleClass: r.vehicleClass || 'standard',
         status: r.status || 'pending',
         paymentMethod: r.paymentMethod || 'cash',
+        paymentStatus: r.paymentStatus,
+        pickupPhotoUrl: r.pickupPhotoUrl || undefined,
+        cancellationReason: r.cancellationReason || undefined,
         createdAt: r.createdAt || new Date().toISOString(),
       };
       setRides((prev) => [item, ...prev.filter((existing) => existing.id !== item.id)]);
@@ -636,9 +644,14 @@ export default function App() {
           destLat: r.destLat !== undefined ? Number(r.destLat) : prev[idx]?.destLat,
           destLng: r.destLng !== undefined ? Number(r.destLng) : prev[idx]?.destLng,
           fareZar: Number(r.fare ?? prev[idx]?.fareZar ?? 0),
+          distanceKm:
+            r.distanceKm !== undefined ? Number(r.distanceKm) : prev[idx]?.distanceKm,
           vehicleClass: r.vehicleClass || prev[idx]?.vehicleClass || 'standard',
           status: r.status,
           paymentMethod: r.paymentMethod || prev[idx]?.paymentMethod || 'cash',
+          paymentStatus: r.paymentStatus || prev[idx]?.paymentStatus,
+          pickupPhotoUrl: r.pickupPhotoUrl || prev[idx]?.pickupPhotoUrl,
+          cancellationReason: r.cancellationReason || prev[idx]?.cancellationReason,
           createdAt: r.createdAt || prev[idx]?.createdAt || new Date().toISOString(),
         };
         if (idx >= 0) {
@@ -957,10 +970,10 @@ export default function App() {
     });
     const denom = Math.max(1, sums.jhb + sums.lp + sums.pta + sums.other);
     return [
-      { label: 'Johannesburg Metro (GP)', zar: sums.jhb, pct: Math.round((sums.jhb / denom) * 100), color: 'bg-amber-500' },
-      { label: 'Limpopo (Polokwane / Turfloop / Vhembe)', zar: sums.lp, pct: Math.round((sums.lp / denom) * 100), color: 'bg-emerald-500' },
-      { label: 'Pretoria / Tshwane (PTA)', zar: sums.pta, pct: Math.round((sums.pta / denom) * 100), color: 'bg-blue-500' },
-      { label: 'Other SA (CPT / DBN / National)', zar: sums.other, pct: Math.round((sums.other / denom) * 100), color: 'bg-purple-500' },
+      { label: 'Johannesburg Metro (GP)', zar: sums.jhb, pct: Math.round((sums.jhb / denom) * 100), color: 'bg-amber-400' },
+      { label: 'Limpopo (Polokwane / Turfloop / Vhembe)', zar: sums.lp, pct: Math.round((sums.lp / denom) * 100), color: 'bg-emerald-400' },
+      { label: 'Pretoria / Tshwane (PTA)', zar: sums.pta, pct: Math.round((sums.pta / denom) * 100), color: 'bg-indigo-400' },
+      { label: 'Other South Africa', zar: sums.other, pct: Math.round((sums.other / denom) * 100), color: 'bg-slate-400' },
     ];
   })();
 
@@ -976,12 +989,12 @@ export default function App() {
     return [
       { label: 'Ozow Instant EFT', count: counts.ozow, pct: Math.round((counts.ozow / denom) * 100), color: 'bg-emerald-400' },
       { label: 'Cash to Verified Driver', count: counts.cash, pct: Math.round((counts.cash / denom) * 100), color: 'bg-amber-400' },
-      { label: 'Peach Card Checkout', count: counts.peach, pct: Math.round((counts.peach / denom) * 100), color: 'bg-blue-400' },
+      { label: 'Peach Card Checkout', count: counts.peach, pct: Math.round((counts.peach / denom) * 100), color: 'bg-indigo-400' },
     ];
   })();
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#0B1320] flex flex-col font-sans">
       <Header
         onlineDriversCount={drivers.filter((d) => d.isOnline).length}
         activeTripsCount={rides.filter((r) => r.status === 'in_progress').length}
@@ -1140,17 +1153,17 @@ export default function App() {
 
           {currentTab === 'analytics' && (
             <div className="space-y-6">
-              <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-5">
+              <div className="bg-[#111C2E] p-6 rounded-xl border border-[#1E2D44] space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h3 className="font-bold text-slate-100 text-lg">South Africa Ride Volumes &amp; Pure-Subscription Revenue</h3>
                     <p className="text-xs text-slate-400">
-                      Live figures computed across Limpopo, Johannesburg, Pretoria &amp; Coastal SA (100% fares to drivers • 0% commission)
+                      Live figures computed across Limpopo, Gauteng (Johannesburg &amp; Pretoria) &amp; South Africa (100% fares to drivers • 0% commission)
                     </p>
                   </div>
                   <button
                     onClick={handleExportCsv}
-                    className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow"
+                    className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#0B1320] font-bold text-xs flex items-center gap-1.5 shadow"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Export Ops Report CSV</span>
@@ -1158,23 +1171,23 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="p-4 bg-slate-950 rounded-lg border border-slate-800">
+                  <div className="p-4 bg-[#0B1320] rounded-lg border border-[#1E2D44]">
                     <p className="text-xs text-slate-400">Bakkie Utility Bookings</p>
                     <p className="text-xl font-bold text-amber-400 font-mono mt-1">
                       R{bakkieRevenueZar.toLocaleString('en-ZA', { minimumFractionDigits: 2 })}
                     </p>
                     <p className="text-[11px] text-slate-500 mt-1">Furniture, hardware &amp; utility loads</p>
                   </div>
-                  <div className="p-4 bg-slate-950 rounded-lg border border-slate-800">
+                  <div className="p-4 bg-[#0B1320] rounded-lg border border-[#1E2D44]">
                     <p className="text-xs text-slate-400">Standard, Comfort &amp; XL Commutes</p>
                     <p className="text-xl font-bold text-emerald-400 font-mono mt-1">
                       R{passengerTripsRevenueZar.toLocaleString('en-ZA', { minimumFractionDigits: 2 })}
                     </p>
                     <p className="text-[11px] text-slate-500 mt-1">100% settled directly to verified drivers</p>
                   </div>
-                  <div className="p-4 bg-slate-950 rounded-lg border border-slate-800">
+                  <div className="p-4 bg-[#0B1320] rounded-lg border border-[#1E2D44]">
                     <p className="text-xs text-slate-400">Pure-Subscription MRR (Platform)</p>
-                    <p className="text-xl font-bold text-blue-400 font-mono mt-1">
+                    <p className="text-xl font-bold text-indigo-300 font-mono mt-1">
                       R{subscriptionMrrZar.toLocaleString('en-ZA', { minimumFractionDigits: 2 })}
                     </p>
                     <p className="text-[11px] text-slate-500 mt-1">
@@ -1184,7 +1197,7 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
-                  <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
+                  <div className="p-4 bg-[#0B1320] rounded-xl border border-[#1E2D44] space-y-3">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
                       Regional Demand Share (Live Trips)
                     </h4>
@@ -1203,7 +1216,7 @@ export default function App() {
                     ))}
                   </div>
 
-                  <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
+                  <div className="p-4 bg-[#0B1320] rounded-xl border border-[#1E2D44] space-y-3">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
                       Payment Channel Split (Live Trips)
                     </h4>
@@ -1220,6 +1233,49 @@ export default function App() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                </div>
+
+                {/* Vehicle Class Rate Card & Priority SA Hubs */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
+                  <div className="p-4 bg-[#0B1320] rounded-xl border border-[#1E2D44] space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      Active Vehicle Class Tariffs (ZAR Base)
+                    </h4>
+                    <div className="grid grid-cols-2 gap-2.5 text-xs">
+                      {[
+                        { name: 'Standard', desc: 'Polo / Corolla Quest', fare: 'from R48' },
+                        { name: 'Comfort', desc: 'Extra legroom & AC', fare: 'from R65' },
+                        { name: 'HIKERS XL', desc: '6-seater & luggage', fare: 'from R82' },
+                        { name: 'HIKERS Bakkie', desc: 'Hilux / D-Max Cargo', fare: 'from R95' },
+                      ].map((v) => (
+                        <div key={v.name} className="p-3 rounded-lg bg-[#111C2E] border border-[#1E2D44]">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-100">{v.name}</span>
+                            <span className="font-mono font-bold text-amber-400">{v.fare}</span>
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-0.5">{v.desc}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="p-4 bg-[#0B1320] rounded-xl border border-[#1E2D44] space-y-3">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                      Priority Dispatch Hubs (South Africa)
+                    </h4>
+                    <div className="space-y-2 text-xs">
+                      {[
+                        { region: 'Limpopo (LP)', hubs: 'Polokwane CBD, Mall of the North, Mankweng (UL), Thohoyandou, Tzaneen' },
+                        { region: 'Johannesburg (GP)', hubs: 'Sandton Gautrain, Rosebank, O.R. Tambo Airport, Braamfontein, Soweto' },
+                        { region: 'Pretoria (PTA)', hubs: 'Hatfield Gautrain, Menlyn Maine, Pretoria CBD, Centurion Mall, Soshanguve' },
+                      ].map((h) => (
+                        <div key={h.region} className="p-2.5 rounded-lg bg-[#111C2E] border border-[#1E2D44]">
+                          <p className="font-bold text-slate-100">{h.region}</p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">{h.hubs}</p>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>

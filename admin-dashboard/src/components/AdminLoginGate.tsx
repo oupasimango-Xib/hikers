@@ -175,9 +175,9 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onLoginSuccess }
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
-      {/* Enterprise Fleet Portal Header (Uber Fleet / Bolt Business inspired) */}
-      <header className="sticky top-0 z-40 bg-slate-950/90 backdrop-blur border-b border-slate-800/80">
+    <div className="min-h-screen bg-[#0B1320] text-slate-100 flex flex-col font-sans">
+      {/* Enterprise Fleet Portal Header */}
+      <header className="sticky top-0 z-40 bg-[#0B1320]/95 backdrop-blur border-b border-[#1E2D44]">
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <img
@@ -252,9 +252,9 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onLoginSuccess }
               </h1>
 
               <p className="text-sm sm:text-base text-slate-300 max-w-2xl leading-relaxed">
-                Built for HIKERS operations teams across <strong className="text-white">Limpopo</strong>,{' '}
-                <strong className="text-white">Johannesburg</strong>, <strong className="text-white">Pretoria</strong>,
-                and coastal metros. Track moving vehicles live, verify SA ID &amp; PrDP documents, manage driver
+                Built for HIKERS South Africa operations teams across <strong className="text-white">Limpopo</strong> and{' '}
+                <strong className="text-white">Gauteng (Johannesburg &amp; Pretoria)</strong>, with nationwide South
+                African coverage. Track moving vehicles live, verify SA ID &amp; PrDP documents, manage driver
                 subscriptions, and respond to emergency SOS beacons in one command center.
               </p>
 
@@ -589,7 +589,7 @@ export const AdminLoginGate: React.FC<AdminLoginGateProps> = ({ onLoginSuccess }
                   <li>Thohoyandou &amp; Tzaneen (LP)</li>
                   <li>Johannesburg &amp; Sandton (GP)</li>
                   <li>Pretoria / Tshwane (PTA)</li>
-                  <li>Cape Town &amp; Durban (SA)</li>
+                  <li>Midrand &amp; All South Africa</li>
                 </ul>
               </div>
 

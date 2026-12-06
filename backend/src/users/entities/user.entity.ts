@@ -92,7 +92,7 @@ export class User {
   vehicleModel: string; // e.g. Corolla Quest or Hilux Bakkie
 
   @Column({ type: 'varchar', length: 20, nullable: true })
-  vehiclePlate: string; // e.g. CA 123-456 or GP 789
+  vehiclePlate: string; // e.g. LP 123-456 or GP 789-012
 
   @Column({ type: 'varchar', length: 50, nullable: true })
   vehicleColor: string;

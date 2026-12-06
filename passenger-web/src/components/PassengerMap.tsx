@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { Plus, Minus, Navigation, Car, MapPin, Flag, KeyRound, LocateFixed } from 'lucide-react';
+import { Plus, Minus, Navigation, Car, MapPin, Flag, LocateFixed } from 'lucide-react';
 import {
   getGoogleMapsApiKey,
   loadGoogleMapsApi,
-  saveGoogleMapsApiKey,
 } from '../utils/googleMapsLoader';
 
 const API_BASE = 'http://localhost:4000';
@@ -34,6 +33,8 @@ interface PassengerMapProps {
   driverPlate?: string;
   rideStatus: 'idle' | 'matching' | 'en_route' | 'rating';
   onUseCurrentLocation?: (lat: number, lng: number) => void;
+  onRequestDetectLocation?: () => void;
+  locatingGps?: boolean;
 }
 
 const REGION_LANDMARKS: Record<
@@ -95,16 +96,16 @@ const REGION_LANDMARKS: Record<
   },
   'Other SA': {
     centerTitle: 'SOUTH AFRICA NATIONAL',
-    highways: ['N1', 'N2', 'N3', 'M3'],
+    highways: ['N1', 'N4', 'R21', 'R71'],
     landmarks: [
-      { name: 'V&A Waterfront CPT', x: 24, y: 40 },
-      { name: 'Cape Town CBD', x: 34, y: 56 },
-      { name: 'Durban Umhlanga', x: 74, y: 44 },
-      { name: 'King Shaka Airport', x: 80, y: 24 },
+      { name: 'Mall of Africa Midrand', x: 34, y: 42 },
+      { name: 'Mokopane Hub (LP)', x: 46, y: 24 },
+      { name: 'Rustenburg CBD', x: 22, y: 56 },
+      { name: 'Mbombela / Nelspruit', x: 78, y: 48 },
     ],
     parks: [
-      { name: 'Green Point Park', x: 18, y: 30 },
-      { name: 'Kirstenbosch', x: 32, y: 74 },
+      { name: 'Waterfall Park', x: 30, y: 34 },
+      { name: 'N1 Corridor Hub', x: 54, y: 66 },
     ],
   },
 };
@@ -173,11 +174,11 @@ export const PassengerMap: React.FC<PassengerMapProps> = ({
   driverPlate,
   rideStatus,
   onUseCurrentLocation,
+  onRequestDetectLocation,
+  locatingGps = false,
 }) => {
   const [zoom, setZoom] = useState<number>(1);
-  const [apiKey, setApiKey] = useState<string>(() => getGoogleMapsApiKey());
-  const [showKeyPrompt, setShowKeyPrompt] = useState(false);
-  const [keyDraft, setKeyDraft] = useState(apiKey);
+  const [apiKey] = useState<string>(() => getGoogleMapsApiKey());
   const [mapsSdkReady, setMapsSdkReady] = useState(false);
   const [mapsSdkError, setMapsSdkError] = useState<string | null>(null);
   const [fallbackMode, setFallbackMode] = useState<'embed' | 'radar'>('embed');
@@ -397,6 +398,10 @@ export const PassengerMap: React.FC<PassengerMapProps> = ({
   }, [mapsSdkReady, liveDrivers]);
 
   const handleUseMyGps = () => {
+    if (onRequestDetectLocation) {
+      onRequestDetectLocation();
+      return;
+    }
     if (!navigator.geolocation) return;
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
@@ -411,19 +416,12 @@ export const PassengerMap: React.FC<PassengerMapProps> = ({
         }
       },
       () => setLocating(false),
-      { enableHighAccuracy: true, timeout: 6000 },
+      { enableHighAccuracy: true, timeout: 7000 },
     );
   };
 
-  const handleSaveApiKey = (e: React.FormEvent) => {
-    e.preventDefault();
-    saveGoogleMapsApiKey(keyDraft);
-    setApiKey(keyDraft.trim());
-    setShowKeyPrompt(false);
-  };
-
   const googleDirectionsUrl = `https://www.google.com/maps/dir/?api=1&origin=${originLat},${originLng}&destination=${destLat},${destLng}&travelmode=driving`;
-  const googleEmbedUrl = `https://maps.google.com/maps?q=${originLat},${originLng}&z=13&output=embed`;
+  const googleEmbedUrl = `https://maps.google.com/maps?saddr=${originLat},${originLng}&daddr=${destLat},${destLng}&output=embed`;
 
   // Map simulated telemetry pins to radar viewport
   const toPercent = (lat: number, lng: number) => {
@@ -567,25 +565,16 @@ export const PassengerMap: React.FC<PassengerMapProps> = ({
             <button
               type="button"
               onClick={() => setFallbackMode((m) => (m === 'embed' ? 'radar' : 'embed'))}
-              className="bg-white/95 backdrop-blur px-2.5 py-1.5 rounded-xl border border-slate-200 shadow-sm text-[11px] font-bold text-slate-800 hover:bg-slate-100"
+              className="bg-white/95 backdrop-blur px-3 py-1.5 rounded-xl border border-slate-200 shadow-sm text-[11px] font-bold text-[#0B1320] hover:bg-slate-50 transition"
             >
-              {fallbackMode === 'embed' ? 'Show Live Cars Overlay' : 'Show Google Map'}
+              {fallbackMode === 'embed' ? 'Show Live Cars Overlay' : 'Show Street Map'}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setShowKeyPrompt((v) => !v)}
-            title="Configure Google Maps JavaScript API Key"
-            className="bg-slate-950/90 text-amber-400 px-2.5 py-1.5 rounded-xl border border-slate-700 shadow-sm text-[11px] font-bold flex items-center gap-1 hover:bg-slate-900"
-          >
-            <KeyRound className="w-3 h-3" />
-            <span>{mapsSdkReady ? 'Maps Key Active' : 'Google Maps Key'}</span>
-          </button>
         </div>
       </div>
 
       {rideStatus === 'en_route' && driverName && (
-        <div className="absolute top-14 left-3 pointer-events-auto bg-slate-950 text-white px-3 py-1.5 rounded-xl border border-amber-500/40 shadow-md text-xs flex items-center gap-2">
+        <div className="absolute top-14 left-3 pointer-events-auto bg-[#0B1320] text-white px-3.5 py-2 rounded-xl border border-amber-500/40 shadow-lg text-xs flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
           <span className="font-bold">{driverName} en route</span>
           <span className="font-mono text-amber-400">{driverPlate}</span>
@@ -597,53 +586,17 @@ export const PassengerMap: React.FC<PassengerMapProps> = ({
         </div>
       )}
 
-      {/* Optional Google Maps Key Drawer */}
-      {showKeyPrompt && (
-        <form
-          onSubmit={handleSaveApiKey}
-          className="absolute top-14 right-3 z-30 w-80 max-w-[90%] bg-slate-950 text-white p-3.5 rounded-xl border border-slate-700 shadow-2xl space-y-2 text-xs"
-        >
-          <p className="font-bold text-amber-400">Enable Full Google Maps SDK</p>
-          <p className="text-[11px] text-slate-300">
-            Paste a Google Maps JavaScript API key (or set <code className="text-amber-300">VITE_GOOGLE_MAPS_API_KEY</code> in <code className="text-amber-300">.env</code>) for native moving markers &amp; turn-by-turn routes.
-          </p>
-          {mapsSdkError && <p className="text-[11px] text-rose-400">{mapsSdkError}</p>}
-          <input
-            type="text"
-            value={keyDraft}
-            onChange={(e) => setKeyDraft(e.target.value)}
-            placeholder="AIzaSy..."
-            className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white"
-          />
-          <div className="flex gap-2 justify-end">
-            <button
-              type="button"
-              onClick={() => setShowKeyPrompt(false)}
-              className="px-2.5 py-1 rounded bg-slate-800 text-slate-300"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-3 py-1 rounded bg-amber-500 text-slate-950 font-bold"
-            >
-              Save Key
-            </button>
-          </div>
-        </form>
-      )}
-
       {/* Bottom Left GPS + Open Google Maps Directions */}
       <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur px-3 py-1.5 rounded-lg border border-slate-200 shadow-sm text-[11px] text-slate-600 flex items-center gap-2.5">
-        {onUseCurrentLocation && (
+        {(onRequestDetectLocation || onUseCurrentLocation) && (
           <button
             type="button"
             onClick={handleUseMyGps}
-            disabled={locating}
+            disabled={locating || locatingGps}
             className="text-amber-600 hover:text-amber-700 font-bold flex items-center gap-1"
           >
             <LocateFixed className="w-3.5 h-3.5" />
-            <span>{locating ? 'Locating...' : 'My GPS'}</span>
+            <span>{locating || locatingGps ? 'Detecting...' : 'My Location'}</span>
           </button>
         )}
         <span className="font-mono">

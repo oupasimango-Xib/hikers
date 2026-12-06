@@ -56,12 +56,12 @@ export const DriverVerificationQueue: React.FC<DriverVerificationQueueProps> = (
   });
 
   return (
-    <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden shadow-xl">
-      <div className="p-5 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="bg-[#111C2E] rounded-xl border border-[#1E2D44] overflow-hidden shadow-xl">
+      <div className="p-5 border-b border-[#1E2D44] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h3 className="font-bold text-slate-100 text-base flex items-center gap-2">
             <Shield className="w-5 h-5 text-amber-400" />
-            <span>Driver PrDP Compliance & Onboarding Queue</span>
+            <span>Driver PrDP Compliance &amp; Onboarding Queue</span>
           </h3>
           <p className="text-xs text-slate-400 mt-1">
             Inspect uploaded Selfie, SA ID / PrDP, and Vehicle photos before granting dispatch access
@@ -77,18 +77,18 @@ export const DriverVerificationQueue: React.FC<DriverVerificationQueueProps> = (
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search driver, plate, SA ID..."
-              className="bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 w-52"
+              className="bg-[#0B1320] border border-[#1E2D44] rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 w-52"
             />
           </div>
 
-          <div className="flex bg-slate-800 p-1 rounded-lg border border-slate-700 text-xs">
+          <div className="flex bg-[#0B1320] p-1 rounded-lg border border-[#1E2D44] text-xs">
             {(['submitted', 'verified', 'rejected', 'all'] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setFilter(tab)}
                 className={`px-3 py-1 font-semibold rounded-md capitalize transition-all ${
                   filter === tab
-                    ? 'bg-amber-500 text-slate-950 shadow'
+                    ? 'bg-amber-500 text-[#0B1320] shadow'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -177,10 +177,10 @@ export const DriverVerificationQueue: React.FC<DriverVerificationQueueProps> = (
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                         driver.verificationStatus === 'verified'
-                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                          ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
                           : driver.verificationStatus === 'rejected'
-                          ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                          : 'bg-amber-500/20 text-amber-300 border border-amber-500/30 animate-pulse'
+                          ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                          : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
                       }`}
                     >
                       {driver.verificationStatus}

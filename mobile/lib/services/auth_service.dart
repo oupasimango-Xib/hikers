@@ -416,10 +416,10 @@ class AuthService {
       'role': 'driver',
       'verificationStatus': 'verified',
       'licenseNumber': 'ZA-DL-651239-C',
-      'prdpNumber': 'PRDP-WC-2025-102',
+      'prdpNumber': 'PRDP-GP-2025-102',
       'vehicleMake': 'Toyota',
-      'vehicleModel': 'Rumion 7-Seater',
-      'vehiclePlate': 'CA 394-821',
+      'vehicleModel': 'Rumion 7-Seater (Midrand GP)',
+      'vehiclePlate': 'GP 394-821',
       'vehicleColor': 'Metallic Grey',
       'vehicleClass': 'xl',
       'subscriptionPlan': 'monthly_pro',
@@ -438,10 +438,10 @@ class AuthService {
       'role': 'driver',
       'verificationStatus': 'verified',
       'licenseNumber': 'ZA-DL-918234-A',
-      'prdpNumber': 'PRDP-WC-2026-215',
+      'prdpNumber': 'PRDP-LP-2026-215',
       'vehicleMake': 'Volkswagen',
-      'vehicleModel': 'Polo Sedan',
-      'vehiclePlate': 'CA 712-441',
+      'vehicleModel': 'Polo Sedan (Tzaneen LP)',
+      'vehiclePlate': 'LP 712-441',
       'vehicleColor': 'Deep Blue',
       'vehicleClass': 'comfort',
       'subscriptionPlan': 'monthly_pro',
@@ -1427,17 +1427,17 @@ class AuthService {
       ),
       TripRecord(
         id: 'ride-903c',
-        routeLabel: 'V&A Waterfront, Cape Town -> Camps Bay Beach, Cape Town',
+        routeLabel: 'Mall of Africa, Midrand, GP -> Centurion Gautrain, PTA',
         vehicleClass: 'comfort',
         paymentMethod: 'peach',
         fareZar: 110.0,
         counterpartName: 'Amina Patel • Assigning...',
         status: 'PENDING',
         timestamp: DateTime.now().subtract(const Duration(minutes: 3)).toIso8601String(),
-        originLat: -33.9036,
-        originLng: 18.4205,
-        destLat: -33.9508,
-        destLng: 18.3782,
+        originLat: -26.0148,
+        originLng: 28.1074,
+        destLat: -25.8515,
+        destLng: 28.1897,
       ),
     ];
     return [...savedTrips, ...seedAdminRides];
@@ -1699,8 +1699,8 @@ class SaRouteOption {
         return -25.7461;
       case 'pta-soshanguve':
         return -25.5177;
-      case 'sa-cpt-waterfront':
-        return -33.9036;
+      case 'sa-midrand-centurion':
+        return -26.0148;
       case 'sa-dbn-umhlanga':
         return -29.7276;
       default:
@@ -1730,8 +1730,8 @@ class SaRouteOption {
         return 28.1881;
       case 'pta-soshanguve':
         return 28.1003;
-      case 'sa-cpt-waterfront':
-        return 18.4205;
+      case 'sa-midrand-centurion':
+        return 28.1074;
       case 'sa-dbn-umhlanga':
         return 31.0825;
       default:
@@ -1761,8 +1761,8 @@ class SaRouteOption {
         return -25.8603;
       case 'pta-soshanguve':
         return -25.6730;
-      case 'sa-cpt-waterfront':
-        return -33.9249;
+      case 'sa-midrand-centurion':
+        return -25.8515;
       case 'sa-dbn-umhlanga':
         return -29.6144;
       default:
@@ -1792,8 +1792,8 @@ class SaRouteOption {
         return 28.1894;
       case 'pta-soshanguve':
         return 28.1112;
-      case 'sa-cpt-waterfront':
-        return 18.4241;
+      case 'sa-midrand-centurion':
+        return 28.1897;
       case 'sa-dbn-umhlanga':
         return 31.1197;
       default:
@@ -1883,11 +1883,11 @@ class SaServiceRegions {
       distanceKm: 21.0,
     ),
     SaRouteOption(
-      id: 'sa-cpt-waterfront',
+      id: 'sa-midrand-centurion',
       region: 'Other SA',
-      origin: 'V&A Waterfront',
-      dest: 'Cape Town CBD',
-      distanceKm: 3.1,
+      origin: 'Mall of Africa Midrand',
+      dest: 'Centurion Gautrain',
+      distanceKm: 16.5,
     ),
     SaRouteOption(
       id: 'sa-dbn-umhlanga',
@@ -1924,8 +1924,8 @@ class SaServiceRegions {
         return {
           'name': 'Pieter van der Merwe',
           'vehicle': 'Toyota Rumion',
-          'plate': 'CA 394-821',
-          'hub': 'National Dispatch',
+          'plate': 'GP 394-821',
+          'hub': 'South Africa Dispatch',
         };
       default:
         return {

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Navigation, Clock, ArrowRight, Search, MapPin, Ban } from 'lucide-react';
+import { Navigation, Clock, ArrowRight, Search, MapPin, Ban, Camera, X } from 'lucide-react';
 
 export interface RideMonitorItem {
   id: string;
@@ -13,9 +13,13 @@ export interface RideMonitorItem {
   destLat?: number;
   destLng?: number;
   fareZar: number;
+  distanceKm?: number;
   vehicleClass: string;
   status: string;
   paymentMethod: string;
+  paymentStatus?: string;
+  pickupPhotoUrl?: string;
+  cancellationReason?: string;
   createdAt: string;
 }
 
@@ -34,6 +38,7 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({
     'all' | 'in_progress' | 'driver_arriving' | 'pending' | 'completed' | 'cancelled'
   >('all');
   const [query, setQuery] = useState('');
+  const [inspectedRide, setInspectedRide] = useState<RideMonitorItem | null>(null);
 
   const filteredRides = rides.filter((ride) => {
     if (statusFilter !== 'all' && ride.status !== statusFilter) return false;
@@ -46,48 +51,49 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({
       ride.destAddress.toLowerCase().includes(q)
     );
   });
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'in_progress':
         return (
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-blue-500/20 text-blue-400 border border-blue-500/30 flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-ping" />
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
             In Progress
           </span>
         );
       case 'driver_arriving':
         return (
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30">
             Driver Arriving
           </span>
         );
       case 'matched':
         return (
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-500/20 text-purple-300 border border-purple-500/30">
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
             Matched
           </span>
         );
       case 'pending':
         return (
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-yellow-500/20 text-yellow-300 border border-yellow-500/30 animate-pulse">
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30">
             Pending Dispatch
           </span>
         );
       case 'completed':
         return (
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
             Completed
           </span>
         );
       case 'cancelled':
         return (
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-500/20 text-rose-400 border border-rose-500/30">
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-500/15 text-rose-300 border border-rose-500/30">
             Cancelled
           </span>
         );
       default:
         return (
-          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-700 text-slate-300">
+          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-800 text-slate-300 border border-slate-700">
             {status}
           </span>
         );
@@ -95,14 +101,16 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({
   };
 
   return (
-    <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden shadow-xl">
-      <div className="p-5 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="bg-[#111C2E] rounded-xl border border-[#1E2D44] overflow-hidden shadow-xl">
+      <div className="p-5 border-b border-[#1E2D44] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h3 className="font-bold text-slate-100 text-base flex items-center gap-2">
             <Navigation className="w-5 h-5 text-amber-400" />
-            <span>Real-time Trip Dispatch Stream</span>
+            <span>Real-Time Trip Dispatch Stream</span>
           </h3>
-          <p className="text-xs text-slate-400 mt-0.5">Live monitoring across Limpopo, Johannesburg, Pretoria & National SA</p>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Live trip telemetry, pickup identification photos, payment channels &amp; dispatch overrides
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative">
@@ -112,10 +120,10 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter route, rider, driver..."
-              className="bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 w-48"
+              className="bg-[#0B1320] border border-[#1E2D44] rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 w-48"
             />
           </div>
-          <div className="flex flex-wrap bg-slate-800 p-1 rounded-lg border border-slate-700 text-[11px]">
+          <div className="flex flex-wrap bg-[#0B1320] p-1 rounded-lg border border-[#1E2D44] text-[11px]">
             {(
               [
                 { id: 'all', label: 'All' },
@@ -129,70 +137,127 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({
               <button
                 key={f.id}
                 onClick={() => setStatusFilter(f.id)}
-                className={`px-2.5 py-1 rounded font-semibold ${
-                  statusFilter === f.id ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                className={`px-2.5 py-1 rounded font-semibold transition ${
+                  statusFilter === f.id
+                    ? 'bg-amber-500 text-[#0B1320]'
+                    : 'text-slate-400 hover:text-white'
                 }`}
               >
                 {f.label}
               </button>
             ))}
           </div>
-          <span className="text-xs text-slate-400 bg-slate-800 px-3 py-1 rounded-lg border border-slate-700 font-mono">
+          <span className="text-xs text-slate-300 bg-[#0B1320] px-3 py-1 rounded-lg border border-[#1E2D44] font-mono">
             {filteredRides.length}/{rides.length}
           </span>
         </div>
       </div>
 
-      <div className="divide-y divide-slate-800/70">
+      <div className="divide-y divide-[#1E2D44]/80">
         {filteredRides.length === 0 ? (
-          <div className="p-8 text-center text-slate-500 text-sm">
+          <div className="p-8 text-center text-slate-400 text-sm">
             No trips match your current filter.
           </div>
         ) : (
           filteredRides.map((ride) => (
-            <div key={ride.id} className="p-4 hover:bg-slate-800/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex-1 space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-slate-400">#{ride.id.slice(0, 8)}</span>
-                  {getStatusBadge(ride.status)}
-                  <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 bg-slate-800 text-amber-400 rounded border border-slate-700">
-                    {ride.vehicleClass}
-                  </span>
-                </div>
+            <div
+              key={ride.id}
+              className="p-4 hover:bg-[#162338]/70 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="flex items-start gap-3 flex-1 min-w-0">
+                {ride.pickupPhotoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setInspectedRide(ride)}
+                    title="Inspect passenger live pickup photo"
+                    className="shrink-0 relative group"
+                  >
+                    <img
+                      src={ride.pickupPhotoUrl}
+                      alt={`${ride.passengerName} pickup`}
+                      className="w-11 h-11 rounded-xl object-cover border border-emerald-500/50 group-hover:border-amber-400 transition"
+                    />
+                    <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#0B1320] border border-emerald-500 flex items-center justify-center">
+                      <Camera className="w-2.5 h-2.5 text-emerald-400" />
+                    </span>
+                  </button>
+                )}
 
-                {/* Pickup and Destination route display */}
-                <div className="flex items-center gap-2 text-xs text-slate-300">
-                  <span className="font-medium truncate max-w-[200px] text-slate-200">{ride.originAddress}</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
-                  <span className="font-medium truncate max-w-[200px] text-slate-200">{ride.destAddress}</span>
-                </div>
+                <div className="flex-1 space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-slate-400">#{ride.id.slice(0, 8)}</span>
+                    {getStatusBadge(ride.status)}
+                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 bg-[#0B1320] text-amber-400 rounded border border-[#1E2D44]">
+                      {ride.vehicleClass}
+                    </span>
+                    {ride.distanceKm && ride.distanceKm > 0 && (
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {Number(ride.distanceKm).toFixed(1)} km
+                      </span>
+                    )}
+                    {ride.pickupPhotoUrl && (
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+                        Pickup Photo Verified
+                      </span>
+                    )}
+                  </div>
 
-                <div className="flex items-center gap-4 text-[11px] text-slate-400">
-                  <span>Rider: <strong className="text-slate-300">{ride.passengerName}</strong></span>
-                  <span>Driver: <strong className="text-slate-300">{ride.driverName || 'Assigning...'}</strong></span>
-                  <span className="uppercase font-mono text-slate-500">Pay: {ride.paymentMethod}</span>
+                  {/* Pickup and Destination route display */}
+                  <div className="flex items-center gap-2 text-xs text-slate-300">
+                    <span className="font-medium truncate max-w-[220px] text-slate-100">{ride.originAddress}</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+                    <span className="font-medium truncate max-w-[220px] text-slate-100">{ride.destAddress}</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
+                    <span>
+                      Rider: <strong className="text-slate-200">{ride.passengerName}</strong>
+                    </span>
+                    <span>
+                      Driver: <strong className="text-slate-200">{ride.driverName || 'Assigning...'}</strong>
+                    </span>
+                    <span className="uppercase font-mono text-slate-400">
+                      Pay: {ride.paymentMethod}
+                      {ride.paymentStatus ? ` (${ride.paymentStatus})` : ''}
+                    </span>
+                  </div>
+                  {ride.cancellationReason && (
+                    <p className="text-[11px] text-rose-300">
+                      Cancellation note: {ride.cancellationReason}
+                    </p>
+                  )}
                 </div>
               </div>
 
-              <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 sm:border-l sm:border-slate-800 sm:pl-6">
+              <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 sm:border-l sm:border-[#1E2D44] sm:pl-6">
                 <div className="text-left sm:text-right">
                   <p className="text-lg font-bold text-amber-400 font-mono">
                     R{Number(ride.fareZar).toFixed(2)}
                   </p>
-                  <p className="text-[11px] text-slate-500 flex items-center sm:justify-end gap-1 mt-0.5">
+                  <p className="text-[11px] text-slate-400 flex items-center sm:justify-end gap-1 mt-0.5">
                     <Clock className="w-3 h-3" />
                     <span>{new Date(ride.createdAt).toLocaleTimeString()}</span>
                   </p>
                 </div>
 
                 <div className="flex items-center gap-1.5">
+                  {ride.pickupPhotoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setInspectedRide(ride)}
+                      className="px-2.5 py-1 rounded-lg bg-[#0B1320] hover:bg-slate-800 text-emerald-300 border border-[#1E2D44] text-[11px] font-semibold flex items-center gap-1"
+                    >
+                      <Camera className="w-3 h-3" />
+                      <span>Photo</span>
+                    </button>
+                  )}
                   {onLocateRide &&
                     typeof ride.originLat === 'number' &&
                     typeof ride.originLng === 'number' && (
                       <button
                         type="button"
                         onClick={() => onLocateRide(ride)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-[11px] font-semibold flex items-center gap-1"
+                        className="px-2.5 py-1 rounded-lg bg-[#0B1320] hover:bg-slate-800 text-indigo-300 border border-[#1E2D44] text-[11px] font-semibold flex items-center gap-1"
                       >
                         <MapPin className="w-3 h-3" />
                         <span>Map</span>
@@ -202,7 +267,7 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({
                     <button
                       type="button"
                       onClick={() => onCancelRide(ride.id, 'Cancelled by HQ Dispatch Admin')}
-                      className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border border-rose-500/30 text-[11px] font-semibold flex items-center gap-1"
+                      className="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[11px] font-semibold flex items-center gap-1"
                     >
                       <Ban className="w-3 h-3" />
                       <span>Cancel</span>
@@ -214,6 +279,52 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({
           ))
         )}
       </div>
+
+      {/* Live Pickup Identification Photo Inspection Modal */}
+      {inspectedRide && (
+        <div className="fixed inset-0 z-50 bg-[#0B1320]/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#111C2E] border border-[#1E2D44] rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#1E2D44] pb-3">
+              <div>
+                <h4 className="font-bold text-white text-sm">
+                  Live Pickup Photo • #{inspectedRide.id.slice(0, 8)}
+                </h4>
+                <p className="text-xs text-slate-400">
+                  Rider: {inspectedRide.passengerName} • Driver: {inspectedRide.driverName || 'Assigning'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspectedRide(null)}
+                className="p-1.5 rounded-lg bg-[#0B1320] text-slate-300 hover:text-white border border-[#1E2D44]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {inspectedRide.pickupPhotoUrl && (
+              <img
+                src={inspectedRide.pickupPhotoUrl}
+                alt="Passenger live pickup verification"
+                className="w-full max-h-72 object-cover rounded-xl border border-emerald-500/40"
+              />
+            )}
+            <div className="p-3 rounded-xl bg-[#0B1320] border border-[#1E2D44] text-xs space-y-1 text-slate-300">
+              <p>
+                <span className="text-slate-500">Pickup:</span> {inspectedRide.originAddress}
+              </p>
+              <p>
+                <span className="text-slate-500">Dropoff:</span> {inspectedRide.destAddress}
+              </p>
+              <p>
+                <span className="text-slate-500">Fare:</span>{' '}
+                <span className="font-mono font-bold text-amber-400">
+                  R{Number(inspectedRide.fareZar).toFixed(2)}
+                </span>
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

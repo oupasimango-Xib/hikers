@@ -47,12 +47,12 @@ export const PassengerDirectory: React.FC<PassengerDirectoryProps> = ({
   });
 
   return (
-    <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden shadow-xl">
-      <div className="p-5 border-b border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="bg-[#111C2E] rounded-xl border border-[#1E2D44] overflow-hidden shadow-xl">
+      <div className="p-5 border-b border-[#1E2D44] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h3 className="font-bold text-slate-100 text-base flex items-center gap-2">
-            <Users className="w-5 h-5 text-blue-400" />
-            <span>Registered Passengers & KYC Identity Vault</span>
+            <Users className="w-5 h-5 text-indigo-300" />
+            <span>Registered Passengers &amp; KYC Identity Vault</span>
           </h3>
           <p className="text-xs text-slate-400 mt-1">
             Monitor SA ID verification, selfie status, emergency contacts, and account security
@@ -67,18 +67,18 @@ export const PassengerDirectory: React.FC<PassengerDirectoryProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search name, phone or SA ID..."
-              className="bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 w-56"
+              className="bg-[#0B1320] border border-[#1E2D44] rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 w-56"
             />
           </div>
 
-          <div className="flex bg-slate-800 p-1 rounded-lg border border-slate-700 text-xs">
+          <div className="flex bg-[#0B1320] p-1 rounded-lg border border-[#1E2D44] text-xs">
             {(['all', 'verified', 'suspended'] as const).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setFilter(tab)}
                 className={`px-3 py-1 font-semibold rounded-md capitalize transition-all ${
                   filter === tab
-                    ? 'bg-amber-500 text-slate-950 shadow'
+                    ? 'bg-amber-500 text-[#0B1320] shadow'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >

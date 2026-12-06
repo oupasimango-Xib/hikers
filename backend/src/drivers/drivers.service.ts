@@ -117,7 +117,7 @@ export class DriversService {
           speed: 25,
           vehicleMake: driver.vehicleMake || 'Toyota',
           vehicleModel: driver.vehicleModel || 'Quest',
-          vehiclePlate: driver.vehiclePlate || 'CA 890-123',
+          vehiclePlate: driver.vehiclePlate || 'GP 890-123',
           vehicleClass: driver.vehicleClass || 'standard',
           isOnline: true,
           updatedAt: Date.now(),
