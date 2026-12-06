@@ -7,6 +7,7 @@ import {
   BarChart3,
   Users,
   CreditCard,
+  X,
 } from 'lucide-react';
 
 export type DashboardTab =
@@ -25,6 +26,8 @@ interface SidebarProps {
   pastDueSubscriptionsCount?: number;
   passengersCount?: number;
   activeSosCount: number;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -34,6 +37,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   pastDueSubscriptionsCount = 0,
   passengersCount = 0,
   activeSosCount,
+  mobileOpen = false,
+  onCloseMobile,
 }) => {
   const navItems = [
     {
@@ -84,12 +89,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
   ];
 
-  return (
-    <aside className="w-64 bg-slate-900 border-r border-slate-800 flex flex-col justify-between p-4">
+  const sidebarContent = (
+    <aside className="w-64 h-full bg-slate-900 border-r border-slate-800 flex flex-col justify-between p-4">
       <div className="space-y-1">
-        <p className="px-3 text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
-          Control Center
-        </p>
+        <div className="px-3 mb-3 flex items-center justify-between">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Control Center
+          </p>
+          {onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Close navigation menu"
+              className="lg:hidden p-1 rounded bg-slate-800 text-slate-300 hover:text-white"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = currentTab === item.id;
@@ -97,7 +114,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           return (
             <button
               key={item.id}
-              onClick={() => onSelectTab(item.id)}
+              onClick={() => {
+                onSelectTab(item.id);
+                onCloseMobile?.();
+              }}
               className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium transition-all ${
                 isActive
                   ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
@@ -131,5 +151,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
     </aside>
+  );
+
+  return (
+    <>
+      <div className="hidden lg:flex shrink-0">{sidebarContent}</div>
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm"
+            onClick={onCloseMobile}
+          />
+          <div className="relative z-10 h-full">{sidebarContent}</div>
+        </div>
+      )}
+    </>
   );
 };

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Navigation, Clock, ArrowRight, Search } from 'lucide-react';
+import { Navigation, Clock, ArrowRight, Search, MapPin, Ban } from 'lucide-react';
 
 export interface RideMonitorItem {
   id: string;
@@ -21,10 +21,18 @@ export interface RideMonitorItem {
 
 interface RideMonitorProps {
   rides: RideMonitorItem[];
+  onCancelRide?: (id: string, reason: string) => void;
+  onLocateRide?: (ride: RideMonitorItem) => void;
 }
 
-export const RideMonitor: React.FC<RideMonitorProps> = ({ rides }) => {
-  const [statusFilter, setStatusFilter] = useState<'all' | 'in_progress' | 'driver_arriving' | 'pending' | 'completed'>('all');
+export const RideMonitor: React.FC<RideMonitorProps> = ({
+  rides,
+  onCancelRide,
+  onLocateRide,
+}) => {
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'in_progress' | 'driver_arriving' | 'pending' | 'completed' | 'cancelled'
+  >('all');
   const [query, setQuery] = useState('');
 
   const filteredRides = rides.filter((ride) => {
@@ -107,13 +115,15 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({ rides }) => {
               className="bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-100 focus:outline-none focus:border-amber-500 w-48"
             />
           </div>
-          <div className="flex bg-slate-800 p-1 rounded-lg border border-slate-700 text-[11px]">
+          <div className="flex flex-wrap bg-slate-800 p-1 rounded-lg border border-slate-700 text-[11px]">
             {(
               [
                 { id: 'all', label: 'All' },
                 { id: 'in_progress', label: 'Active' },
                 { id: 'driver_arriving', label: 'Arriving' },
                 { id: 'pending', label: 'Pending' },
+                { id: 'completed', label: 'Done' },
+                { id: 'cancelled', label: 'Cancelled' },
               ] as const
             ).map((f) => (
               <button
@@ -164,14 +174,41 @@ export const RideMonitor: React.FC<RideMonitorProps> = ({ rides }) => {
                 </div>
               </div>
 
-              <div className="text-right sm:border-l sm:border-slate-800 sm:pl-6">
-                <p className="text-lg font-bold text-amber-400 font-mono">
-                  R{Number(ride.fareZar).toFixed(2)}
-                </p>
-                <p className="text-[11px] text-slate-500 flex items-center justify-end gap-1 mt-0.5">
-                  <Clock className="w-3 h-3" />
-                  <span>{new Date(ride.createdAt).toLocaleTimeString()}</span>
-                </p>
+              <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2 sm:border-l sm:border-slate-800 sm:pl-6">
+                <div className="text-left sm:text-right">
+                  <p className="text-lg font-bold text-amber-400 font-mono">
+                    R{Number(ride.fareZar).toFixed(2)}
+                  </p>
+                  <p className="text-[11px] text-slate-500 flex items-center sm:justify-end gap-1 mt-0.5">
+                    <Clock className="w-3 h-3" />
+                    <span>{new Date(ride.createdAt).toLocaleTimeString()}</span>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {onLocateRide &&
+                    typeof ride.originLat === 'number' &&
+                    typeof ride.originLng === 'number' && (
+                      <button
+                        type="button"
+                        onClick={() => onLocateRide(ride)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-[11px] font-semibold flex items-center gap-1"
+                      >
+                        <MapPin className="w-3 h-3" />
+                        <span>Map</span>
+                      </button>
+                    )}
+                  {onCancelRide && !['completed', 'cancelled'].includes(ride.status) && (
+                    <button
+                      type="button"
+                      onClick={() => onCancelRide(ride.id, 'Cancelled by HQ Dispatch Admin')}
+                      className="px-2.5 py-1 rounded-lg bg-rose-600/20 hover:bg-rose-600/40 text-rose-300 border border-rose-500/30 text-[11px] font-semibold flex items-center gap-1"
+                    >
+                      <Ban className="w-3 h-3" />
+                      <span>Cancel</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldAlert, ExternalLink, Check, AlertOctagon, PhoneCall } from 'lucide-react';
+import { ShieldAlert, ExternalLink, Check, AlertOctagon, PhoneCall, MapPin } from 'lucide-react';
 
 export interface SosAlertItem {
   id: string;
@@ -16,9 +16,14 @@ export interface SosAlertItem {
 interface SosIncidentDeskProps {
   alerts: SosAlertItem[];
   onResolve: (id: string, status: 'dispatched' | 'resolved' | 'false_alarm') => void;
+  onLocateOnMap?: (lat: number, lng: number, label: string) => void;
 }
 
-export const SosIncidentDesk: React.FC<SosIncidentDeskProps> = ({ alerts, onResolve }) => {
+export const SosIncidentDesk: React.FC<SosIncidentDeskProps> = ({
+  alerts,
+  onResolve,
+  onLocateOnMap,
+}) => {
   return (
     <div className="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden shadow-2xl">
       <div className="p-5 border-b border-slate-800 bg-rose-950/20 flex items-center justify-between">
@@ -109,7 +114,19 @@ export const SosIncidentDesk: React.FC<SosIncidentDeskProps> = ({ alerts, onReso
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {onLocateOnMap && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onLocateOnMap(alert.latitude, alert.longitude, `SOS • ${alert.userName}`)
+                    }
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-bold rounded-lg text-xs flex items-center gap-1"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>Fleet Map</span>
+                  </button>
+                )}
                 {alert.status === 'triggered' && (
                   <button
                     onClick={() => onResolve(alert.id, 'dispatched')}

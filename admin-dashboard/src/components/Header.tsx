@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldAlert, Radio, UserCheck, LogOut, Bell, CheckCheck } from 'lucide-react';
+import { ShieldAlert, Radio, UserCheck, LogOut, Bell, CheckCheck, Menu } from 'lucide-react';
 
 export interface AdminNotificationItem {
   id: string;
@@ -22,6 +22,7 @@ interface HeaderProps {
   adminName?: string;
   adminPhone?: string;
   onLogout?: () => void;
+  onToggleMobileMenu?: () => void;
   notifications?: AdminNotificationItem[];
   onMarkNotificationRead?: (id: string) => void;
   onMarkAllRead?: () => void;
@@ -35,6 +36,7 @@ export const Header: React.FC<HeaderProps> = ({
   adminName = 'Safety Ops Lead',
   adminPhone = 'dispatch@hikers.co.za',
   onLogout,
+  onToggleMobileMenu,
   notifications = [],
   onMarkNotificationRead,
   onMarkAllRead,
@@ -44,14 +46,24 @@ export const Header: React.FC<HeaderProps> = ({
   const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
-    <header className="h-16 bg-slate-900/80 backdrop-blur border-b border-slate-800 px-6 flex items-center justify-between sticky top-0 z-40">
+    <header className="h-16 bg-slate-900/80 backdrop-blur border-b border-slate-800 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-40">
       <div className="flex items-center gap-3">
+        {onToggleMobileMenu && (
+          <button
+            type="button"
+            onClick={onToggleMobileMenu}
+            aria-label="Toggle navigation menu"
+            className="lg:hidden p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+          >
+            <Menu className="w-4 h-4" />
+          </button>
+        )}
         <img src="/logo.png" alt="HIKERS Logo" className="w-9 h-9 object-contain rounded-lg shadow-sm" />
         <div>
-          <h1 className="font-bold text-lg text-amber-400 tracking-wide flex items-center gap-2">
-            HIKERS <span className="text-xs uppercase bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded border border-amber-500/30">HQ Dispatch</span>
+          <h1 className="font-bold text-base sm:text-lg text-amber-400 tracking-wide flex items-center gap-2">
+            HIKERS <span className="text-[10px] sm:text-xs uppercase bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded border border-amber-500/30">HQ Dispatch</span>
           </h1>
-          <p className="text-xs text-slate-400">South African Ride-Hailing Operations</p>
+          <p className="hidden sm:block text-xs text-slate-400">South African Ride-Hailing Operations</p>
         </div>
       </div>
 

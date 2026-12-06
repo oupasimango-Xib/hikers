@@ -289,6 +289,9 @@ const initialSosAlerts: SosAlertItem[] = [
   },
 ];
 
+const SEED_VERIFIED_DOC_THUMB =
+  "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'><rect width='120' height='120' rx='18' fill='%230f172a'/><circle cx='60' cy='46' r='20' fill='%23e2e8f0'/><path d='M28 106c4-22 20-32 32-32s28 10 32 32' fill='%23e2e8f0'/><circle cx='96' cy='96' r='14' fill='%2310b981'/><path d='M90 96l4 4 8-8' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>";
+
 const initialPassengers: PassengerRecord[] = [
   {
     id: 'pax-1',
@@ -298,6 +301,8 @@ const initialPassengers: PassengerRecord[] = [
     saIdNumber: '9405120184083',
     status: 'active',
     photoVerified: true,
+    profilePhotoUrl: SEED_VERIFIED_DOC_THUMB,
+    idDocumentPhotoUrl: SEED_VERIFIED_DOC_THUMB,
     emergencyContactName: 'Sipho Sithole',
     emergencyContactPhone: '+27824441100',
     rating: 4.95,
@@ -310,6 +315,8 @@ const initialPassengers: PassengerRecord[] = [
     saIdNumber: '9208145109081',
     status: 'active',
     photoVerified: true,
+    profilePhotoUrl: SEED_VERIFIED_DOC_THUMB,
+    idDocumentPhotoUrl: SEED_VERIFIED_DOC_THUMB,
     emergencyContactName: 'Mmapula Ramaphosa',
     emergencyContactPhone: '+27829012233',
     rating: 4.90,
@@ -373,6 +380,14 @@ export default function App() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
   const [lastTelemetryAt, setLastTelemetryAt] = useState<number | null>(() => Date.now());
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mapFocusRequest, setMapFocusRequest] = useState<{
+    lat: number;
+    lng: number;
+    zoom?: number;
+    label: string;
+    nonce: number;
+  } | null>(null);
 
   const syncFromBackend = async () => {
     if (!adminSession?.accessToken) {
@@ -876,6 +891,95 @@ export default function App() {
     setCurrentTab(n.targetRole === 'driver' ? 'verification' : 'passengers');
   };
 
+  const handleLocateOnMap = (lat: number, lng: number, label: string, zoom = 15) => {
+    setMapFocusRequest({ lat, lng, zoom, label, nonce: Date.now() });
+    setCurrentTab('fleet');
+  };
+
+  const handleCancelRide = async (id: string, reason: string) => {
+    setRides((prev) =>
+      prev.map((r) => (r.id === id ? { ...r, status: 'cancelled' } : r)),
+    );
+    if (adminSession.accessToken) {
+      try {
+        await fetch(`${API_BASE}/rides/${id}/status`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminSession.accessToken}`,
+          },
+          body: JSON.stringify({ status: 'cancelled', cancellationReason: reason }),
+        });
+      } catch {}
+    }
+  };
+
+  // Live computed operational KPIs and ZAR revenue metrics
+  const activeRidesList = rides.filter((r) => r.status !== 'cancelled');
+  const tripBookingsZar = activeRidesList.reduce((sum, r) => sum + Number(r.fareZar || 0), 0);
+  const bakkieRevenueZar = activeRidesList
+    .filter((r) => r.vehicleClass === 'bakkie')
+    .reduce((sum, r) => sum + Number(r.fareZar || 0), 0);
+  const passengerTripsRevenueZar = tripBookingsZar - bakkieRevenueZar;
+  const subscriptionMrrZar = applicants.reduce((sum, d) => {
+    if (d.subscriptionStatus === 'expired') return sum;
+    const plan = d.subscriptionPlan || 'monthly_pro';
+    const fee = Number(
+      d.subscriptionFeeZar ??
+        (plan === 'weekly_starter' ? 299 : plan === 'fleet_unlimited' ? 1499 : 999),
+    );
+    return sum + (plan === 'weekly_starter' ? fee * 4 : fee);
+  }, 0);
+  const totalPlatformVolumeZar = tripBookingsZar + subscriptionMrrZar;
+
+  const verifiedDriversCount = applicants.filter(
+    (a) => a.verificationStatus === 'verified',
+  ).length;
+  const verifiedPassengersCount = passengers.filter(
+    (p) => Boolean(p.photoVerified && p.idDocumentPhotoUrl),
+  ).length;
+  const safetyScorePercent = Math.max(92.0, Number((100 - activeSosCount * 0.4).toFixed(1)));
+
+  const regionStats = (() => {
+    const sums = { jhb: 0, lp: 0, pta: 0, other: 0 };
+    activeRidesList.forEach((r) => {
+      const addr = `${r.originAddress} ${r.destAddress}`.toLowerCase();
+      const fare = Number(r.fareZar || 0);
+      if (addr.includes('limpopo') || addr.includes('polokwane') || addr.includes('mankweng') || addr.includes('vhembe') || addr.includes('lp')) {
+        sums.lp += fare;
+      } else if (addr.includes('pretoria') || addr.includes('hatfield') || addr.includes('menlyn') || addr.includes('pta')) {
+        sums.pta += fare;
+      } else if (addr.includes('jhb') || addr.includes('johannesburg') || addr.includes('sandton') || addr.includes('rosebank') || addr.includes('braamfontein') || addr.includes('soweto')) {
+        sums.jhb += fare;
+      } else {
+        sums.other += fare;
+      }
+    });
+    const denom = Math.max(1, sums.jhb + sums.lp + sums.pta + sums.other);
+    return [
+      { label: 'Johannesburg Metro (GP)', zar: sums.jhb, pct: Math.round((sums.jhb / denom) * 100), color: 'bg-amber-500' },
+      { label: 'Limpopo (Polokwane / Turfloop / Vhembe)', zar: sums.lp, pct: Math.round((sums.lp / denom) * 100), color: 'bg-emerald-500' },
+      { label: 'Pretoria / Tshwane (PTA)', zar: sums.pta, pct: Math.round((sums.pta / denom) * 100), color: 'bg-blue-500' },
+      { label: 'Other SA (CPT / DBN / National)', zar: sums.other, pct: Math.round((sums.other / denom) * 100), color: 'bg-purple-500' },
+    ];
+  })();
+
+  const paymentSplitStats = (() => {
+    const counts = { ozow: 0, cash: 0, peach: 0 };
+    activeRidesList.forEach((r) => {
+      const method = (r.paymentMethod || 'cash').toLowerCase();
+      if (method === 'ozow') counts.ozow += 1;
+      else if (method === 'peach') counts.peach += 1;
+      else counts.cash += 1;
+    });
+    const denom = Math.max(1, counts.ozow + counts.cash + counts.peach);
+    return [
+      { label: 'Ozow Instant EFT', count: counts.ozow, pct: Math.round((counts.ozow / denom) * 100), color: 'bg-emerald-400' },
+      { label: 'Cash to Verified Driver', count: counts.cash, pct: Math.round((counts.cash / denom) * 100), color: 'bg-amber-400' },
+      { label: 'Peach Card Checkout', count: counts.peach, pct: Math.round((counts.peach / denom) * 100), color: 'bg-blue-400' },
+    ];
+  })();
+
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col font-sans">
       <Header
@@ -885,6 +989,7 @@ export default function App() {
         adminName={adminSession.name}
         adminPhone={adminSession.phone}
         onLogout={handleLogout}
+        onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
         notifications={notifications}
         onMarkNotificationRead={handleMarkNotificationRead}
         onMarkAllRead={handleMarkAllRead}
@@ -935,9 +1040,11 @@ export default function App() {
           pastDueSubscriptionsCount={pastDueSubscriptionsCount}
           passengersCount={passengers.length}
           activeSosCount={activeSosCount}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
         />
 
-        <main className="flex-1 p-6 overflow-y-auto space-y-6">
+        <main className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-bold text-slate-200 uppercase tracking-wider">
@@ -957,10 +1064,15 @@ export default function App() {
 
           {/* Top KPI Metrics */}
           <MetricsCards
-            totalRevenueZar={142850.0}
-            activeRidersCount={Math.max(384, passengers.length)}
+            totalRevenueZar={totalPlatformVolumeZar}
+            revenueSubtitle={`${activeRidesList.length} trips (R${tripBookingsZar.toFixed(0)}) + ${applicants.length} subs`}
+            activeRidersCount={passengers.length}
+            verifiedRidersCount={verifiedPassengersCount}
             onlineDriversCount={drivers.filter((d) => d.isOnline).length}
-            safetyScorePercent={99.8}
+            verifiedDriversCount={verifiedDriversCount}
+            totalDriversCount={applicants.length}
+            openSosCount={activeSosCount}
+            safetyScorePercent={safetyScorePercent}
           />
 
           {/* Tab Views */}
@@ -972,6 +1084,7 @@ export default function App() {
                 sosAlerts={sosAlerts}
                 socketConnected={socketConnected}
                 lastTelemetryAt={lastTelemetryAt}
+                externalFocus={mapFocusRequest}
                 onRefresh={syncFromBackend}
                 onOpenSosTab={() => setCurrentTab('sos')}
               />
@@ -1000,10 +1113,29 @@ export default function App() {
             />
           )}
 
-          {currentTab === 'rides' && <RideMonitor rides={rides} />}
+          {currentTab === 'rides' && (
+            <RideMonitor
+              rides={rides}
+              onCancelRide={handleCancelRide}
+              onLocateRide={(ride) => {
+                if (typeof ride.originLat === 'number' && typeof ride.originLng === 'number') {
+                  handleLocateOnMap(
+                    ride.originLat,
+                    ride.originLng,
+                    `Trip: ${ride.passengerName} → ${ride.destAddress}`,
+                    14,
+                  );
+                }
+              }}
+            />
+          )}
 
           {currentTab === 'sos' && (
-            <SosIncidentDesk alerts={sosAlerts} onResolve={handleResolveSos} />
+            <SosIncidentDesk
+              alerts={sosAlerts}
+              onResolve={handleResolveSos}
+              onLocateOnMap={(lat, lng, label) => handleLocateOnMap(lat, lng, label, 15)}
+            />
           )}
 
           {currentTab === 'analytics' && (
@@ -1011,9 +1143,9 @@ export default function App() {
               <div className="bg-slate-900 p-6 rounded-xl border border-slate-800 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="font-bold text-slate-100 text-lg">South Africa Ride Volumes & Regional Payouts</h3>
+                    <h3 className="font-bold text-slate-100 text-lg">South Africa Ride Volumes &amp; Pure-Subscription Revenue</h3>
                     <p className="text-xs text-slate-400">
-                      Performance across Limpopo, Johannesburg, Pretoria & Coastal SA (85% Driver / 15% Platform)
+                      Live figures computed across Limpopo, Johannesburg, Pretoria &amp; Coastal SA (100% fares to drivers • 0% commission)
                     </p>
                   </div>
                   <button
@@ -1027,37 +1159,42 @@ export default function App() {
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="p-4 bg-slate-950 rounded-lg border border-slate-800">
-                    <p className="text-xs text-slate-400">Total Bakkie Utility Bookings</p>
-                    <p className="text-xl font-bold text-amber-400 font-mono mt-1">R48,320.00</p>
-                    <p className="text-[11px] text-slate-500 mt-1">Furniture, hardware & farm/township loads</p>
+                    <p className="text-xs text-slate-400">Bakkie Utility Bookings</p>
+                    <p className="text-xl font-bold text-amber-400 font-mono mt-1">
+                      R{bakkieRevenueZar.toLocaleString('en-ZA', { minimumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-1">Furniture, hardware &amp; utility loads</p>
                   </div>
                   <div className="p-4 bg-slate-950 rounded-lg border border-slate-800">
-                    <p className="text-xs text-slate-400">Standard, Comfort & XL Commutes</p>
-                    <p className="text-xl font-bold text-emerald-400 font-mono mt-1">R94,530.00</p>
-                    <p className="text-[11px] text-slate-500 mt-1">Limpopo, Gautrain JHB/PTA & campus corridors</p>
+                    <p className="text-xs text-slate-400">Standard, Comfort &amp; XL Commutes</p>
+                    <p className="text-xl font-bold text-emerald-400 font-mono mt-1">
+                      R{passengerTripsRevenueZar.toLocaleString('en-ZA', { minimumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-1">100% settled directly to verified drivers</p>
                   </div>
                   <div className="p-4 bg-slate-950 rounded-lg border border-slate-800">
-                    <p className="text-xs text-slate-400">Platform Commission Split (15%)</p>
-                    <p className="text-xl font-bold text-blue-400 font-mono mt-1">R21,427.50</p>
-                    <p className="text-[11px] text-slate-500 mt-1">R121,422.50 disbursed directly to drivers</p>
+                    <p className="text-xs text-slate-400">Pure-Subscription MRR (Platform)</p>
+                    <p className="text-xl font-bold text-blue-400 font-mono mt-1">
+                      R{subscriptionMrrZar.toLocaleString('en-ZA', { minimumFractionDigits: 2 })}
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Active across {applicants.length} driver plans (0% ride fee)
+                    </p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
                   <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                      Regional Demand Share
+                      Regional Demand Share (Live Trips)
                     </h4>
-                    {[
-                      { label: 'Johannesburg Metro (GP)', pct: 42, zar: 'R59,997', color: 'bg-amber-500' },
-                      { label: 'Limpopo (Polokwane / Turfloop / Vhembe)', pct: 28, zar: 'R39,998', color: 'bg-emerald-500' },
-                      { label: 'Pretoria / Tshwane (PTA)', pct: 21, zar: 'R29,998', color: 'bg-blue-500' },
-                      { label: 'Other SA (CPT / DBN / National)', pct: 9, zar: 'R12,857', color: 'bg-purple-500' },
-                    ].map((row) => (
+                    {regionStats.map((row) => (
                       <div key={row.label} className="space-y-1">
                         <div className="flex justify-between text-xs">
                           <span className="text-slate-300 font-medium">{row.label}</span>
-                          <span className="font-mono text-slate-200">{row.zar} ({row.pct}%)</span>
+                          <span className="font-mono text-slate-200">
+                            R{row.zar.toLocaleString('en-ZA', { minimumFractionDigits: 2 })} ({row.pct}%)
+                          </span>
                         </div>
                         <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
                           <div className={`h-full ${row.color}`} style={{ width: `${row.pct}%` }} />
@@ -1068,17 +1205,15 @@ export default function App() {
 
                   <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                      Payment Channel Split
+                      Payment Channel Split (Live Trips)
                     </h4>
-                    {[
-                      { label: 'Ozow Instant EFT', pct: 46, color: 'bg-emerald-400' },
-                      { label: 'Cash to Verified Driver', pct: 38, color: 'bg-amber-400' },
-                      { label: 'Peach Card Checkout', pct: 16, color: 'bg-blue-400' },
-                    ].map((pay) => (
+                    {paymentSplitStats.map((pay) => (
                       <div key={pay.label} className="space-y-1">
                         <div className="flex justify-between text-xs">
                           <span className="text-slate-300 font-medium">{pay.label}</span>
-                          <span className="font-mono text-slate-200">{pay.pct}%</span>
+                          <span className="font-mono text-slate-200">
+                            {pay.count} trips ({pay.pct}%)
+                          </span>
                         </div>
                         <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
                           <div className={`h-full ${pay.color}`} style={{ width: `${pay.pct}%` }} />

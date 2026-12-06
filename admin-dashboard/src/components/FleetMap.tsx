@@ -47,6 +47,13 @@ interface FleetMapProps {
   sosAlerts?: SosAlertItem[];
   socketConnected?: boolean;
   lastTelemetryAt?: number | null;
+  externalFocus?: {
+    lat: number;
+    lng: number;
+    zoom?: number;
+    label: string;
+    nonce: number;
+  } | null;
   onRefresh?: () => void;
   onOpenSosTab?: () => void;
 }
@@ -196,6 +203,7 @@ export const FleetMap: React.FC<FleetMapProps> = ({
   sosAlerts = [],
   socketConnected = false,
   lastTelemetryAt,
+  externalFocus,
   onRefresh,
   onOpenSosTab,
 }) => {
@@ -425,6 +433,19 @@ export const FleetMap: React.FC<FleetMapProps> = ({
       );
     }
   }, [activeRegion, mapsSdkReady, usingGoogleSdk, usingLeaflet]);
+
+  // Honor external focus requests (e.g. clicking "Map" from Trips or SOS Desk)
+  useEffect(() => {
+    if (!externalFocus) return;
+    setFollowDriverId(null);
+    setSelectedDriverId(null);
+    focusCoordinates(
+      externalFocus.lat,
+      externalFocus.lng,
+      externalFocus.zoom ?? 15,
+      externalFocus.label,
+    );
+  }, [externalFocus?.nonce]);
 
   // Auto-follow selected driver as live GPS updates arrive
   useEffect(() => {

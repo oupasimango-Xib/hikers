@@ -30,6 +30,9 @@ export const PassengerDirectory: React.FC<PassengerDirectoryProps> = ({
   const [filter, setFilter] = useState<'all' | 'verified' | 'suspended'>('all');
   const [inspected, setInspected] = useState<PassengerRecord | null>(null);
 
+  const isPassengerVerified = (p: PassengerRecord) =>
+    Boolean(p.photoVerified && p.idDocumentPhotoUrl);
+
   const filtered = passengers.filter((p) => {
     const q = query.trim().toLowerCase();
     const matchesSearch =
@@ -38,7 +41,7 @@ export const PassengerDirectory: React.FC<PassengerDirectoryProps> = ({
       p.phone.toLowerCase().includes(q) ||
       (p.saIdNumber || '').includes(q);
     if (!matchesSearch) return false;
-    if (filter === 'verified') return Boolean(p.photoVerified);
+    if (filter === 'verified') return isPassengerVerified(p);
     if (filter === 'suspended') return p.status === 'suspended';
     return true;
   });
@@ -79,7 +82,7 @@ export const PassengerDirectory: React.FC<PassengerDirectoryProps> = ({
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {tab === 'verified' ? 'Selfie OK' : tab}
+                {tab === 'verified' ? 'ID + Selfie OK' : tab}
               </button>
             ))}
           </div>
@@ -135,13 +138,17 @@ export const PassengerDirectory: React.FC<PassengerDirectoryProps> = ({
                     </td>
 
                     <td className="py-3.5 px-4">
-                      {p.photoVerified ? (
+                      {isPassengerVerified(p) ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                          <CheckCircle2 className="w-3 h-3" /> Selfie Verified
+                          <CheckCircle2 className="w-3 h-3" /> Selfie + ID Verified
+                        </span>
+                      ) : p.profilePhotoUrl || p.photoVerified ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                          <AlertTriangle className="w-3 h-3" /> Missing SA ID Photo
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                          <AlertTriangle className="w-3 h-3" /> Unverified Photo
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                          <AlertTriangle className="w-3 h-3" /> Unverified KYC
                         </span>
                       )}
                     </td>
